@@ -95,7 +95,8 @@ async def main():
         await pg.click('#wBootRes')
         await pg.wait_for_function("UI.view === 'pitch' && !!WSC && WSC.world", timeout=15000)
         rs = await pg.evaluate("({ clock: wSC.G.clock, half: wSC.G.half, score: wSC.G.score.slice(), kind: WG.scg.live.world.kind, mode: wSC.mode })")
-        check(rs['kind'] == 'sccup' and rs['half'] == mid['half'] and abs(rs['clock'] - mid['clock']) < 1e-6 and rs['score'] == mid['score'] and rs['mode'] == 'manage', 'after a reload the cup card\'s Resume puts the semi-final back where it was', [mid, rs])
+        # (a frame may run before the clock is read: a second's tolerance on it; the score and the half exactly)
+        check(rs['kind'] == 'sccup' and rs['half'] == mid['half'] and abs(rs['clock'] - mid['clock']) < 1 and rs['score'] == mid['score'] and rs['mode'] == 'manage', 'after a reload the cup card\'s Resume puts the semi-final back where it was', [mid, rs])
         await pg.evaluate("W_FBOOT.force = 'win'")
         check(await pg.evaluate(TO_END), 'the semi-final plays to its end')
         await pg.evaluate("document.querySelectorAll('#wPitchOk').forEach(x => x.click())")
@@ -135,15 +136,29 @@ async def main():
           f.g = 'g_sheet'; f.done = 0; const club = f.a === 'me' ? f.b : f.a;
           wOpenGrdCard('g_sheet'); const btns = [...document.querySelectorAll('#modalBox [data-scfixhow]')].map(b => b.dataset.scfixhow), cards = !!document.querySelector('#modalBox [data-gplay], #modalBox [data-grdplay], #modalBox .wbclubs');
           document.querySelector('#modalBox [data-close]').click();
-          const L = wLeague(), n0 = L.results.length, r = wScfixPlay('sim'); const g0 = WG.scg.games[0]; for (let i = 0; i < 6 && !document.getElementById('modal').hidden; i++) document.querySelector('#modalBox .btn, #modalBox button').click();
+          const L = wLeague(), me0 = L.me.w + L.me.l, t0 = L.table[club] ? L.table[club].w + L.table[club].l : null, n0 = L.results.length, r = wScfixPlay('sim'); const g0 = WG.scg.games[0]; for (let i = 0; i < 6 && !document.getElementById('modal').hidden; i++) document.querySelector('#modalBox .btn, #modalBox button').click();
           const res = L.results.find(x => x.g === 'g_sheet' && (x.a === 'me' || x.b === 'me')) || L.results[0];
+          // (the clubs' fixture: the engine must run, wPitchSimClubs spied)
+          let ran = 0; const spy = wPitchSimClubs; wPitchSimClubs = function () { ran++; return spy.apply(this, arguments); };
           const others = Object.keys(L.table).filter(c => c !== 'me' && c !== club).slice(0, 2), w0 = others.map(c => L.table[c].w + L.table[c].l), sim = wSimAt(others[0], others[1], 'g_sheet');
+          wPitchSimClubs = spy;
           return { btns, cards, r, done: f.done, kind: WG.lastMatch.kind, how: g0 && g0.how, res: { sport: res.sport, g: res.g, me: res.a === 'me' || res.b === 'me' }, added: L.results.length > n0,
-            sim: { sport: sim.sport, ok: sim.sa >= sim.sb, played: others.map((c, i) => L.table[c].w + L.table[c].l - w0[i]) }, again: wScfixPlay('sim') }; })()""")
+            sim: { sport: sim.sport, ok: sim.sa >= sim.sb, played: others.map((c, i) => L.table[c].w + L.table[c].l - w0[i]), ran }, again: wScfixPlay('sim'),
+            table: { me: L.me.w + L.me.l - me0, club: t0 == null ? null : L.table[club].w + L.table[club].l - t0 } }; })()""")
         check(not fx.get('none') and fx['btns'] == ['play', 'manage', 'sim'] and fx['r'] == '' and fx['done'] == 1 and fx['kind'] == 'scfix' and fx['how'] == 'sim',
               "a league fixture at the Pitch: Play, Manage and Simulate on the ground's card, played on the engine, and the fixture is done", fx)
         check(fx['res'] == {'sport': 'soccer', 'g': 'g_sheet', 'me': True} and fx['added'] and 'not at the Hoarfrost Pitch' in fx['again'], "the fixture's result goes in the league's results, and it can't be played twice", fx)
-        check(fx['sim']['sport'] == 'soccer' and fx['sim']['ok'] and fx['sim']['played'] == [1, 1], "the clubs' own fixtures at the Pitch are played on the engine", fx['sim'])
+        check(fx['sim']['sport'] == 'soccer' and fx['sim']['ok'] and fx['sim']['played'] == [1, 1] and fx['sim']['ran'] == 1, "the clubs' own fixtures at the Pitch are played on the engine", fx['sim'])
+        check(fx['table']['me'] == 1 and fx['table']['club'] in (None, 1), "your fixture's result is in the table: your row, and the club's when it has one", fx['table'])
+        # (phase 10's review) a clubs' match played while a match of yours is on screen leaves it there; a result
+        # decided in the shoot-out says so
+        kp = await pg.evaluate("""(() => { wPitchGame({ mode: 'watch', seed: 9 }); wSC.pause(true); for (let t = 0; t < 300; t++) wSC.tick(1 / 30); const before = JSON.stringify(wSC.snapshot());
+          const L = wLeague(), cl = Object.keys(L.table).filter(c => c !== 'me').slice(0, 2); wPitchSimClubs(cl[0], cl[1], 2); const same = JSON.stringify(wSC.snapshot()) === before; wLeavePitch();
+          const t = wResultText({ a: cl[0], b: cl[1], sa: 1, sb: 1, sport: 'soccer', g: 'g_sheet', so: 1, day: 1 }), u = wResultText({ a: cl[0], b: cl[1], sa: 2, sb: 1, sport: 'soccer', g: 'g_sheet', gg: 1, day: 1 });
+          let marked = 0; for (let k = 0; k < 40; k++) { const s = wPitchSimClubs(cl[0], cl[1], 2); if (s.ra === s.rb && s.end !== 'p') marked = -99; }
+          return { same, t, u, marked }; })()""")
+        check(kp['same'], "the clubs' matches are played without touching the match on screen (its play and random stream)", kp)
+        check('1–1 on penalties' in kp['t'] and 'with a golden goal' in kp['u'] and kp['marked'] == 0, "a league result decided in the shoot-out reads 'on penalties' (a golden goal says so), and no level score goes unmarked", kp)
         await pg.evaluate(CLOSE_ALL)
 
         # ---------- where it is, and How to play ----------

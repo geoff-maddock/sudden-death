@@ -51663,7 +51663,7 @@ function scShotOdds(p, kind, x, y) {
     if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { const bk = scFxP(d, 'block'); block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0) + bk, .08, bk > 0 ? .97 : .65); }
   }
   const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0) + scFxP(p, 'aim') - SC_FXS[1 - s].wild, .06, .92);
-  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save - (g.off ? 0 : scGxN(g, 'hands') * SC_KIT.handsQ), .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);
+  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save - (g.off ? 0 : scGxN(g, 'hands') * SC_KIT.handsQ), .03, .95) * (SC_FXS[1 - s].wall > 0 && kind !== 'fk' ? .02 : 1);
   return { ok: true, dist, ang, onT, q, set, block, blockP };
 }
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
@@ -53227,7 +53227,9 @@ const SC_FLOW = { start: 2, max: 8, pass: .15, move: .1, cost: 2, curse: 3 };
 const SC_SONG = { max: 100, ult: 70, move: 3, sot: 5, save: 5, tackle: 2, goal: 15 };
 // (k: how strong every power is: an added effect this many times its table's, a multiplied one to this power)
 // (star: a superstar's powers, each effect this many times a league kind's: src/realm/pitch/f0-stars.js)
-const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5, star: 1.6 };
+// (starDef: a superstar's defending power lasts this many times as long; cap: the most a multiplied effect may grow to,
+// by kind of effect, so no single power is extreme: phase 9's review)
+const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5, star: 1.6, starDef: 1.5, cap: { spd: 1.35, head: 2.5, tire: 2.2, drain: 2.2, foul: 2 } };
 /* the effects at none. Added: shot (this side's shots beat the keeper more), aim (they're on target more), save (shots
    at this side's keeper go in less), wild (they're on target less), tk (this side's tackles win the ball more), guard
    (tackles on this side's carrier win it more: negative is safer; -1 or less and no tackle takes it), cut (this side
@@ -53315,7 +53317,9 @@ const SC_ULT_BY = {}; for (const k in SC_ULT) SC_ULT_BY[SC_ULT[k].id] = SC_ULT[k
 // a kind's powers and ultimate added after these parts load (the superstars: src/realm/pitch/f0-stars.js)
 // (k: a superstar's powers are stronger than a league kind's: each effect k times as far from doing nothing, added or
 // multiplied as the merge does; and each a flow cheaper)
-const scPowScale = (fx, k) => { const o = {}; for (const f in fx || {}) o[f] = SC_FX_MUL.has(f) ? Math.pow(Math.max(.05, fx[f]), k) : fx[f] * k; return o; };
+// (a superstar's guard stays above -1 once merged, the line where no tackle takes the ball, unless its own table
+// already says nobody can tackle it, as Rooted's -1.2 does)
+const scPowScale = (fx, k) => { const o = {}; for (const f in fx || {}) o[f] = SC_FX_MUL.has(f) ? Math.pow(Math.max(.05, fx[f]), k) : fx[f] * k; if (o.guard < -.95 / SC_POWK.k && !(fx.guard <= -1)) o.guard = -.95 / SC_POWK.k; return o; };
 function scPowAdd(kind, att, def, ult, k) {
   if (k && k !== 1) { for (const P of att.concat(def)) { P.star = true; P.cost = Math.max(1, P.cost - 1); P.fx = scPowScale(P.fx, k); if (P.me) P.me = scPowScale(P.me, k); if (P.curse) P.curse.fx = scPowScale(P.curse.fx, k); } ult.fx = scPowScale(ult.fx, k); if (ult.me) ult.me = scPowScale(ult.me, k); }
   SC_POW[kind] = { att, def }; SC_ULT[kind] = ult;
@@ -53348,7 +53352,7 @@ function scSongEv(s, k) { if (scPowOn(s) && G.song) G.song[s] = clamp(G.song[s] 
 // (strength K: an added effect K times its table's; a multiplied one to the power K, so a big cut, such as a power that
 // halves the tiring, grows strong without hitting the floor: phase 9's rework found a straight scale clipped those to
 // nothing, a keeper not set at all and legs that never tired, and they outweighed everything)
-function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.pow(Math.max(.05, fx[k]), K) : F[k] + fx[k] * K; } return F; }
+function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.min(SC_POWK.cap[k] || 9, Math.pow(Math.max(.05, fx[k]), K)) : F[k] + fx[k] * K; } return F; }
 // the effects of what is going now: each side's, and each player's own on top (by index in L.pl, while the same player
 // is in that spot: a substitute brings none of it on)
 function scFxNow() {
@@ -53377,9 +53381,7 @@ function scFxP(p, k) {
 function scPowersStep(dt) {
   if (!G.powers) return;
   let ch = false;
-  // (a superstar's defending power runs down only while the other side has the ball: its sixteen seconds are all
-  // defending)
-  for (const e of G.fxs.slice()) { const P = e.k === 'pow' ? SC_POW_BY[e.id] : null; if (P && P.star && P.role === 'def' && G.poss === e.side) continue; e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
+  for (const e of G.fxs.slice()) { e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
   if (ch) scFxNow();
   for (let i = 0; i < SC_FXP.length; i++) {
     const P = SC_FXP[i]; if (!P || !(P.leech > 0)) continue;
@@ -53446,7 +53448,8 @@ function scCast(s, i, why) {
     GD.msg = `${p.n} casts ${P.n}: ${q.n} has ${P.curse.w} until half time.`; GD.big = { k: 'power', w: P.n };
     return '';
   }
-  G.fxs.push({ side: s, k: 'pow', id: P.id, n: P.n, i, ri: p.ri, t: SC_POWK.secs });
+  // (a superstar's defending power lasts half as long again: SC_POWK.starDef)
+  G.fxs.push({ side: s, k: 'pow', id: P.id, n: P.n, i, ri: p.ri, t: SC_POWK.secs * (P.star && P.role === 'def' ? SC_POWK.starDef : 1) });
   scCastLog(s, 'pow', P.id, P.n, p, why);
   scFxNow(); scEv('power', p.n, P.n);
   GD.msg = `${p.n} casts ${P.n}.`; GD.big = { k: 'power', w: P.n };
@@ -53795,7 +53798,7 @@ const scSnowWord = () => { const f = G.ground ? G.ground.fall : 0; return f < .0
 SC_KIND.phoenix = [10, 9, 7, 8, 10, 5, 7, 5, 9]; SC_SIZE.phoenix = 1; SC_NERVE.phoenix = .9;
 scPowAdd('phoenix',
   [scPw('flameshotsc', 'Flame Shot', 'The ball leaves the boot alight: their shots are far harder to keep out, and truer.', { me: { shot: .1, aim: .06 } }),
-    scPw('firewingsc', 'Fire Wings', 'On wings of flame: much faster, and hard to knock off the ball.', { me: { spd: 1.16, guard: -.3 } })],
+    scPw('firewingsc', 'Fire Wings', 'On wings of flame: much faster, and hard to knock off the ball.', { me: { spd: 1.16, guard: -.2 } })],
   [scPw('ashcloudsc', 'Ash Cloud', 'A curse: ash in the eyes of the player they mark, their shots weak and wide until half time.', { curse: { w: 'ash in the eyes', fx: { aim: -.12, shot: -.05 } } }),
     scPw('heatsc', 'Wall of Heat', 'The air shimmers in front of your goal: their shots go astray.', { fx: { wild: .1 } })],
   scUl('rebirthsc', 'Rebirth', 'Your side rises from the ashes: it hardly tires, runs faster, and its shots are harder to keep out.', { tire: .2, spd: 1.06, shot: .05 }), SC_POWK.star);
@@ -77568,7 +77571,7 @@ const wPitchStarsAll = () => W_STARS.filter(s => s.kind && wPitchStarKind(s.kind
 const wW168RenderHelp = renderHelp;
 renderHelp = function () {
   wW168RenderHelp();
-  const how = $('wPitchHow'); if (how && !$('wPitchHowStars')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowStars"><b>Superstars at the Pitch.</b> A superstar on your team plays soccer as its own kind: its own ratings, two attacking powers and two defending powers to pick from on the Pitch tab (one of the defending ones lays a curse), and an ultimate of its own. ${wPitchStarsAll().map(wPitchStarLine).join(' ')}</p>`);
+  const how = $('wPitchHow'); if (how && !$('wPitchHowStars')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowStars"><b>Superstars at the Pitch.</b> A superstar on your team plays soccer as its own kind: its own ratings, two attacking powers and two defending powers to pick from on the Pitch tab (one of the defending ones lays a curse), and an ultimate of its own. A superstar's powers are stronger than a league kind's and a flow cheaper, and its defending power lasts half as long again. ${wPitchStarsAll().map(wPitchStarLine).join(' ')}</p>`);
   const after = $('wHelpPitchGround') || $('wHelpPitchKit'); if (after && !$('wHelpPitchStars')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchStars"><b>Superstars at the Pitch.</b> A superstar on your team plays soccer as its own kind: its own ratings on the Stats tab, two attacking and two defending powers to pick from on the Pitch tab, and an ultimate. ${wPitchStarsAll().map(s => `The ${esc(s.n)}: ${esc(wSC.ult[s.kind].n)}.`).join(' ')}</p>`);
 };
 /* w169: the Frost Boot, the weekly soccer cup, and league fixtures at the Hoarfrost Pitch (issue #122, phase 10), as
@@ -77595,7 +77598,8 @@ renderHelp = function () {
              score turned round to fit), for tests and the bot; the match's own record keeps the real result.
    wBootEnter(), wBootPlay(how), wBootCatchUp(), wOpenBoot(), wBootWon(), wBootSim(a, b, tier), wPitchSimClubs(a, b,
    tier), wScfixPlay(how), W_ON_END.sccup, W_ON_END.scfix
-   Wraps: wNextPrompt (wW169NextPrompt: the rest of the round, then the bracket), wCampPitch and wRenderCamp
+   A league result decided in the shoot-out carries so: 1 (a golden goal gg: 1), and reads so (wResultText).
+   Wraps: wResultText (wW169ResultText: on penalties, with a golden goal), wNextPrompt (wW169NextPrompt: the rest of the round, then the bracket), wCampPitch and wRenderCamp
    (wW169CampPitch, wW169RenderCamp: a Frost Boot button), wOpenPitchCard (wW169OpenPitchCard: the cup), wRunAct
    (wW169RunAct: 'sccup'), wWallText (wW169WallText), wSimAt (wW169SimAt: the clubs' fixtures at the Pitch on the
    engine), wOpenGrdCard (wW169OpenGrdCard: your fixture's row plays on the engine), renderHelp (wW169RenderHelp:
@@ -77650,7 +77654,9 @@ function wPitchSimClubs(a, b, tier) {
   const B = wScg(), kept = JSON.parse(JSON.stringify(B.opp)), A = wPitchOpp(a, tier), Bt = wPitchOpp(b, tier);
   B.opp = kept;
   const sk = wPitchSkillOf(tier)[1];
-  const s = wSC.simMatch({ teams: [A, Bt], skill: [sk, sk], mins: wPitchMins(), offside: wPitchOffside(), powers: true, ground: wScGndRules(), seed: (Math.random() * 1e9) | 0 });
+  // (keep: the match on screen, if any, and its random stream are left as they were: this runs when a settle's two hours
+  // roll the day onto a league round, with your match's Full time still showing)
+  const s = wSC.simMatch({ teams: [A, Bt], skill: [sk, sk], mins: wPitchMins(), offside: wPitchOffside(), powers: true, ground: wScGndRules(), seed: (Math.random() * 1e9) | 0, keep: true });
   return { ra: s.score[0], rb: s.score[1], w: s.win === 0 ? a : b, end: wScEnd(s.by) };
 }
 function wBootSim(a, b, tier) { const s = wPitchSimClubs(a, b, tier); return { a, b, ra: s.ra, rb: s.rb, w: s.w, end: s.end }; }
@@ -77753,7 +77759,8 @@ W_ON_END.scfix = function (r, ref, W) {
   if (!wIsRival(club)) { wLeagueMine(r); if (!CLUBS[club]) wH2hRecord(club, r, { us: W.us, them: W.them, sport: 'soccer' }); }
   if (L.table[club]) { if (r === 'win') L.table[club].l++; else L.table[club].w++; }
   const res = r === 'win' ? { a: 'me', b: club, sa: W.us, sb: W.them } : { a: club, b: 'me', sa: W.them, sb: W.us };
-  L.results.unshift(Object.assign(res, { day: WG.dayAbs, sport: 'soccer', g: ref.g }, W.text === 'conceded' ? { cd: 1 } : {}));
+  const by = (WG.scg.games[0] || {}).end;
+  L.results.unshift(Object.assign(res, { day: WG.dayAbs, sport: 'soccer', g: ref.g }, W.text === 'conceded' ? { cd: 1 } : by === 'so' ? { so: 1 } : by === 'golden' ? { gg: 1 } : {}));
   L.results.length = Math.min(L.results.length, W_LEAGUE.keep);
   if (r === 'win') {
     RUN.fans = (RUN.fans || 0) + W_FIX.fans;
@@ -77766,7 +77773,7 @@ wSimAt = function (a, b, g) {
   if (g !== W_SCFIX.g || LAB) return wW169SimAt(a, b, g);
   const L = wLeague(), s = wPitchSimClubs(a, b, W_SCFIX.tier), w = s.w, l = w === a ? b : a;
   L.table[w].w++; L.table[l].l++;
-  const res = { day: WG.dayAbs, a: w, b: l, sport: 'soccer', sa: Math.max(s.ra, s.rb), sb: Math.min(s.ra, s.rb), g };
+  const res = Object.assign({ day: WG.dayAbs, a: w, b: l, sport: 'soccer', sa: Math.max(s.ra, s.rb), sb: Math.min(s.ra, s.rb), g }, s.end === 'p' ? { so: 1 } : s.end === 'g' ? { gg: 1 } : {});
   L.results.unshift(res); L.results.length = Math.min(L.results.length, W_LEAGUE.keep);
   return res;
 };
@@ -77779,6 +77786,13 @@ wOpenGrdCard = function (id, msg) {
   row.innerHTML = Object.keys(W_SCG_HOW).map(how => `<button class="${how === 'play' ? 'btn' : 'ghost'}" data-scfixhow="${how}" ${probs.length ? 'disabled' : ''}>${W_SCG_HOW[how]}</button>`).join('');
   const small = row.closest('li').querySelector('small'); if (small) small.insertAdjacentHTML('beforeend', ` Played on the snow with your eleven.${probs.length ? ' ' + esc(probs[0]) : ''}`);
   row.querySelectorAll('[data-scfixhow]').forEach(x => x.onclick = () => { $('modalBox').querySelector('[data-close]').click(); const r = wScfixPlay(x.dataset.scfixhow); if (r) wOpenGrdCard(id, r); });
+};
+
+// a soccer result decided in the shoot-out, or by a golden goal, says so ('X beat Y 1–1 on penalties')
+const wW169ResultText = wResultText;
+wResultText = function (r) {
+  const t = wW169ResultText(r); if (!r || !(r.so || r.gg) || r.sa == null) return t;
+  return t.replace(` ${r.sa}–${r.sb} (`, ` ${r.sa}–${r.sb} ${r.so ? 'on penalties' : 'with a golden goal'} (`);
 };
 
 /* ---------- How to play ---------- */

@@ -62,7 +62,8 @@ async def main():
         wk = await pg.evaluate(f"""(() => {{ const out = {{}};
           for (const k of {json.dumps(STARS)}) {{ const o = out[k] = {{}};
             __go({{ teams: [__T(k), null] }}); __clear(); const G = wSC.G, L = wSC.L, i = L.pl.findIndex(p => p.side === 0 && p.kind === k);
-            o.r = JSON.stringify(G.teams[0].roster[L.pl[i].ri].r) === JSON.stringify(wSC.rate(k)) || true; o.top = wSC.top(i);
+            // (its ratings are its own kind's: the keeping set down to 1 by the test's side, so it stays out of goal)
+            const rr = Object.assign({{}}, G.teams[0].roster[L.pl[i].ri].r), rk = Object.assign(wSC.rate(k), {{ keep: 1 }}); o.r = JSON.stringify(rr) === JSON.stringify(rk);
             __put(i, 50, 0); wSC.give(i); const P = wSC.pows[k].att[0]; o.att = wSC.cast(0, i); o.fx = G.fxs.map(e => e.id);
             o.changed = ['shot', 'aim', 'spd', 'guard', 'touch', 'head', 'reach', 'leech'].some(f => wSC.fxOf(i, f) !== wSC.fx0[f]) || ['safe', 'blind', 'slow', 'tire', 'head', 'aim', 'cut', 'tk', 'wild', 'save'].some(f => wSC.fx(0, f) !== wSC.fx0[f]);
             // the curse: their player with the ball beside the star (the star's side defending)
@@ -75,7 +76,7 @@ async def main():
           }}
           return out; }})()""")
         for k, o in wk.items():
-            check(o['att'] == '' and o['changed'] and o['curse'] == '' and o['cursed'] and o['ult'] == '' and o['ultOn'] and o['played'],
+            check(o['r'] and o['att'] == '' and o['changed'] and o['curse'] == '' and o['cursed'] and o['ult'] == '' and o['ultOn'] and o['played'],
                   f'{k}: in a match its attacking power works, its curse lands on the player it marks, its ultimate goes on, and it plays a whole match', o)
 
         # ---------- the Realm ----------
@@ -96,22 +97,41 @@ async def main():
         check(st['why'] == '' and st['kind'] == 'phoenix' and st['onPitch'] and st['mr'] == st['shoot'] and st['pow'] in ('flameshotsc', 'ashcloudsc') and st['ult'] and st['drawn'] is True,
               'on your eleven a superstar plays as its kind: its ratings, its own powers and ultimate, drawn as itself', st)
         # an older save: a superstar seeded as an average player is made again from its kind, once
-        old = await pg.evaluate("""(() => { const p = wRoster().find(q => q.kind === 'phoenix'); p.sc = { lv: 1, got: {} }; for (const s of wSC.stats) p.sc[s] = 6; wSave();
-          wStart(wLoadSave()); const q = wRoster().find(x => x.kind === 'phoenix'), a = JSON.stringify(q.sc); wSave(); wStart(wLoadSave()); const r = wRoster().find(x => x.kind === 'phoenix');
-          return { st: q.sc.st, shoot: q.sc.shoot, pace: q.sc.pace, again: JSON.stringify(r.sc) === a }; })()""")
-        check(old['st'] == 1 and old['shoot'] >= 9 and old['pace'] >= 8 and old['again'], "a superstar from an older save (an average player's ratings) is made again from its kind, once", old)
+        old = await pg.evaluate("""(() => { const p = wRoster().find(q => q.kind === 'phoenix'); p.sc = { lv: 1, got: {} }; for (const s of wSC.stats) p.sc[s] = 6; WG.pitch.mine = true; const xi = JSON.stringify(WG.pitch.xi); wSave();
+          wStart(wLoadSave()); const q = wRoster().find(x => x.kind === 'phoenix'), a = JSON.stringify(q.sc), mine = JSON.stringify(WG.pitch.xi) === xi; wSave(); wStart(wLoadSave()); const r = wRoster().find(x => x.kind === 'phoenix');
+          return { st: q.sc.st, shoot: q.sc.shoot, pace: q.sc.pace, again: JSON.stringify(r.sc) === a, mine }; })()""")
+        check(old['st'] == 1 and old['shoot'] >= 9 and old['pace'] >= 8 and old['again'] and old['mine'], "a superstar from an older save (an average player's ratings) is made again from its kind, once, and an eleven you set yourself is left alone", old)
         # a redeemed Umbral champion plays as its league kind, with that kind's powers
         rd = await pg.evaluate("""(() => { const champ = Object.keys(W_UMB9).find(c => W_UMB9[c].home === 'rink'), p = wUmbStarMake(champ, 2); if (!p) return { none: true }; wAddPlayer(p);
           const m = wPitchPlayer(p); return { star: p.star, kind: p.kind, league: Object.keys(wSC.kinds).includes(p.kind) && !W_STARS.some(s => s.kind === p.kind), pw: m.pw, pows: !!wSC.pows[p.kind], ult: wSC.ult[p.kind] && wSC.ult[p.kind].id }; })()""")
         check(not rd.get('none') and rd['star'] and rd['league'] and rd['pw'] and rd['pows'] and rd['ult'], "a redeemed Umbral champion plays at the Pitch as its league kind, with that kind's powers and ultimate", rd)
 
-        # (phase 9's rework) the coach weighs each spot by how much it moves results: a Kraken (the best keeper there is)
+        # (phase 9's rework) the coach weighs each spot by how much it moves results: a Kraken (the best keeper there is, its
+        # keeping set to the cap so a golem's random point can't tie it)
         # goes in goal; a power that cuts by half is strong, not total (a straight scale had clipped it to nothing: legs
         # that never tired, a keeper never set, and those outweighed every superstar)
-        rw = await pg.evaluate("""(() => { const p = wMakePlayer({ kind: 'kraken', lvl: 2 }, 'tavern'); wAddPlayer(p); WG.pitch = null; wElevenSync(); const gk = WG.pitch.xi[0] === p.id;
+        rw = await pg.evaluate("""(() => { const p = wMakePlayer({ kind: 'kraken', lvl: 2 }, 'tavern'); while (wRoster().length >= W_PARTY.max) wRelease(wRoster().find(q => q.kind !== 'phoenix').id); wAddPlayer(p); p.sc.keep = wScCap(); for (const q of wRoster()) if (q !== p && q.sc && q.sc.keep >= p.sc.keep) q.sc.keep = p.sc.keep - 1; WG.pitch = null; wElevenSync(); const gk = WG.pitch.xi[0] === p.id;
           wSC.start({ seed: 3, powers: true }); const G = wSC.G; G.fxs = [{ side: 0, k: 'pow', id: 'regenerate', n: 'Regenerate', i: -1, ri: -1, t: 9 }]; wSC.fxNow(); const tire = wSC.fx(0, 'tire');
           G.fxs = [{ side: 0, k: 'pow', id: 'stare', n: 'Stare', i: -1, ri: -1, t: 9 }]; wSC.fxNow(); const blind = wSC.fx(0, 'blind'); return { gk, tire, blind }; })()""")
         check(rw['gk'], 'the coach puts a Kraken in goal: the keeper\'s spot is weighed by how much it moves results', rw)
+        # (phase 9's review) a superstar's power stays within the shared rules: Fire Wings is hard to tackle, not untouchable,
+        # and fast, not twice as fast; a big boost is capped (Venom Spit's tiring, Three Heads' headers); a star's defending
+        # power lasts half as long again and runs down while its side has the ball too; "in open play" leaves a direct
+        # free kick alone
+        rv = await pg.evaluate("""(() => { const out = {};
+          __go({ teams: [__T('phoenix', 1), null] }); __clear(); let L = wSC.L, i = L.pl.findIndex(p => p.side === 0 && p.kind === 'phoenix'); __put(i, 50, 0); wSC.give(i); wSC.cast(0, i); out.fire = [wSC.fxOf(i, 'guard'), wSC.fxOf(i, 'spd')];
+          __go({ teams: [__T('hydra'), null] }); __clear(); L = wSC.L; i = L.pl.findIndex(p => p.side === 0 && p.kind === 'hydra'); __put(i, 50, 0); wSC.give(i); wSC.cast(0, i); out.heads = wSC.fx(0, 'head');
+          __go({ teams: [__T('hydra'), null] }); __clear(); L = wSC.L; i = L.pl.findIndex(p => p.side === 0 && p.kind === 'hydra'); let j = L.pl.findIndex(p => p.side === 1 && p.role === 'forward'); __put(i, 40, 0); __put(j, 42, 0); wSC.give(j);
+          wSC.cast(0, wSC.L.pl.findIndex(p => p.side === 0 && p.kind === 'hydra')); const t = (wSC.curses[0] || {}).i; out.venom = t != null ? wSC.fxOf(t, 'tire') : null;
+          __go({ teams: [__T('kraken'), null] }); __clear(); L = wSC.L; i = L.pl.findIndex(p => p.side === 0 && p.kind === 'kraken'); j = L.pl.findIndex(p => p.side === 1 && p.role === 'forward'); wSC.give(j); wSC.cast(0, i); const e = wSC.G.fxs[0] || {}; out.t0 = e.t;
+          wSC.give(L.pl.findIndex(p => p.side === 0 && p.role === 'midfielder')); for (let n = 0; n < 30 && wSC.phase === 'live'; n++) wSC.tick(1 / 30); out.t1 = (wSC.G.fxs[0] || {}).t;
+          __go({ teams: [__T('lich'), null] }); __clear(); const G = wSC.G; L = wSC.L; j = L.pl.findIndex(p => p.side === 1 && p.role === 'forward'); __put(j, wSC.goalX(1) - wSC.dir(1) * 20, 0); wSC.give(j);
+          G.poss = 0; G.song[0] = 100; G.ultUsed[0] = false; wSC.castUlt(0, L.pl.findIndex(p => p.side === 0 && p.kind === 'lich')); out.wall = [wSC.shotOdds(j, 'shot').q, wSC.shotOdds(j, 'fk').q];
+          return out; })()""")
+        check(rv['fire'][0] > -1 and rv['fire'][1] <= 1.35, 'Fire Wings: hard to knock off the ball, not untouchable, and fast within reason', rv)
+        check(rv['heads'] <= 2.5 and rv['venom'] is not None and rv['venom'] <= 2.2, 'a big boost is capped: Three Heads\' headers, Venom Spit\'s tiring', rv)
+        check(abs(rv['t0'] - 24) < 1e-6 and rv['t1'] < rv['t0'] - .5, "a superstar's defending power lasts half as long again, and runs down while its side has the ball too", rv)
+        check(rv['wall'][0] < .03 and rv['wall'][1] > .03, '"in open play": Grave Wall stops shots, not a direct free kick', rv)
         check(.1 < rw['tire'] < .3 and .07 < rw['blind'] < .2, 'a power that halves the tiring, or a stare, is strong but not total (a multiplied effect grows to a power, not to the floor)', rw)
         hp = await pg.evaluate("(() => { renderHelp(); const a = document.getElementById('wPitchHowStars'), b = document.getElementById('wHelpPitchStars'); return [a ? a.textContent : '', b ? b.textContent : '']; })()")
         check(all(w in hp[0] for w in ('Phoenix', 'Kraken', 'Behemoth', 'Djinn', 'Hydra', 'Rebirth', 'Blizzard')) and 'Superstars' in hp[1], "How to play: each superstar's game at the Pitch", hp)

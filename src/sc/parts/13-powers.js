@@ -33,7 +33,9 @@ const SC_FLOW = { start: 2, max: 8, pass: .15, move: .1, cost: 2, curse: 3 };
 const SC_SONG = { max: 100, ult: 70, move: 3, sot: 5, save: 5, tackle: 2, goal: 15 };
 // (k: how strong every power is: an added effect this many times its table's, a multiplied one to this power)
 // (star: a superstar's powers, each effect this many times a league kind's: src/realm/pitch/f0-stars.js)
-const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5, star: 1.6 };
+// (starDef: a superstar's defending power lasts this many times as long; cap: the most a multiplied effect may grow to,
+// by kind of effect, so no single power is extreme: phase 9's review)
+const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5, star: 1.6, starDef: 1.5, cap: { spd: 1.35, head: 2.5, tire: 2.2, drain: 2.2, foul: 2 } };
 /* the effects at none. Added: shot (this side's shots beat the keeper more), aim (they're on target more), save (shots
    at this side's keeper go in less), wild (they're on target less), tk (this side's tackles win the ball more), guard
    (tackles on this side's carrier win it more: negative is safer; -1 or less and no tackle takes it), cut (this side
@@ -121,7 +123,9 @@ const SC_ULT_BY = {}; for (const k in SC_ULT) SC_ULT_BY[SC_ULT[k].id] = SC_ULT[k
 // a kind's powers and ultimate added after these parts load (the superstars: src/realm/pitch/f0-stars.js)
 // (k: a superstar's powers are stronger than a league kind's: each effect k times as far from doing nothing, added or
 // multiplied as the merge does; and each a flow cheaper)
-const scPowScale = (fx, k) => { const o = {}; for (const f in fx || {}) o[f] = SC_FX_MUL.has(f) ? Math.pow(Math.max(.05, fx[f]), k) : fx[f] * k; return o; };
+// (a superstar's guard stays above -1 once merged, the line where no tackle takes the ball, unless its own table
+// already says nobody can tackle it, as Rooted's -1.2 does)
+const scPowScale = (fx, k) => { const o = {}; for (const f in fx || {}) o[f] = SC_FX_MUL.has(f) ? Math.pow(Math.max(.05, fx[f]), k) : fx[f] * k; if (o.guard < -.95 / SC_POWK.k && !(fx.guard <= -1)) o.guard = -.95 / SC_POWK.k; return o; };
 function scPowAdd(kind, att, def, ult, k) {
   if (k && k !== 1) { for (const P of att.concat(def)) { P.star = true; P.cost = Math.max(1, P.cost - 1); P.fx = scPowScale(P.fx, k); if (P.me) P.me = scPowScale(P.me, k); if (P.curse) P.curse.fx = scPowScale(P.curse.fx, k); } ult.fx = scPowScale(ult.fx, k); if (ult.me) ult.me = scPowScale(ult.me, k); }
   SC_POW[kind] = { att, def }; SC_ULT[kind] = ult;
@@ -154,7 +158,7 @@ function scSongEv(s, k) { if (scPowOn(s) && G.song) G.song[s] = clamp(G.song[s] 
 // (strength K: an added effect K times its table's; a multiplied one to the power K, so a big cut, such as a power that
 // halves the tiring, grows strong without hitting the floor: phase 9's rework found a straight scale clipped those to
 // nothing, a keeper not set at all and legs that never tired, and they outweighed everything)
-function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.pow(Math.max(.05, fx[k]), K) : F[k] + fx[k] * K; } return F; }
+function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.min(SC_POWK.cap[k] || 9, Math.pow(Math.max(.05, fx[k]), K)) : F[k] + fx[k] * K; } return F; }
 // the effects of what is going now: each side's, and each player's own on top (by index in L.pl, while the same player
 // is in that spot: a substitute brings none of it on)
 function scFxNow() {
@@ -183,9 +187,7 @@ function scFxP(p, k) {
 function scPowersStep(dt) {
   if (!G.powers) return;
   let ch = false;
-  // (a superstar's defending power runs down only while the other side has the ball: its sixteen seconds are all
-  // defending)
-  for (const e of G.fxs.slice()) { const P = e.k === 'pow' ? SC_POW_BY[e.id] : null; if (P && P.star && P.role === 'def' && G.poss === e.side) continue; e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
+  for (const e of G.fxs.slice()) { e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
   if (ch) scFxNow();
   for (let i = 0; i < SC_FXP.length; i++) {
     const P = SC_FXP[i]; if (!P || !(P.leech > 0)) continue;
@@ -252,7 +254,8 @@ function scCast(s, i, why) {
     GD.msg = `${p.n} casts ${P.n}: ${q.n} has ${P.curse.w} until half time.`; GD.big = { k: 'power', w: P.n };
     return '';
   }
-  G.fxs.push({ side: s, k: 'pow', id: P.id, n: P.n, i, ri: p.ri, t: SC_POWK.secs });
+  // (a superstar's defending power lasts half as long again: SC_POWK.starDef)
+  G.fxs.push({ side: s, k: 'pow', id: P.id, n: P.n, i, ri: p.ri, t: SC_POWK.secs * (P.star && P.role === 'def' ? SC_POWK.starDef : 1) });
   scCastLog(s, 'pow', P.id, P.n, p, why);
   scFxNow(); scEv('power', p.n, P.n);
   GD.msg = `${p.n} casts ${P.n}.`; GD.big = { k: 'power', w: P.n };

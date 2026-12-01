@@ -12,7 +12,7 @@
 SC_KIND.phoenix = [10, 9, 7, 8, 10, 5, 7, 5, 9]; SC_SIZE.phoenix = 1; SC_NERVE.phoenix = .9;
 scPowAdd('phoenix',
   [scPw('flameshotsc', 'Flame Shot', 'The ball leaves the boot alight: their shots are far harder to keep out, and truer.', { me: { shot: .1, aim: .06 } }),
-    scPw('firewingsc', 'Fire Wings', 'On wings of flame: much faster, and hard to knock off the ball.', { me: { spd: 1.16, guard: -.3 } })],
+    scPw('firewingsc', 'Fire Wings', 'On wings of flame: much faster, and hard to knock off the ball.', { me: { spd: 1.16, guard: -.2 } })],
   [scPw('ashcloudsc', 'Ash Cloud', 'A curse: ash in the eyes of the player they mark, their shots weak and wide until half time.', { curse: { w: 'ash in the eyes', fx: { aim: -.12, shot: -.05 } } }),
     scPw('heatsc', 'Wall of Heat', 'The air shimmers in front of your goal: their shots go astray.', { fx: { wild: .1 } })],
   scUl('rebirthsc', 'Rebirth', 'Your side rises from the ashes: it hardly tires, runs faster, and its shots are harder to keep out.', { tire: .2, spd: 1.06, shot: .05 }), SC_POWK.star);

@@ -163,7 +163,13 @@ async def main():
               if (h1.length > 1 || h2.length > 1 || h1.some(c => c.min >= 35) || h2.some(c => c.min >= 80)) bad.push({ seed: 900 + i, sk, side, mins: C.map(c => c.min) }); } }
           return bad; })()""")
         check(ch == [], 'a CPU side, a Squire too, lays at most one curse a half, and only while there is time in the half for it', ch[:5])
-        check(cc['perMatch'] >= 1 and cc['physio'] > 0 and set(cc['why']) <= {'cursing their player on the ball', 'cursing one of their best shooters', 'cursing the player marking their best attacker', 'cursing the player they mark'}, 'a Knight lays its curses when they fit (on the player on the ball, or a best shooter), and theirs calls the physio', cc)
+        # (their physio, at the next whistle, for a curse on one of their four best, early in the half with changes to spare)
+        ph = await pg.evaluate("""(() => { __go({ seed: 61, skill: [1, 1] }); __clear(); const L = wSC.L, i = __ix(0, 'gorgon');
+          const best = L.pl.filter(p => p.side === 1 && !p.off && p.role !== 'keeper').sort((a, b) => (b.r.shoot + b.r.tackle) - (a.r.shoot + a.r.tackle))[0], j = L.pl.indexOf(best);
+          __put(i, 40, 0); __put(j, 41.5, 0); L.pl.forEach((p, k) => { if (p.side === 1 && k !== j && !p.off) { p.x = 90; } }); wSC.give(j); const why = wSC.cast(0, i), c0 = wSC.curses.length; __out();
+          return { why, c0, c1: wSC.curses.length, phys: wSC.G.casts.filter(c => c.k === 'physio' && c.side === 1).map(c => c.why) }; })()""")
+        check(ph['why'] == '' and ph['c0'] == 1 and ph['c1'] == 0 and len(ph['phys']) == 1, "their physio lifts a curse on one of their four best at the next whistle, early in the half, with a change to spare", ph)
+        check(cc['perMatch'] >= 1 and set(cc['why']) <= {'cursing their player on the ball', 'cursing one of their best shooters', 'cursing the player marking their best attacker', 'cursing the player they mark'}, 'a Knight lays its curses when they fit (on the player on the ball, a best shooter, or whoever marks its best attacker)', cc)
         # ids that won't clash with the other engines' superstars' powers (soccer's own star file comes in phase 9)
         ids = await pg.evaluate("""(() => { const theirs = new Set(), STAR = new Set(W_STARS.map(s => s.id)), walk = (o, d, star) => { if (!o || typeof o !== 'object' || d > 5) return; if (Array.isArray(o)) return o.forEach(x => walk(x, d + 1, star));
             if (star && typeof o.id === 'string' && (o.n || o.name) && (o.desc || o.fx)) theirs.add(o.id); for (const k in o) if (k !== 'fx') walk(o[k], d + 1, star || STAR.has(k)); };

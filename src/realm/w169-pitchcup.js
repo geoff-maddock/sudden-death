@@ -22,7 +22,8 @@
              score turned round to fit), for tests and the bot; the match's own record keeps the real result.
    wBootEnter(), wBootPlay(how), wBootCatchUp(), wOpenBoot(), wBootWon(), wBootSim(a, b, tier), wPitchSimClubs(a, b,
    tier), wScfixPlay(how), W_ON_END.sccup, W_ON_END.scfix
-   Wraps: wNextPrompt (wW169NextPrompt: the rest of the round, then the bracket), wCampPitch and wRenderCamp
+   A league result decided in the shoot-out carries so: 1 (a golden goal gg: 1), and reads so (wResultText).
+   Wraps: wResultText (wW169ResultText: on penalties, with a golden goal), wNextPrompt (wW169NextPrompt: the rest of the round, then the bracket), wCampPitch and wRenderCamp
    (wW169CampPitch, wW169RenderCamp: a Frost Boot button), wOpenPitchCard (wW169OpenPitchCard: the cup), wRunAct
    (wW169RunAct: 'sccup'), wWallText (wW169WallText), wSimAt (wW169SimAt: the clubs' fixtures at the Pitch on the
    engine), wOpenGrdCard (wW169OpenGrdCard: your fixture's row plays on the engine), renderHelp (wW169RenderHelp:
@@ -77,7 +78,9 @@ function wPitchSimClubs(a, b, tier) {
   const B = wScg(), kept = JSON.parse(JSON.stringify(B.opp)), A = wPitchOpp(a, tier), Bt = wPitchOpp(b, tier);
   B.opp = kept;
   const sk = wPitchSkillOf(tier)[1];
-  const s = wSC.simMatch({ teams: [A, Bt], skill: [sk, sk], mins: wPitchMins(), offside: wPitchOffside(), powers: true, ground: wScGndRules(), seed: (Math.random() * 1e9) | 0 });
+  // (keep: the match on screen, if any, and its random stream are left as they were: this runs when a settle's two hours
+  // roll the day onto a league round, with your match's Full time still showing)
+  const s = wSC.simMatch({ teams: [A, Bt], skill: [sk, sk], mins: wPitchMins(), offside: wPitchOffside(), powers: true, ground: wScGndRules(), seed: (Math.random() * 1e9) | 0, keep: true });
   return { ra: s.score[0], rb: s.score[1], w: s.win === 0 ? a : b, end: wScEnd(s.by) };
 }
 function wBootSim(a, b, tier) { const s = wPitchSimClubs(a, b, tier); return { a, b, ra: s.ra, rb: s.rb, w: s.w, end: s.end }; }
@@ -180,7 +183,8 @@ W_ON_END.scfix = function (r, ref, W) {
   if (!wIsRival(club)) { wLeagueMine(r); if (!CLUBS[club]) wH2hRecord(club, r, { us: W.us, them: W.them, sport: 'soccer' }); }
   if (L.table[club]) { if (r === 'win') L.table[club].l++; else L.table[club].w++; }
   const res = r === 'win' ? { a: 'me', b: club, sa: W.us, sb: W.them } : { a: club, b: 'me', sa: W.them, sb: W.us };
-  L.results.unshift(Object.assign(res, { day: WG.dayAbs, sport: 'soccer', g: ref.g }, W.text === 'conceded' ? { cd: 1 } : {}));
+  const by = (WG.scg.games[0] || {}).end;
+  L.results.unshift(Object.assign(res, { day: WG.dayAbs, sport: 'soccer', g: ref.g }, W.text === 'conceded' ? { cd: 1 } : by === 'so' ? { so: 1 } : by === 'golden' ? { gg: 1 } : {}));
   L.results.length = Math.min(L.results.length, W_LEAGUE.keep);
   if (r === 'win') {
     RUN.fans = (RUN.fans || 0) + W_FIX.fans;
@@ -193,7 +197,7 @@ wSimAt = function (a, b, g) {
   if (g !== W_SCFIX.g || LAB) return wW169SimAt(a, b, g);
   const L = wLeague(), s = wPitchSimClubs(a, b, W_SCFIX.tier), w = s.w, l = w === a ? b : a;
   L.table[w].w++; L.table[l].l++;
-  const res = { day: WG.dayAbs, a: w, b: l, sport: 'soccer', sa: Math.max(s.ra, s.rb), sb: Math.min(s.ra, s.rb), g };
+  const res = Object.assign({ day: WG.dayAbs, a: w, b: l, sport: 'soccer', sa: Math.max(s.ra, s.rb), sb: Math.min(s.ra, s.rb), g }, s.end === 'p' ? { so: 1 } : s.end === 'g' ? { gg: 1 } : {});
   L.results.unshift(res); L.results.length = Math.min(L.results.length, W_LEAGUE.keep);
   return res;
 };
@@ -206,6 +210,13 @@ wOpenGrdCard = function (id, msg) {
   row.innerHTML = Object.keys(W_SCG_HOW).map(how => `<button class="${how === 'play' ? 'btn' : 'ghost'}" data-scfixhow="${how}" ${probs.length ? 'disabled' : ''}>${W_SCG_HOW[how]}</button>`).join('');
   const small = row.closest('li').querySelector('small'); if (small) small.insertAdjacentHTML('beforeend', ` Played on the snow with your eleven.${probs.length ? ' ' + esc(probs[0]) : ''}`);
   row.querySelectorAll('[data-scfixhow]').forEach(x => x.onclick = () => { $('modalBox').querySelector('[data-close]').click(); const r = wScfixPlay(x.dataset.scfixhow); if (r) wOpenGrdCard(id, r); });
+};
+
+// a soccer result decided in the shoot-out, or by a golden goal, says so ('X beat Y 1–1 on penalties')
+const wW169ResultText = wResultText;
+wResultText = function (r) {
+  const t = wW169ResultText(r); if (!r || !(r.so || r.gg) || r.sa == null) return t;
+  return t.replace(` ${r.sa}–${r.sb} (`, ` ${r.sa}–${r.sb} ${r.so ? 'on penalties' : 'with a golden goal'} (`);
 };
 
 /* ---------- How to play ---------- */
