@@ -115,6 +115,12 @@ const SC_SIT = {
 const SC_SPOT = { onT: .06, save: .2 };
 const SC_POW_BY = {}; for (const k in SC_POW) for (const r of ['att', 'def']) for (const P of SC_POW[k][r]) SC_POW_BY[P.id] = Object.assign({ kind: k, role: r }, P);
 const SC_ULT_BY = {}; for (const k in SC_ULT) SC_ULT_BY[SC_ULT[k].id] = SC_ULT[k];
+// a kind's powers and ultimate added after these parts load (the superstars: src/realm/pitch/f0-stars.js)
+function scPowAdd(kind, att, def, ult) {
+  SC_POW[kind] = { att, def }; SC_ULT[kind] = ult;
+  for (const r of ['att', 'def']) for (const P of SC_POW[kind][r]) SC_POW_BY[P.id] = Object.assign({ kind, role: r }, P);
+  SC_ULT_BY[ult.id] = ult;
+}
 // a kind's power for a role (alt 0 or 1), and the kind's ultimate; an unknown kind plays as a skeleton
 const scPowKind = kind => scOwn(SC_POW, kind) ? kind : 'skeleton';
 const scPowOf = (kind, role, alt) => SC_POW[scPowKind(kind)][role === 'def' ? 'def' : 'att'][alt === 1 ? 1 : 0];

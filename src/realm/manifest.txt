@@ -219,6 +219,7 @@ src/realm/w164-pitchgame.js
 src/realm/w165-pitchpowers.js
 src/realm/w166-pitchkit.js
 src/realm/w167-pitchground.js
+src/realm/w168-pitchstars.js
 src/realm/w132-pets.js
 src/realm/w133-petegg.js
 src/realm/w134-petshop.js

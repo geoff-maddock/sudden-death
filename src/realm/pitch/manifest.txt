@@ -1,5 +1,7 @@
 # The Realm's pitch scope: ./build.sh src/realm/manifest.txt takes this through `scope wSC ...`.
-# The engine's parts first (they don't touch the page), then its page in the Realm: #v-pitch, empty until the live
-# play is drawn (phase 2).
+# The engine's parts first (they don't touch the page), then the superstars' soccer kinds and powers (phase 9) and their
+# figures (the file every engine's scope loads), then its page in the Realm: #v-pitch (phase 2).
 include src/sc/manifest.txt
+src/realm/pitch/f0-stars.js
+src/realm/stars/s1-figures.js
 src/realm/pitch/f1-page.js

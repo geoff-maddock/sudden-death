@@ -187,7 +187,7 @@ async def main():
         check(all(w in hg['greet'] for w in ('MATCH', 'SNOW')) and hg['job'] and all(w in hg['job'] for w in ('MATCH', 'SNOW')) and 'drift' in hg['snow'],
               "Halla's greeting and her JOB lead to her MATCH and SNOW topics; SNOW tells what the snow does now", hg)
         # (after Resume she cheers only a new goal, never an old one again)
-        hr = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 200); wSC.goal(0, {}); wSC.onPhase('dead'); const said = WSC.halla.length;
+        hr = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 200); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); wSC.goal(0, {}); wSC.onPhase('dead'); const said = WSC.halla.length;
           wPitchLeaveGame(); wResumePitch(); wSC.pause(true); wSC.onPhase('dead'); const again = WSC.halla.length, bank = document.getElementById('wPitchBank').hidden;
           __run(99999, 300); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); wSC.goal(0, {}); wSC.onPhase('dead'); const fresh = WSC.halla.length;
           __run(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); wLeavePitch(); return { said, again, bank, fresh }; })()""")

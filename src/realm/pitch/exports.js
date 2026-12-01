@@ -60,7 +60,9 @@
    groundRules (SC_GND), ground (G.ground: the snow, the drifts, the ice, the tally), drift(x, y), onIce(x, y),
    snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
    on ice), passV(d); summary() adds ground (the tally).
-      Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
+      Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
+   tables (scPowAdd); figKnows(kind) (the figures draw that kind as itself).
+   Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
@@ -109,6 +111,8 @@ return {
   potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
+  // the superstars (phase 9: src/realm/pitch/f0-stars.js, their figures from src/realm/stars/s1-figures.js)
+  figKnows: k => typeof KIND !== 'undefined' && !!KIND[k],
   // the Pitch's own ways (phase 8)
   groundRules: SC_GND, get ground() { return G && G.ground ? JSON.parse(JSON.stringify(G.ground)) : null; }, drift: (x, y) => scDrift(x, y), onIce: (x, y) => scOnIce(x, y), snowWord: () => scSnowWord(), gndPassV: (i, tx, ty) => L && L.pl[i] && G.ground ? scGndPassV(i, hyp(tx - L.ball.x, ty - L.ball.y), tx, ty) : null, gndCap: i => L && L.pl[i] && G.ground ? scGndCap(L.pl[i], i) : 1, passV: d => scPassV(d), slipNow: i => L && L.pl[i] && G.ground ? (scGndSlip(i), true) : false,
   // tactics, set pieces and the read (phase 4)
