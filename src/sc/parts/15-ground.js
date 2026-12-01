@@ -39,7 +39,7 @@ function scGndStart(on) {
 // play goes on dt seconds: the snow comes and goes, the drifts build, the snow packs to ice
 function scGndStep(dt) {
   const D = G.ground; if (!D) return;
-  if ((D.next -= dt) <= 0) { D.next = SC_GND.every; const was = D.want; D.want = R() < SC_GND.none ? 0 : .3 + R() * .7; if (was < .5 && D.want >= .6) D.said = 'Sister Hogline, from the stove: "Here it comes. Get it in the air."'; else if (was > .2 && D.want === 0) D.said = 'Sister Hogline: "That\'s it stopping. The drifts will stay, mind."'; else D.said = ''; if (D.said && GD) GD.msg = D.said; }
+  if ((D.next -= dt) <= 0) { D.next = SC_GND.every; const was = D.want; D.want = R() < SC_GND.none ? 0 : .3 + R() * .7; if (was < .5 && D.want >= .6) D.said = 'Sister Hogline, from the stove: "Here it comes. Hit your passes harder, cross it, and mind the ice."'; else if (was > .2 && D.want === 0) D.said = 'Sister Hogline: "That\'s it stopping. The drifts will stay, mind."'; else D.said = ''; if (D.said && GD) GD.msg = D.said; }
   D.fall += (D.want - D.fall) * Math.min(1, SC_GND.ease * dt * 10);
   const k = D.fall * dt / G.plen;
   for (const z of D.drift) z.d = Math.min(1, z.d + k * SC_GND.build * (z.goal ? SC_GND.goalW : 1));
@@ -60,7 +60,7 @@ function scGndSlip(i) {
   if (GD) GD.msg = `${p.n} slips on the ice!`;
 }
 // Sister Hogline rolls the pitch (half time, and before extra time): the drifts go; the ice stays, packed harder
-function scGndRoll() { const D = G && G.ground; if (!D) return; for (const z of D.drift) z.d = 0; D.lay = 0; D.tally.rolls++; D.said = 'Sister Hogline rolls the pitch flat at the break. The drifts are gone; the ice is still there, mind.'; }
+function scGndRoll() { const D = G && G.ground; if (!D) return; for (const z of D.drift) z.d = 0; D.lay = 0; D.tally.rolls++; D.said = `Sister Hogline rolls the pitch flat at the break. The drifts are gone${D.ice.some(z => z.g >= SC_GND.iceAt) ? '; the ice is still there, mind' : ''}.`; }
 // how deep the drift is at (x, y): 0 to 1
 function scDrift(x, y) {
   const D = G && G.ground; if (!D) return 0;

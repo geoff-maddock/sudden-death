@@ -53501,11 +53501,12 @@ function scCpuPowers(dt) {
       if (go) { const u = us.find(o => o.i === h) || near(us); scCastUlt(s, u.i, sk === 0 ? 'at random' : sk === 2 ? (lead < 0 ? 'behind' : 'a close finish') : has ? 'in their third' : 'defending the box'); continue; }
     }
     const os = scPowOpts(s).filter(o => o.ok); if (!os.length) continue;
-    if (sk === 0) { if (R() < .06) { const o = os[(R() * os.length) | 0]; scCast(s, o.i, 'at random'); } continue; }
-    // (a Knight keeps a flow back before the last twenty minutes, for a situation power; an Archmage spends it as it comes)
-    let keep = sk === 1 && m < 70 ? 1 : 0;
     // (one curse a half from a CPU side: it lays it while there's time in the half for it to tell)
     const half0 = G.half === 1 ? 0 : G.half === 2 ? 45 : 90, cursed = G.casts.some(c => c.side === s && c.k === 'curse' && c.min >= half0), curseTime = !cursed && (G.half === 1 ? m < 35 : G.half === 2 && m < 80);
+    // (a Squire too: its curse, at random, only by the rule)
+    if (sk === 0) { const so = os.filter(o => !o.curse || curseTime); if (so.length && R() < .06) { const o = so[(R() * so.length) | 0]; scCast(s, o.i, 'at random'); } continue; }
+    // (a Knight keeps a flow back before the last twenty minutes, for a situation power; an Archmage spends it as it comes)
+    let keep = sk === 1 && m < 70 ? 1 : 0;
     // (a Knight and up lays a curse when it fits, anywhere on the pitch, while there's time in the half for it to tell:
     // on their player on the ball, one of their best shooters, or whoever marks its own best attacker)
     if (!has && curseTime) {
@@ -53699,7 +53700,7 @@ function scGndStart(on) {
 // play goes on dt seconds: the snow comes and goes, the drifts build, the snow packs to ice
 function scGndStep(dt) {
   const D = G.ground; if (!D) return;
-  if ((D.next -= dt) <= 0) { D.next = SC_GND.every; const was = D.want; D.want = R() < SC_GND.none ? 0 : .3 + R() * .7; if (was < .5 && D.want >= .6) D.said = 'Sister Hogline, from the stove: "Here it comes. Get it in the air."'; else if (was > .2 && D.want === 0) D.said = 'Sister Hogline: "That\'s it stopping. The drifts will stay, mind."'; else D.said = ''; if (D.said && GD) GD.msg = D.said; }
+  if ((D.next -= dt) <= 0) { D.next = SC_GND.every; const was = D.want; D.want = R() < SC_GND.none ? 0 : .3 + R() * .7; if (was < .5 && D.want >= .6) D.said = 'Sister Hogline, from the stove: "Here it comes. Hit your passes harder, cross it, and mind the ice."'; else if (was > .2 && D.want === 0) D.said = 'Sister Hogline: "That\'s it stopping. The drifts will stay, mind."'; else D.said = ''; if (D.said && GD) GD.msg = D.said; }
   D.fall += (D.want - D.fall) * Math.min(1, SC_GND.ease * dt * 10);
   const k = D.fall * dt / G.plen;
   for (const z of D.drift) z.d = Math.min(1, z.d + k * SC_GND.build * (z.goal ? SC_GND.goalW : 1));
@@ -53720,7 +53721,7 @@ function scGndSlip(i) {
   if (GD) GD.msg = `${p.n} slips on the ice!`;
 }
 // Sister Hogline rolls the pitch (half time, and before extra time): the drifts go; the ice stays, packed harder
-function scGndRoll() { const D = G && G.ground; if (!D) return; for (const z of D.drift) z.d = 0; D.lay = 0; D.tally.rolls++; D.said = 'Sister Hogline rolls the pitch flat at the break. The drifts are gone; the ice is still there, mind.'; }
+function scGndRoll() { const D = G && G.ground; if (!D) return; for (const z of D.drift) z.d = 0; D.lay = 0; D.tally.rolls++; D.said = `Sister Hogline rolls the pitch flat at the break. The drifts are gone${D.ice.some(z => z.g >= SC_GND.iceAt) ? '; the ice is still there, mind' : ''}.`; }
 // how deep the drift is at (x, y): 0 to 1
 function scDrift(x, y) {
   const D = G && G.ground; if (!D) return 0;
@@ -77476,7 +77477,7 @@ wPitchGame = function (opts) { return wW167PitchGame(wScGndNext(opts)); };
   const K = DB.chars.gk_sheet, H = DB.chars.gf_sheet;
   if (K) {
     K.topics.job.t += ' Ask me about the SNOW, or the ICE, before you play.';
-    K.topics.snow = { t: 'It comes and goes, out here. While it falls it lies on the pitch and drifts up along the touchlines and in the goalmouths: roll a ball through it and it slows, and in a deep drift it stops dead. Get it in the air and it flies true. Hit your ground passes harder in it. I roll the pitch at half time, so the second half starts clear.' };
+    K.topics.snow = { t: 'It comes and goes, out here. While it falls it lies on the pitch and drifts up along the touchlines and in the goalmouths: roll a ball through it and it slows, and in a deep drift it stops dead. A ball in the air flies true over it. Hit your ground passes harder in it. I roll the pitch at half time, so the second half starts clear.' };
     K.topics.ice = { t: 'Where the snow packs hardest it turns to glass: you will see the blue on it. Run flat out across it and you go over, unless you have a good touch or spiked boots. The ball skids on, and a slide goes further than you meant, and the referee sees it. Rolling only packs it harder, so it stays.' };
   }
   if (H && H.topics.snow) H.topics.snow.t = 'It falls on the bank, and on me, and on the pitch: the drifts build along the touchlines and in the goalmouths, and a ball rolled into one dies in it. In the air it flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.';

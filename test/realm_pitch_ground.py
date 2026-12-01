@@ -43,8 +43,10 @@ async def main():
         off = await pg.evaluate("""(() => { wSC.pause(true); const a = wSC.simMatch({ seed: 21, skill: [1, 1] }), b = wSC.simMatch({ seed: 21, skill: [1, 1], ground: false });
           wSC.start({ seed: 3 }); const bare = wSC.ground; wSC.startYard({}); const yard = wSC.ground;
           const g1 = (wSC.start({ seed: 7, ground: true }), wSC.ground), g2 = (wSC.start({ seed: 7, ground: true }), wSC.ground), g3 = (wSC.start({ seed: 8, ground: true }), wSC.ground);
-          return { same: JSON.stringify([a.score, a.shots, a.passes, a.poss]) === JSON.stringify([b.score, b.shots, b.passes, b.poss]), bare, yard, seeded: JSON.stringify(g1) === JSON.stringify(g2) && JSON.stringify(g1) !== JSON.stringify(g3), drifts: g1.drift.length, ice: g1.ice.length, ground: a.ground }; })()""")
-        check(off['same'] and off['bare'] is None and off['yard'] is None and off['ground'] is None, 'the ground is off in the bare engine and at the kick-about wall: a match plays exactly as without it', off)
+          // (off is the play before the ground came in: the fingerprint of three matches on the build before phase 8, cca6d97)
+          const fp = [21, 22, 23].map(seed => { const m = wSC.simMatch({ seed, skill: [1, 1] }); return [seed, m.score.join('-'), m.shots.join('-'), m.passes.join('-')].join(':'); }).join(' ');
+          return { same: JSON.stringify([a.score, a.shots, a.passes, a.poss]) === JSON.stringify([b.score, b.shots, b.passes, b.poss]) && fp === '21:2-2:13-14:153-125 22:1-1:14-12:137-112 23:1-0:8-14:107-90', fp, bare, yard, seeded: JSON.stringify(g1) === JSON.stringify(g2) && JSON.stringify(g1) !== JSON.stringify(g3), drifts: g1.drift.length, ice: g1.ice.length, ground: a.ground }; })()""")
+        check(off['same'] and off['bare'] is None and off['yard'] is None and off['ground'] is None, 'the ground is off in the bare engine and at the kick-about wall: a match plays exactly as it did before the ground came in', off)
         check(off['seeded'] and off['drifts'] >= 6 and off['ice'] >= 3, 'asked for, it is drawn from the seeded stream: drift places along the touchlines and in the goalmouths, and ice patches', off)
 
         # ---------- the snow: drifts slow a rolled ball, not a lofted one; deep and slow, it stops dead ----------
@@ -64,6 +66,13 @@ async def main():
         # Sister Hogline rolls the pitch at half time: the drifts go, the ice stays
         ht = await pg.evaluate("""(() => { __go({ seed: 32 }); const G = wSC.G, D = G.ground; D.drift.forEach(z => z.d = .8); D.lay = .6; D.ice[0].g = .9; G.clock = G.plen - .05;
           for (let t = 0; t < 600 && wSC.phase !== 'break'; t++) wSC.tick(1 / 30); const E = wSC.G.ground; return { ph: wSC.phase, drifts: E.drift.map(z => z.d), lay: E.lay, ice: E.ice[0].g, msg: wSC.msg, rolls: E.tally.rolls }; })()""")
+        # (phase 8's review) the half-time line names the ice only when there is some; her call as heavy snow comes is the
+        # advice that pays (harder ground passes, crosses, the ice), not the long ball
+        hn = await pg.evaluate("""(() => { __go({ seed: 33 }); const G = wSC.G, D = G.ground; D.ice.forEach(z => z.g = 0); G.clock = G.plen - .05; for (let t = 0; t < 600 && wSC.phase !== 'break'; t++) wSC.tick(1 / 30); const noIce = wSC.msg;
+          let call = ''; for (let sd = 1; sd < 60 && !call; sd++) { __go({ seed: sd }); for (let t = 0; t < 30 * 240 && wSC.phase !== 'over' && !call; t++) { wSC.tick(1 / 30); const g = wSC.G.ground; if (g && /Here it comes/.test(g.said)) call = g.said; } }
+          return { noIce, call }; })()""")
+        check('Sister Hogline rolls' in hn['noIce'] and 'ice' not in hn['noIce'].split('Sister Hogline rolls')[1], 'with no ice formed, the half-time line doesn\'t speak of ice', hn)
+        check(hn['call'] and 'harder' in hn['call'] and 'in the air' not in hn['call'], "Sister Hogline's call as heavy snow comes is the advice that pays: hit it harder, cross it, mind the ice", hn)
         check(ht['ph'] == 'break' and all(d == 0 for d in ht['drifts']) and ht['lay'] == 0 and ht['ice'] >= .9 and 'Sister Hogline rolls' in ht['msg'] and ht['rolls'] == 1,
               'at half time Sister Hogline rolls the pitch: the drifts and the snow lying go, the ice stays', ht)
 
@@ -108,9 +117,9 @@ async def main():
           wPitchPractice(); out.wall = wSC.G.ground; wLeavePitch();
           WG.dayAbs++; const why = wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); out.match = !!wSC.G.ground; out.why = why;
           // (a stretch of play, then the game's own save; the snow as it stands, in the save)
-          for (let t = 0; t < 30 * 90; t++) wSC.tick(1 / 30); WSCG.saved = 0; return out; })()""")
+          for (let t = 0; t < 30 * 90; t++) wSC.tick(1 / 30); for (let t = 0; t < 900 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); WSCG.saved = 0; return out; })()""")
         check(on['game'] and on['wall'] is None and on['match'] and on['why'] == '', "on in the Realm's matches at the Pitch (a MATCH, the exhibition GAME), off at the kick-about wall", on)
-        await pg.wait_for_function("Date.now() - WSCG.saved < 5000 && wSC.phase === 'live' || Date.now() - WSCG.saved < 5000", timeout=5000)
+        await pg.wait_for_function("Date.now() - WSCG.saved < 5000", timeout=8000)
         sv = await pg.evaluate("(() => { const sn = WG.scg.live.snap; return { g: JSON.stringify(sn.G.ground), has: !!sn.G.ground }; })()")
         await pg.goto(REALM_URL); await pg.wait_for_function("typeof W_ENGINES !== 'undefined' && typeof wSC !== 'undefined'"); await pg.evaluate("TIPS_SEEN.push(...Object.keys(TIPS)); SET.sfx = false; SET.music = false")
         rl = await pg.evaluate("""(() => { wStart(wLoadSave()); document.querySelectorAll('#modalBox button').forEach(b => { if (/Later/.test(b.textContent)) b.click(); }); wResumePitch(); wSC.pause(true); return JSON.stringify(wSC.G.ground); })()""")

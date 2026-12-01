@@ -158,11 +158,11 @@ async def main():
         # (phase 7's review) one curse a half from a CPU side, and only in its time (before 35' and between 45' and 80')
         ch = await pg.evaluate("""(() => { const alt = { goblin: 1, werewolf: 1, minotaur: 1, harpy: 1, wraith: 0, vampire: 0, lich: 1, zombie: 1, gorgon: 0, spider: 1, witch: 0 }, K = Object.keys(alt);
           const T = { name: 'Cursers', roster: ['golem'].concat(K, ['goblin', 'harpy']).map((kind, i) => ({ n: kind + i, kind, num: i + 1, pw: { att: 0, def: alt[kind] == null ? 0 : alt[kind] } })) }, bad = [];
-          for (let i = 0; i < 40; i++) for (const sk of [1, 2]) { const s = wSC.simMatch({ seed: 900 + i, skill: [sk, 1], powers: true, teams: [T, T] });
+          for (let i = 0; i < 40; i++) for (const sk of [0, 1, 2]) { const s = wSC.simMatch({ seed: 900 + i, skill: [sk, 1], powers: true, teams: [T, T] });
             for (const side of [0, 1]) { const C = s.casts.filter(c => c.side === side && c.k === 'curse'), h1 = C.filter(c => c.min < 45), h2 = C.filter(c => c.min >= 45 && c.min < 90);
               if (h1.length > 1 || h2.length > 1 || h1.some(c => c.min >= 35) || h2.some(c => c.min >= 80)) bad.push({ seed: 900 + i, sk, side, mins: C.map(c => c.min) }); } }
           return bad; })()""")
-        check(ch == [], 'a CPU side lays at most one curse a half, and only while there is time in the half for it', ch[:5])
+        check(ch == [], 'a CPU side, a Squire too, lays at most one curse a half, and only while there is time in the half for it', ch[:5])
         check(cc['perMatch'] >= 1 and cc['physio'] > 0 and set(cc['why']) <= {'cursing their player on the ball', 'cursing one of their best shooters', 'cursing the player marking their best attacker', 'cursing the player they mark'}, 'a Knight lays its curses when they fit (on the player on the ball, or a best shooter), and theirs calls the physio', cc)
         # ids that won't clash with the other engines' superstars' powers (soccer's own star file comes in phase 9)
         ids = await pg.evaluate("""(() => { const theirs = new Set(), STAR = new Set(W_STARS.map(s => s.id)), walk = (o, d, star) => { if (!o || typeof o !== 'object' || d > 5) return; if (Array.isArray(o)) return o.forEach(x => walk(x, d + 1, star));

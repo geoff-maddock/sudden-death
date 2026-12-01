@@ -33,7 +33,7 @@ wPitchGame = function (opts) { return wW167PitchGame(wScGndNext(opts)); };
   const K = DB.chars.gk_sheet, H = DB.chars.gf_sheet;
   if (K) {
     K.topics.job.t += ' Ask me about the SNOW, or the ICE, before you play.';
-    K.topics.snow = { t: 'It comes and goes, out here. While it falls it lies on the pitch and drifts up along the touchlines and in the goalmouths: roll a ball through it and it slows, and in a deep drift it stops dead. Get it in the air and it flies true. Hit your ground passes harder in it. I roll the pitch at half time, so the second half starts clear.' };
+    K.topics.snow = { t: 'It comes and goes, out here. While it falls it lies on the pitch and drifts up along the touchlines and in the goalmouths: roll a ball through it and it slows, and in a deep drift it stops dead. A ball in the air flies true over it. Hit your ground passes harder in it. I roll the pitch at half time, so the second half starts clear.' };
     K.topics.ice = { t: 'Where the snow packs hardest it turns to glass: you will see the blue on it. Run flat out across it and you go over, unless you have a good touch or spiked boots. The ball skids on, and a slide goes further than you meant, and the referee sees it. Rolling only packs it harder, so it stays.' };
   }
   if (H && H.topics.snow) H.topics.snow.t = 'It falls on the bank, and on me, and on the pitch: the drifts build along the touchlines and in the goalmouths, and a ball rolled into one dies in it. In the air it flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.';

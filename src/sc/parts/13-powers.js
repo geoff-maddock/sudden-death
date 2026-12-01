@@ -307,11 +307,12 @@ function scCpuPowers(dt) {
       if (go) { const u = us.find(o => o.i === h) || near(us); scCastUlt(s, u.i, sk === 0 ? 'at random' : sk === 2 ? (lead < 0 ? 'behind' : 'a close finish') : has ? 'in their third' : 'defending the box'); continue; }
     }
     const os = scPowOpts(s).filter(o => o.ok); if (!os.length) continue;
-    if (sk === 0) { if (R() < .06) { const o = os[(R() * os.length) | 0]; scCast(s, o.i, 'at random'); } continue; }
-    // (a Knight keeps a flow back before the last twenty minutes, for a situation power; an Archmage spends it as it comes)
-    let keep = sk === 1 && m < 70 ? 1 : 0;
     // (one curse a half from a CPU side: it lays it while there's time in the half for it to tell)
     const half0 = G.half === 1 ? 0 : G.half === 2 ? 45 : 90, cursed = G.casts.some(c => c.side === s && c.k === 'curse' && c.min >= half0), curseTime = !cursed && (G.half === 1 ? m < 35 : G.half === 2 && m < 80);
+    // (a Squire too: its curse, at random, only by the rule)
+    if (sk === 0) { const so = os.filter(o => !o.curse || curseTime); if (so.length && R() < .06) { const o = so[(R() * so.length) | 0]; scCast(s, o.i, 'at random'); } continue; }
+    // (a Knight keeps a flow back before the last twenty minutes, for a situation power; an Archmage spends it as it comes)
+    let keep = sk === 1 && m < 70 ? 1 : 0;
     // (a Knight and up lays a curse when it fits, anywhere on the pitch, while there's time in the half for it to tell:
     // on their player on the ball, one of their best shooters, or whoever marks its own best attacker)
     if (!has && curseTime) {
