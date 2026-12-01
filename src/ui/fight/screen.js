@@ -20,7 +20,7 @@ function intentDesc(e) {
       case 'steal': return `steal up to ${op[1]} gold`; case 'flee': return 'run for home with your gold'; case 'summon': return 'call a Bone Lineman onto the field';
       case 'engulf': return `swallow ${op[1]} of your cards until it falls`; case 'heal': return `heal ${op[1]}`;
       // the bosses' own moves (engine/boss-ops.js)
-      case 'stripblock': return 'wipe away all your Block'; case 'cleanse': return 'shake off its Weak, Exposed, Poison, Burn and Stun';
+      case 'stripblock': return 'wipe away all your Block'; case 'cleanse': { const n = BOSS_CLEANSE.map(k => ST[k].n); return `shake off its ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; }
       case 'dispel': return `undo ${op[1] > 1 ? `${op[1]} of your Powers` : 'one of your Powers'}`; case 'charge': return 'wind up for something big';
       case 'land': return 'come back down'; case 'sacrifice': return `eat one of its own side, healing ${op[1]} and gaining ${op[2]} Strength`;
       case 'stealbest': return 'steal the best card in your deck until you beat it'; case 'mirrorstr': return 'copy your Strength';

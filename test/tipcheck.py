@@ -26,10 +26,13 @@ async def main():
               // each op on its own has words (a move's ops are joined with ', then ')
               for (const op of planOps(e)) { e.plan = [op]; try { if (!intentDesc(e)) unsaid.push(id + '.' + k + ': ' + op[0]); } catch (x) { unsaid.push(id + '.' + k + ': ' + op[0] + ' ' + x.message); } }
               e.plan = undefined; } }
-          return { bad, unsaid: [...new Set(unsaid)], n, foes, all: Object.keys(ENEMIES).length }; })()''')
+          // a cleanse names what it shakes off by the statuses' own names (it once said Poison for Plague)
+          const z = B.enemies[0]; z.plan = [['cleanse']]; const cl = intentDesc(z); z.plan = undefined;
+          return { bad, unsaid: [...new Set(unsaid)], n, foes, all: Object.keys(ENEMIES).length, cleanse: cl, names: BOSS_CLEANSE.map(k => ST[k].n) }; })()''')
         check(r['foes'] == r['all'] and r['n'] >= 2 * r['all'], f"every enemy ({r['all']}) and each of its moves is checked ({r['n']} intents, planned and not)", r)
         check(r['bad'] == [], 'every intent, its words and its tooltip render, and none is empty', r['bad'][:20])
         check(r['unsaid'] == [], 'every op of every move is said in words on its tooltip', r['unsaid'][:20])
+        check(all(n in r['cleanse'] for n in r['names']) and 'Poison' not in r['cleanse'], f"a boss's cleanse names the statuses by their own names ({r['cleanse']})", r)
         check(not errs, 'no page errors', errs[:10])
         await b.close()
     print('errors:', FAILS)
