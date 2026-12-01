@@ -595,7 +595,8 @@ function scShotFly(h) {
   if (past < 0) { if (B.x > 0 && B.x < SC_RULES.len && Math.abs(B.y) < SC_RULES.wid / 2) return false; L.last = S.side; B.k = 'loose'; B.shot = null; return scBallOut(); }
   if (S.res === 'goal') {
     const p = L.pl[S.i]; G.sot[S.side]++; G.stat[S.side][p.ri].sot++;
-    const r = scGoal(S.side, { ri: p.ri, assist: S.pass >= 0 && S.pass !== p.ri ? S.pass : undefined });
+    // (the move it ended: its completed passes, kept on the goal's log line, phase 13's medal for a move of ten)
+    const r = scGoal(S.side, { ri: p.ri, assist: S.pass >= 0 && S.pass !== p.ri ? S.pass : undefined, move: L.move && L.move.side === S.side ? L.move.n : 0 });
     if (r.ok) { G.stat[S.side][p.ri].g++; if (S.pass >= 0 && S.pass !== p.ri) G.stat[S.side][S.pass].a++; scGoalNow(r, S); }
     return true;
   }

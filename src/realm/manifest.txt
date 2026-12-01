@@ -228,6 +228,9 @@ src/realm/w135-petbond.js
 src/realm/w136-petctx.js
 src/realm/w137-petrivals.js
 src/realm/w112-quickstart.js
+# the feel of soccer: sound at the Pitch, tips, medals, its Quick start (issue #122, phase 13: after w112, whose table it joins, before
+# the pets' tab, which stays last)
+src/realm/w170-pitchfeel.js
 src/realm/w138-petfeel.js
 src/realm/umbral/u0-core.js
 src/realm/umbral/u1-event.js

@@ -1,4 +1,4 @@
-# Realm quick starts: take the screenshots for each sport's Quick start (How to play, w112) from the game itself, and
+# Realm quick starts (pitch is soccer): take the screenshots for each sport's Quick start (How to play, w112) from the game itself, and
 # write them into src/realm/w112a-quickshots.js as W_QUICK_IMG (JPEG data URLs). Not a check: run it when a sport's
 # look changes, then rebuild. Each shot sets the game up through its API (a setup may wait on the game), freezes it,
 # lays labels with arrows over it and takes the picture: the canvas, and any bar above it that the step is about.
@@ -259,7 +259,31 @@ PETFIELD = {
   ],
 }
 
-SHOTS = {'links': GOLF, 'lanes': LANES, 'shed': SHED, 'lists': LISTS, 'ball': BALL, 'grid': GRID, 'ring': RING, 'court': COURT, 'rink': RINK, 'pets': PETS, 'petfield': PETFIELD}
+# ---------- soccer ----------
+PITCH = {
+  'prep': """window.__tk = (f, n) => { let i = 0; while (!f() && i++ < (n || 6000)) { wSC.now += 1 / 30; wSC.tick(1 / 30); } return f(); };
+    window.__pl = i => { const p = wSC.L.pl[i]; return wSC.scr(p.x, p.y); };
+    window.__mine = role => wSC.L.pl.findIndex(p => p.side === 0 && !p.off && p.role === role); 0""",
+  'cv': "document.querySelector('#v-pitch canvas')", 'W': 960,
+  'still': "(() => { const v = JSON.stringify(wSC.scr(50, 0)); const ok = window.__cam === v; window.__cam = v; return ok; })()",
+  'shots': [
+    ('pitch-ball', """(async () => { W_PITCH_MODE = 'play'; wPitchGame({ seed: 7, mode: 'play' }); wSC.pause(true); __tk(() => wSC.phase === 'live');
+       const i = __mine('midfielder'); wSC.give(i); __tk(() => false, 8); })()""",
+     """(() => { const s = __pl(wSC.me); return [{ t: 'You (the dashed yellow ring): run with WASD, pass with J', x: s.x, y: s.y - 24, dx: 0, dy: -120 }]; })()"""),
+    ('pitch-shot', """(async () => { const i = __mine('forward'), p = wSC.L.pl[i]; p.x = wSC.goalX(0) - wSC.dir(0) * 22; p.y = 6; wSC.give(i); __tk(() => false, 4);
+       wSC.input({ shoot: true }); __tk(() => false, 14); })()""",
+     """(() => { const s = __pl(wSC.me); return [{ t: 'Hold Space to wind up, let go to shoot', x: s.x, y: s.y - 24, dx: -60, dy: -130 }, { t: 'Steer up or down as you let go: a corner', x: s.x + 30, y: s.y, dx: 120, dy: 90, al: 'l' }]; })()"""),
+    ('pitch-defend', """(async () => { wSC.input({ shoot: false }); W_PITCH_MODE = 'play'; wPitchGame({ seed: 11, mode: 'play' }); wSC.pause(true); __tk(() => wSC.phase === 'live');
+       const j = wSC.L.pl.findIndex(p => p.side === 1 && !p.off && p.role === 'midfielder'); wSC.give(j); __tk(() => wSC.me >= 0 && wSC.me !== j, 30); __tk(() => false, 6); })()""",
+     """(() => { const s = __pl(wSC.me); return [{ t: 'Without the ball: J tackles, Space slides', x: s.x, y: s.y - 24, dx: 0, dy: -120 }, { t: 'Shift presses, E switches player', x: s.x, y: s.y + 10, dx: 0, dy: 110 }]; })()"""),
+    ('pitch-so', """(async () => { W_PITCH_MODE = 'play'; wPitchGame({ seed: 5, mode: 'play' }); wSC.pause(true); __tk(() => wSC.phase === 'live'); const G = wSC.G; G.half = 3; G.clock = G.etLen - .05; G.score = [1, 1];
+       __tk(() => wSC.phase === 'so' && wSC.so && wSC.so.wait === 'kick', 9000); if (!(wSC.so && wSC.so.wait)) throw new Error('no kick to pick'); wPitchRows(true); const c = document.getElementById('wPitchCard'); c.style.paddingBottom = '96px'; c.scrollIntoView({ block: 'center' }); })()""",
+     """[{ t: 'Pick a corner', el: document.querySelector('#wPitchCard [data-psoaim="left"]'), dx: 20, dy: 66, al: 'l' }, { t: 'Placed or Blast', el: document.querySelector('#wPitchCard [data-ppow="blast"]'), dx: 40, dy: 66, al: 'l' }]""",
+     [], "document.getElementById('wPitchCard')"),
+  ],
+}
+
+SHOTS = {'pitch': PITCH, 'links': GOLF, 'lanes': LANES, 'shed': SHED, 'lists': LISTS, 'ball': BALL, 'grid': GRID, 'ring': RING, 'court': COURT, 'rink': RINK, 'pets': PETS, 'petfield': PETFIELD}
 
 async def main():
     only = sys.argv[1:] or list(SHOTS)

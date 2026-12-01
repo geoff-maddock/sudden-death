@@ -6,7 +6,7 @@
    has time left or a penalty waits: time is added for it), minute() (0 to 90, 90 to 120 in extra time), clockText(), periodName(), inEt().
    The ends: dir(s), goalX(s) (the goal line side s attacks), homeX(s), up(s, x), inBox(s, p) (in the box side s
    defends), penSpot(s), soSpot().
-   Play: live() (the ball in play), goal(s, { ri, assist, own }), out({ x, y, last, high }), foul({ side, ri, at, k,
+   Play: live() (the ball in play), goal(s, { ri, assist, own, move }), out({ x, y, last, high }), foul({ side, ri, at, k,
    card }), card(s, ri, 'y' | 'r', why), canPlay(s, ri), yellows(s, ri), offside(s, ball, to, opp), pass({ side, ball,
    to, opp }), take(); restart (the restart waiting: { k, side, at, why }, or null), restartText(r).
    The shoot-out: soTurn(), soKick(scored, side), soGoals().

@@ -1,5 +1,5 @@
-# Realm Quick start (w112): the simple how-to for each sport, at the top of How to play. Nine sports' tabs (golf,
-# bowling, curling, jousting, baseball, football, boxing, basketball, hockey) and pets, one pane showing at a time; every step's screenshot is in W_QUICK_IMG and
+# Realm Quick start (w112): the simple how-to for each sport, at the top of How to play. Ten sports' tabs (golf,
+# bowling, curling, jousting, baseball, football, boxing, basketball, hockey, soccer: w170) and pets, one pane showing at a time; every step's screenshot is in W_QUICK_IMG and
 # loads; every pane has its keys and a link to that sport's full rules, which is there. Each sport's bar has a Quick
 # start button that opens How to play on its tab (golf's checked from a real round; baseball's beside Back to the
 # world). Jousting (issue #117, phase 13): six steps (the plan, the spur, the couch, the aim, the seat, between
@@ -39,7 +39,7 @@ async def main():
         pg0 = await pg.evaluate("""(() => { const q = document.getElementById('wQuick'), help = document.getElementById('wHelp');
           return { first: q.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false, tabs: [...q.querySelectorAll('[data-wq]')].map(b => b.dataset.wq),
             shown: [...q.querySelectorAll('[data-wqp]')].filter(p => !p.hidden).map(p => p.dataset.wqp) }; })()""")
-        check(pg0['first'] and pg0['tabs'] == ['links', 'lanes', 'shed', 'lists', 'ball', 'grid', 'ring', 'court', 'rink', 'pets'] and pg0['shown'] == ['links'], 'Quick start is at the top of How to play: nine sports and pets, golf showing', pg0)
+        check(pg0['first'] and pg0['tabs'] == ['links', 'lanes', 'shed', 'lists', 'ball', 'grid', 'ring', 'court', 'rink', 'pitch', 'pets'] and pg0['shown'] == ['links'], 'Quick start is at the top of How to play: ten sports and pets, golf showing', pg0)
         await pg.click('#wQuick [data-wq="rink"]')
         sw = await pg.evaluate("[...document.querySelectorAll('#wQuick [data-wqp]')].filter(p => !p.hidden).map(p => p.dataset.wqp)")
         check(sw == ['rink'], 'a tab shows its sport and hides the others', sw)
@@ -63,7 +63,7 @@ async def main():
         check(abs(top) < 60, 'the full rules link goes to that sport\'s rules', top)
 
         # ---------- the buttons on each sport's bar ----------
-        bt = await pg.evaluate("['links', 'lanes', 'shed', 'lists', 'ball', 'grid', 'ring', 'court', 'rink'].map(id => !!document.getElementById('wQuick_' + id))")
+        bt = await pg.evaluate("['links', 'lanes', 'shed', 'lists', 'ball', 'grid', 'ring', 'court', 'rink', 'pitch'].map(id => !!document.getElementById('wQuick_' + id))")
         check(all(bt), 'every sport\'s bar has a Quick start button', bt)
         await pg.evaluate("showPage('play')")
         await pg.evaluate("wLinksGame({ seed: 3, mode: 'play' })")

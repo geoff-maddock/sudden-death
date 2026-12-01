@@ -159,6 +159,7 @@ function scScore(side, o) {
   if (scIsRi(o.ri)) e.ri = o.ri;
   if (scIsRi(o.assist)) e.assist = o.assist;
   if (o.own) e.own = true;
+  if (Number.isInteger(o.move) && o.move > 0) e.move = o.move;
   G.log.push(e);
   const golden = scInEt();
   if (golden) scEnd(side, 'golden'); else scKickOff(1 - side, 'the goal');

@@ -1,5 +1,5 @@
 /* w112: Quick start, the simple how-to for each sport you can play by hand: golf, bowling, curling, jousting,
-   baseball, football, boxing, basketball and hockey. A few numbered steps with a screenshot each (W_QUICK_IMG, w112a, taken from the game by
+   baseball, football, boxing, basketball and hockey (and soccer, w170, issue #122). A few numbered steps with a screenshot each (W_QUICK_IMG, w112a, taken from the game by
    test/realm_quick_shots.py), the keys you need and nothing else, then where the full rules are.
    It sits at the top of How to play (#wQuick, before #wHelp), one tab a sport. Each sport's bar gets a Quick start
    button beside its How to play button (baseball's beside Back to the world), which opens the page on that sport's
@@ -111,7 +111,7 @@ function wQuickHTML() {
     <p class="hint">${s.phone}</p>
     <p class="hint"><small>${s.foot || `That's all you need for a first game. The full rules, and everything optional (powers, stances, calls), are further down: <a href="#" data-wqmore="${s.more}">${s.n}: how it works</a>.`}</small></p></div>`).join('');
   return `<section id="wQuick" class="whelp"><h3>Quick start: playing the sports</h3>
-    <p class="hint">Nine sports have games you can play yourself at their grounds; the last tab is for pets. Pick one for the few things you need to know.</p>
+    <p class="hint">Ten sports have games you can play yourself at their grounds; the last tab is for pets. Pick one for the few things you need to know.</p>
     <div class="wqtabs">${tabs}</div>${panes}</section>`;
 }
 function wQuickShow(id) {
