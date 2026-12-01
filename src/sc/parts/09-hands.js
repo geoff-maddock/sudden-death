@@ -173,9 +173,9 @@ function scPenKick(p, g, o, d) {
   let aim = SC_PEN.aims.includes(o.aim) ? o.aim : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
   const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = d.early != null ? !!d.early : R() < SC_PEN.early;
   if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
-  const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05, .5, .98);
+  const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen, .5, .98);
   let res = R() < onT ? 'goal' : 'miss';
-  if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - 6) * SC_PEN.keepK, .05, .95)) res = 'save'; }
+  if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - SC_SHOT.keepAt) * SC_PEN.keepK, .05, .95)) res = 'save'; }
   return { res, aim, pow, dive, early };
 }
 const scAimNum = a => a === 'left' ? -1 : a === 'right' ? 1 : 0;

@@ -266,7 +266,9 @@ SPORTS = [
 
     # soccer (issue #122): the parts come phase by phase (the kinds 3, powers 6, gear and potions 7, the ground 8); until
     # every one is named here and built, this row fails, naming what is missing. Never weaken the check to pass it.
-    dict(sport='soccer', engine='pitch', scope='wSC', key='pitch', home='the Hoarfrost Pitch: the falling snow, the ice patches'),
+    dict(sport='soccer', engine='pitch', scope='wSC', key='pitch', home='the Hoarfrost Pitch: the falling snow, the ice patches',
+         # (phase 3) the league's kinds, each with its soccer ratings
+         kinds="Object.keys(wSC.kinds).filter(k => k !== '_')"),
 ]
 # the parts whose state a Realm game must have on (the others are checked on the player or in the tables)
 LIVE = ('resource', 'meter', 'ultimate', 'situations', 'potions', 'auto', 'ground')

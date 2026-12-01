@@ -30,7 +30,13 @@
    pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play).
    Phase 1's review: G.rng is the random stream's state (so a match kept as plain JSON plays on exactly), restore({ G, L,
    GD }) puts a kept match back on the pitch ('' or why not; phase 5's save and resume builds on it); summary() has the
-   result's score (a short side's award) and played (the score as it stood, or null). */
+   result's score (a short side's award) and played (the score as it stood, or null).
+   Phase 3 is ratings, roles, formations, the bench and pressure: kinds (every league kind's row), sizes, nerves, roles,
+   cap, fit(r, role), nerve(kind), forms (4-4-2, 4-3-3, 3-5-2, 5-3-2), autoSpots(roster, form) (the coach's eleven:
+   roster indexes in the formation's order); a team's roster members may bring r and nerve. sub(s, k, ri) brings bench
+   player ri on for spot k at a stoppage ('' or why not), bench(s), subRules (three a match), subCard (in You play, the
+   change on offer at a whistle: { tired: [[spot, stamina]], bench, left }) and subChoose({ out, in } | null),
+   pressure(s), pressK(i), pressRules, stopped(); summary() adds subs; G adds subs, subOff and subLog. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -58,5 +64,10 @@ return {
   get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
   render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
   scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'), restore: sn => scRestore(sn),
+  // ratings, roles, formations, the bench and pressure (phase 3)
+  sizes: JSON.parse(JSON.stringify(SC_SIZE)), nerves: JSON.parse(JSON.stringify(SC_NERVE)), roles: SC_ROLES.slice(), cap: SC_RCAP, fit: (r, role) => scFit(r, role), nerve: k => scNerve(k),
+  autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),
+  sub: (s, k, ri) => scSub(s, k, ri, 'by hand'), bench: s => G && G.teams ? scBench(s) : [], get subCard() { return GD && GD.sub ? JSON.parse(JSON.stringify(GD.sub)) : null; }, subChoose: o => scSubChoose(o),
+  top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, pressure: s => scPressure(s), pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };

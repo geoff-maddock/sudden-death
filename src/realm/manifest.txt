@@ -210,6 +210,8 @@ src/realm/w158-listsfeel.js
 src/realm/w160-groundmusic.js
 # the Hoarfrost Pitch, soccer on its own engine (issue #122): the view, playing it by hand, the set pieces' cards, Sister Hogline's GAME
 src/realm/w161-pitch.js
+# soccer ratings, the eleven, the formation, call-ups and the bench, the Pitch tab (issue #122, phase 3)
+src/realm/w162-pitcheleven.js
 src/realm/w132-pets.js
 src/realm/w133-petegg.js
 src/realm/w134-petshop.js

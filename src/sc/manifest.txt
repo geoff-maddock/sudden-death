@@ -13,3 +13,5 @@ src/sc/parts/07-game.js
 # phase 2: the pitch, drawn, and by hand: the controls, the set pieces' cards, the penalty and the shoot-out
 src/sc/parts/08-draw.js
 src/sc/parts/09-hands.js
+# phase 3: the bench (three substitutions, at a stoppage), stamina and pressure
+src/sc/parts/10-squad.js
