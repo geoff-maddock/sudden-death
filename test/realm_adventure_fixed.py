@@ -54,7 +54,9 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' else None)
         await new_journey(pg, clear=True)
-        await pg.evaluate("(() => { while (wRoster().length < W_PARTY.max - 2) wAddPlayer(wMakePlayer({ kind: 'dwarf', lvl: 4 }, 'tavern')); })()")
+        # (a won match can bring one of the beaten players along, on an unseeded roll, and CLOSE_ALL would sign them:
+        # two of those fill the team, and Rook then waits for room. No post-game recruits here, so there's room for him)
+        await pg.evaluate("(() => { for (const k in W_PARTY.recruitOdds) W_PARTY.recruitOdds[k] = 0; while (wRoster().length < W_PARTY.max - 2) wAddPlayer(wMakePlayer({ kind: 'dwarf', lvl: 4 }, 'tavern')); })()")
 
         r = await pg.evaluate("""W_FIX_PEOPLE.map(P => { const M = MAPS[P.city], n = M.npcs.find(x => x.id === P.id), ch = M.t[P.at[1]][P.at[0]];
           return { id: P.id, ok: !!n && n.x === P.at[0] && n.y === P.at[1] && !!(DB.tiles[ch] && DB.tiles[ch].walk) && M.npcs.filter(x => x.x === P.at[0] && x.y === P.at[1]).length === 1 }; })""")
@@ -114,9 +116,10 @@ async def main():
         await pg.evaluate(CLOSE_ALL)
         r = await pg.evaluate("(() => { W_ON_END.adv('lose', 'fixed:3:0', { kind: 'adv', us: 1, them: 3 }); return " + ST + "; })()")
         check(r['st'] == 'active' and r['ch'] == 3, 'losing the grudge final can be tried again', r)
-        r = await pg.evaluate("""(() => { const f0 = RUN.fans || 0, g0 = RUN.gold, lv = wStarLvl(); W_ON_END.adv('win', 'fixed:3:0', { kind: 'adv', us: 4, them: 1 }); const rook = wRoster().find(p => p.n === 'Rook Halloran');
+        r = await pg.evaluate("""(() => { const f0 = RUN.fans || 0, g0 = RUN.gold, lv = wStarLvl(), n = wRoster().length; W_ON_END.adv('win', 'fixed:3:0', { kind: 'adv', us: 4, them: 1 }); const rook = wRoster().find(p => p.n === 'Rook Halloran');
           wOpenCamp('team'); const h = (document.getElementById('wAdvHonour') || {}).textContent || '';
-          return { s: """ + ST + """, fans: (RUN.fans || 0) - f0, gold: RUN.gold - g0, rook: rook ? [rook.kind, rook.lvl] : null, lv, h }; })()""")
+          return { s: """ + ST + """, fans: (RUN.fans || 0) - f0, gold: RUN.gold - g0, rook: rook ? [rook.kind, rook.lvl] : null, lv, room: W_PARTY.max - n, h }; })()""")
+        check(r['room'] >= 1, 'the team has room for Rook when the final is won (nobody else joined on the way)', r)
         check(r['s']['st'] == 'won' and r['fans'] >= 80 and r['gold'] >= 150, 'winning it finishes the story: 80 fans and 150 gold', r)
         check(r['rook'] == ['werewolf', r['lv']], 'Rook Halloran joins at the team\'s level', r)
         check('League honour' in r['h'], 'the Team screen shows the League honour', r['h'])
