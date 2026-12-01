@@ -12,6 +12,14 @@
    goes on your row of the table, the head to head, and the league's results; a win against a rival can bring a bid
    (w18), and the crowd adds W_FIX.fans fans. Miss it and it is postponed: no result.
 
+   The card match is no longer what players get (issue #124). Since soccer (#122) every ground but the Ballpark has an
+   engine of its own, and each engine's part takes this card's League fixture row over and plays the fixture in its
+   own game (W_GFIX w46, W_BFIX w54, W_BKFIX w84, W_HKFIX w95, W_LKFIX w110, W_LNFIX w120, W_CRFIX w129, W_JTFIX w150,
+   W_SCFIX w169); your fixture is never drawn at the Ballpark (wFixGround(a, true)). The card-match path here is kept
+   all the same, and must keep working: the realm bot plays it (test/realm_lab.js, groundMode: 'fixture', straight
+   through wStartGrd(id, 'fixture')), and a save made mid-fight in an older card fixture finishes through
+   W_ON_END.ground below. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
+
    The crowd. The fans at the grounds greet you by your place in the table, and the pre-game card at a ground says
    how the crowd takes you there.
 
@@ -219,8 +227,13 @@ wRunAct = function (act, id) {
 
 /* ---------- How to play ---------- */
 const wW24RenderHelp = renderHelp;
+// each ground's own game, in words, for How to play ('football at the Ash Bowl, ... and soccer at the Hoarfrost Pitch')
+function wFixGames() {
+  const L = W_GRDS.filter(g => g.sport !== 'baseball').map(g => `${SPORT_NAME[g.sport].toLowerCase()} at ${g.name.replace(/^The /, 'the ')}`);
+  return L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1] : L.join('');
+}
 renderHelp = function () {
   wW24RenderHelp();
   const h = $('wHelpGrdPlay') || $('wHelp'); if (!h || $('wHelpFixtures')) return;
-  h.insertAdjacentHTML(h.id === 'wHelp' ? 'beforeend' : 'afterend', `<p class="hint" id="wHelpFixtures"><b>League fixtures.</b> Every league round is drawn up in advance, and the clubs play at the grounds: each game at one of the home side's two grounds, and the result goes on that ground's scoreboard. You have a fixture every round too, away at your opponent's city. Go there by the round day and ask the groundskeeper for a GAME. It is a hard match in the ground's sport, and the squad rule holds. A win is two points on the table and ${W_FIX.fans} fans; miss it and it is postponed. Ask a groundskeeper about FIXTURES, or an innkeeper for the TABLE. The fans at the grounds know where you stand.</p>`);
+  h.insertAdjacentHTML(h.id === 'wHelp' ? 'beforeend' : 'afterend', `<p class="hint" id="wHelpFixtures"><b>League fixtures.</b> Every league round is drawn up in advance, and the clubs play at the grounds: each game at one of the home side's two grounds, and the result goes on that ground's scoreboard. You have a fixture every round too, away at your opponent's city. Go there by the round day and ask the groundskeeper for a GAME. It is played in that ground's own game, against that club: ${wFixGames()} (never baseball: your fixture is never at the Ballpark). A win is two points on the table and ${W_FIX.fans} fans; miss it and it is postponed. Ask a groundskeeper about FIXTURES, or an innkeeper for the TABLE. The fans at the grounds know where you stand.</p>`);
 };
