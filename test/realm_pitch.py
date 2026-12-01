@@ -105,6 +105,27 @@ async def main():
               'the match says it was won with a golden goal, and there is no shoot-out', gg)
         check(gg['notEt'] is False and gg['m120'] == 120, 'a goal in normal time isn\'t golden; extra time runs to 120\'', gg)
 
+        # ---------- a penalty given as time runs out (phase 0's review) ----------
+        # the period can't end while a penalty waits: it is taken, a goal counts (a golden goal in extra time), and
+        # anything else ends the period; a free kick given at the whistle is dropped
+        lp = await pg.evaluate("""(() => { const out = {}, toEnd2 = () => { wSC.newMatch({}); __end(); __go(); wSC.goal(1); __go(); wSC.run(1e6); };
+          toEnd2(); const f = wSC.foul({ side: 1, ri: 4, at: { x: 5, y: 0 } }); out.f = [f.ok, f.pen, __r(f.restart)];
+          out.wait = [wSC.periodEnd(), wSC.over, wSC.G.half]; out.take = (wSC.take().took || {}).k; const g = wSC.goal(0, { ri: 9 }); out.goal = [g.ok, g.score];
+          out.end = [wSC.periodEnd(), wSC.G.half, wSC.over];
+          toEnd2(); wSC.foul({ side: 1, ri: 4, at: { x: 5, y: 0 } }); wSC.take(); out.miss = [wSC.periodEnd(), wSC.over];
+          toEnd2(); wSC.foul({ side: 1, ri: 4, at: { x: 50, y: 0 } }); out.free = [wSC.periodEnd(), wSC.over];
+          wSC.newMatch({}); __end(); __end(); __go(); wSC.run(1e6); wSC.foul({ side: 1, ri: 2, at: { x: 95, y: 3 } });
+          out.etWait = [wSC.periodEnd(), wSC.G.so]; wSC.take(); const gg = wSC.goal(0); out.golden = [gg.golden, wSC.over];
+          wSC.newMatch({}); __end(); __end(); __go(); wSC.run(1e6); wSC.foul({ side: 1, ri: 2, at: { x: 95, y: 3 } }); wSC.take(); out.etMiss = [wSC.periodEnd(), !!wSC.G.so];
+          return out; })()""")
+        check(lp['f'] == [True, True, ['penalty', 0, 12, 0]] and lp['wait'] == [None, None, 2],
+              'a penalty given on the last tick: the period doesn\'t end while it waits', lp)
+        check(lp['take'] == 'penalty' and lp['goal'] == [True, [1, 1]] and lp['end'] == ['et', 3, None], 'the penalty is taken and scored: it counts, 1-1, and it goes to extra time', lp)
+        check(lp['miss'] == ['over', {'win': 1, 'score': [0, 1], 'by': 'full'}] and lp['free'] == ['over', {'win': 1, 'score': [0, 1], 'by': 'full'}],
+              'a penalty taken and missed ends the period; a free kick given at the whistle is dropped', lp)
+        check(lp['etWait'] == [None, None] and lp['golden'] == [True, {'win': 0, 'score': [1, 0], 'by': 'golden'}] and lp['etMiss'] == ['shootout', True],
+              'at the end of extra time a penalty waits too: scored, it is a golden goal; missed, the shoot-out', lp)
+
         # ---------- the shoot-out ----------
         so = await pg.evaluate("""(() => { const toSo = (o) => { wSC.newMatch(o || {}); __end(); __end(); return __end(); }; const out = {};
           out.start = toSo(); out.s = [wSC.minute(), wSC.periodName(), __r(wSC.restart), wSC.soTurn(), wSC.G.score.slice(), wSC.live(), wSC.goal(0).why, wSC.run(5).end, wSC.matchText(0)];
@@ -157,8 +178,21 @@ async def main():
         check(cd['six'] == [[11, 7], None] and cd['eight'] == [[8, 11], None],
               'down to seven, a side plays on', cd)
         sh = await pg.evaluate("""(() => { wSC.newMatch({}); for (const ri of [0, 1, 2, 3, 4]) wSC.card(1, ri, 'r'); return [wSC.G.on, wSC.over, wSC.matchText(0), wSC.matchText(1), wSC.card(1, 9, 'y').why, wSC.goal(0).why]; })()""")
-        check(sh == [[11, 6], {'win': 0, 'score': [0, 0], 'by': 'short'}, 'Won 0-0: the other side were down to 6', 'Lost 0-0: down to 6, too few to go on', 'The match is over.', 'The match is over.'],
-              'down to six, a side can\'t go on: the match is the other side\'s', sh)
+        check(sh == [[11, 6], {'win': 0, 'score': [3, 0], 'by': 'short', 'played': [0, 0]}, 'Won 3-0, awarded: the other side were down to 6', 'Lost 0-3, awarded: down to 6, too few to go on', 'The match is over.', 'The match is over.'],
+              'down to six, a side can\'t go on: the match is the other side\'s, awarded 3-0', sh)
+        # (phase 0's review: the side left short may have been ahead; the award is 3-0, or the score when the winner already leads by three)
+        aw = await pg.evaluate("""(() => { const out = [];
+          wSC.newMatch({}); __go(); wSC.goal(1); __go(); for (const ri of [0, 1, 2, 3, 4]) wSC.card(1, ri, 'r'); out.push([wSC.over, wSC.matchText(0), wSC.matchText(1)]);
+          wSC.newMatch({}); __go(); for (let k = 0; k < 4; k++) { wSC.goal(0); __go(); } for (const ri of [0, 1, 2, 3, 4]) wSC.card(1, ri, 'r'); out.push([wSC.over, wSC.matchText(0)]);
+          return out; })()""")
+        check(aw[0] == [{'win': 0, 'score': [3, 0], 'by': 'short', 'played': [0, 1]}, 'Won 3-0, awarded: the other side were down to 6', 'Lost 0-3, awarded: down to 6, too few to go on'],
+              'a side left short while ahead 1-0 still loses, and the score reads 3-0 to the winner, never "Won 0-1"', aw[0])
+        check(aw[1] == [{'win': 0, 'score': [4, 0], 'by': 'short', 'played': [4, 0]}, 'Won 4-0, awarded: the other side were down to 6'], 'a winner already three or more ahead keeps the score', aw[1])
+        # (phase 0's review: a red card in the shoot-out sends the player off, but falling below seven there doesn't end the match)
+        sr = await pg.evaluate("""(() => { wSC.newMatch({}); __end(); __end(); __end(); for (const ri of [0, 1, 2, 3, 4]) wSC.card(1, ri, 'r');
+          const mid = [wSC.G.on.slice(), wSC.over, wSC.soTurn()]; __kicks('YNYNYN'); return { mid, over: wSC.over }; })()""")
+        check(sr['mid'] == [[11, 6], None, 0] and sr['over'] == {'win': 0, 'score': [0, 0], 'by': 'so', 'so': [3, 0]},
+              'five reds in the shoot-out leave a side with six, and the kicks go on to the end', sr)
         check(cd['json'], 'the match stays plain JSON with cards in it')
 
         # ---------- offside ----------

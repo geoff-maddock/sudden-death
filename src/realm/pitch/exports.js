@@ -3,14 +3,14 @@
    plain JSON. newMatch(opts) starts one ({ mins: 3 | 4 | 6, offside: false to switch it off, first: the side that
    kicks off, soFirst: the side that kicks first in a shoot-out }), with the kick-off waiting.
    The clock: run(dt) (seconds of play; { end }), periodEnd() ('half', 'et', 'shootout', 'over', or null while the period
-   has time left), minute() (0 to 90, 90 to 120 in extra time), clockText(), periodName(), inEt().
+   has time left or a penalty waits: time is added for it), minute() (0 to 90, 90 to 120 in extra time), clockText(), periodName(), inEt().
    The ends: dir(s), goalX(s) (the goal line side s attacks), homeX(s), up(s, x), inBox(s, p) (in the box side s
    defends), penSpot(s), soSpot().
    Play: live() (the ball in play), goal(s, { ri, assist, own }), out({ x, y, last, high }), foul({ side, ri, at, k,
    card }), card(s, ri, 'y' | 'r', why), canPlay(s, ri), yellows(s, ri), offside(s, ball, to, opp), pass({ side, ball,
    to, opp }), take(); restart (the restart waiting: { k, side, at, why }, or null), restartText(r).
    The shoot-out: soTurn(), soKick(scored, side), soGoals().
-   The end: over (G.over: { win, score, by: 'full' | 'golden' | 'so' | 'short', so }), scoreText(s), matchText(s).
+   The end: over (G.over: { win, score, by: 'full' | 'golden' | 'so' | 'short', so, played }: short is awarded 3-0), scoreText(s), matchText(s).
    Every call that changes the match answers { ok, ... }, or { ok: false, why } and changes nothing.
    The page: show() and hide() (#v-pitch, empty until phase 2), on. */
 return {

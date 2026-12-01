@@ -7,7 +7,9 @@
    - The clock: two halves of G.plen seconds of play each (SC_RULES.mins minutes, 4 by default; 3, 4 or 6 by option),
      on a running clock (it runs through every stoppage), shown as 0' to 45' and 45' to 90'. Level at full time: extra
      time, one period of G.etLen seconds (SC_RULES.etMins, 2 minutes), shown 90' to 120', and the first goal in it wins
-     (the golden goal). Still level: the penalty shoot-out.
+     (the golden goal). Still level: the penalty shoot-out. Time is added for a penalty: a period can't end while one
+     waits (scPeriodEnd answers null); once it's taken a goal counts (at the end of extra time, a golden goal), and
+     anything else ends the period. A free kick waiting when time is up is dropped.
    - A goal is 1. After a goal the side that conceded kicks off; each half's kick-off is taken by the side that didn't
      take the last one (side G.first takes the first half's and extra time's).
    - The shoot-out: SC_RULES.so kicks each, taken in turn (G.soFirst first), ended as soon as one side can't catch up
@@ -17,7 +19,8 @@
      side's own box (the lines are part of the box).
    - Cards: a yellow; a second yellow is a red; a straight red. A player sent off is off for good and can't be replaced,
      so the side plays one short (G.on). A side left with fewer than SC_RULES.minOn players can't go on: the match is
-     the other side's.
+     the other side's, awarded 3-0 (or the score, when the winner already leads by three or more; over.played keeps
+     the score as it stood). In the shoot-out a red card still sends the player off, but the kicks go on.
    - Offside, at the moment of a pass: the receiver is offside when they are in the opponents' half, beyond the ball and
      beyond the second-last defender (the keeper usually counts as one of the two; level is onside; a side with fewer
      than two players back has the missing one counted at the halfway line). Never straight from a throw-in, a goal
@@ -34,7 +37,7 @@
    G: { mins, plen, etLen, offside, first, soFirst, half (1, 2; 3 is extra time), clock (seconds of play gone in this
    period), score: [2], on: [2 × players on the pitch], yellow: [2 × { roster index: yellows }], sent: [2 × [roster
    indexes]], restart, so: null | { first, kicks: [2 × [true | false, ...]] }, log: [{ k, ... }], over: null | { win,
-   score, by: 'full' | 'golden' | 'so' | 'short', so? } }. */
+   score, by: 'full' | 'golden' | 'so' | 'short', so?, played? } }. */
 const SC_RULES = { side: 11, minOn: 7, mins: 4, minsAt: [3, 4, 6], etMins: 2, halfShow: 45, etShow: 30, so: 5,
   len: 100, wid: 65, box: { d: 18, w: 44 }, six: { d: 6, w: 20 }, spot: 12, goal: 8, circle: 10 };
 // the restarts, in the referee's words
@@ -112,6 +115,9 @@ function scPeriodEnd() {
   if (!G) return null;
   if (G.over) return 'over';
   if (G.so || G.clock < scLen()) return null;
+  // (time is added for a penalty: the period can't end while one waits; once it's taken, a goal counts and anything
+  // else ends the period. A free kick waiting at the whistle is dropped.)
+  if (G.restart && G.restart.k === 'penalty') return null;
   if (G.half === 1) { G.half = 2; G.clock = 0; G.log.push({ k: 'ht', score: G.score.slice() }); scKickOff(1 - G.first, 'the second half'); return 'half'; }
   if (G.half === 2 && G.score[0] !== G.score[1]) return scEnd(G.score[0] > G.score[1] ? 0 : 1, 'full');
   if (G.half === 2) { G.half = 3; G.clock = 0; G.log.push({ k: 'ft', score: G.score.slice() }); scKickOff(G.first, 'extra time'); return 'et'; }
@@ -122,6 +128,8 @@ function scPeriodEnd() {
 }
 function scEnd(win, by) {
   G.over = { win, score: G.score.slice(), by };
+  // (a match ended by a side too short to go on is awarded 3-0, or the score when the winner already leads by three)
+  if (by === 'short') { G.over.played = G.score.slice(); if (G.score[win] - G.score[1 - win] < 3) { G.over.score = [0, 0]; G.over.score[win] = 3; } }
   if (G.so) G.over.so = scSoGoals();
   G.restart = null;
   G.log.push({ k: 'over', win, by });
@@ -216,7 +224,8 @@ function scCard(side, ri, c, why) {
   G.log.push({ k: 'card', side, ri, card, second, why: why || '', min: scMinute() });
   if (card === 'r') {
     G.sent[side].push(ri); G.on[side]--;
-    if (G.on[side] < SC_RULES.minOn) scEnd(1 - side, 'short');
+    // (falling below seven in the shoot-out doesn't end the match: the kicks go on)
+    if (G.on[side] < SC_RULES.minOn && !G.so) scEnd(1 - side, 'short');
   }
   return { ok: true, card, second, off: card === 'r', on: G.on[side] };
 }
@@ -297,7 +306,7 @@ function scMatchText(s) {
     const w = O.win === s ? 'Won' : 'Lost';
     if (O.by === 'golden') return `${w} ${sc} with a golden goal`;
     if (O.by === 'so') return `${w} on penalties, ${O.so[s]}-${O.so[1 - s]} (${sc} after extra time)`;
-    if (O.by === 'short') return O.win === s ? `Won ${sc}: the other side were down to ${G.on[1 - s]}` : `Lost ${sc}: down to ${G.on[s]}, too few to go on`;
+    if (O.by === 'short') { const aw = `${O.score[s]}-${O.score[1 - s]}`; return O.win === s ? `Won ${aw}, awarded: the other side were down to ${G.on[1 - s]}` : `Lost ${aw}, awarded: down to ${G.on[s]}, too few to go on`; }
     return `${w} ${sc}`;
   }
   if (G.so) { const g = scSoGoals(); return `Penalties, ${g[s]}-${g[1 - s]} (${sc} after extra time)`; }
