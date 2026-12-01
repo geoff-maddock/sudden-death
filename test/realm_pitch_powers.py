@@ -106,7 +106,7 @@ async def main():
           // (heavy legs: the same player, the curse off for a moment)
           const keep = G.curses; G.curses = []; wSC.fxNow(); out.top.unshift(Math.round(wSC.top(t) * 100) / 100); G.curses = keep; wSC.fxNow();
           out.live = wSC.physio(1, t); __out(); out.ph = wSC.phase; const subs = G.subs[1];
-          out.lift = wSC.physio(1, t); out.subs = [subs, G.subs[1]]; out.left = wSC.curses.length; out.log = G.casts.slice(-1)[0];
+          out.lift = wSC.physio(1, t); out.subs = [subs, G.subs[1]]; out.left = wSC.curses.length; out.log = G.casts.slice(-1)[0]; out.subLog = G.subLog.filter(e => e.why === 'physio' || e.off === e.on).length;
           // (no changes left: no physio)
           __go({ seed: 42, skill: [1, 0] }); __clear(); const G2 = wSC.G; __put(i, 40, 0); __put(j, 42, 0); wSC.give(j); wSC.cast(0, i); __out(); G2.subs[1] = wSC.subRules.max; out.none = wSC.physio(1, wSC.curses[0].i);
           // (and a curse wears off at half time)
@@ -117,6 +117,52 @@ async def main():
         check('stoppage' in cu['live'] and cu['ph'] != 'live' and cu['lift'] == '' and cu['subs'][1] == cu['subs'][0] + 1 and cu['left'] == 0 and cu['log']['k'] == 'physio',
               'the physio lifts a curse only at a stoppage, and it costs one of the side\'s changes', cu)
         check('substitutions are used' in cu['none'] and cu['half'] == [1, 'break', 0], 'with no changes left there is no physio; and a curse wears off at half time', cu)
+        check(cu['subLog'] == 0, "the physio is no change in the changes' log (nobody came on or off): the box score isn't fooled", cu)
+
+        # ---------- phase 6's review: who leaves takes their power and their curse; one cast at a time; the shoot-out ----------
+        rv = await pg.evaluate("""(() => { const out = {};
+          // Rooted on the golem, then the golem subbed off at a stoppage: the substitute isn't Rooted, and the match plays on the same after a reload
+          __go({ seed: 51, skill: [1, 0] }); __clear(); let G = wSC.G, L = wSC.L, i = __ix(0, 'golem'); __put(i, 50, 0); wSC.give(i); out.rooted = wSC.cast(0, i); __out();
+          const k = L.pl[i].k, ri = wSC.bench(0)[0]; out.sub = wSC.sub(0, k, ri); out.guard = wSC.fxOf(i, 'guard'); out.fxs = G.fxs.map(e => e.id);
+          // (the effects read now, and as a reload rebuilds them from the save: the same)
+          const sn = JSON.parse(JSON.stringify(wSC.snapshot())), here = L.pl.map((p, n) => [wSC.fxOf(n, 'guard'), wSC.fxOf(n, 'spd')]); wSC.restore(JSON.parse(JSON.stringify(sn))); out.same = JSON.stringify(wSC.L.pl.map((p, n) => [wSC.fxOf(n, 'guard'), wSC.fxOf(n, 'spd')])) === JSON.stringify(here);
+          // a curse, then the cursed player subbed off: the curse goes with them, and the physio has nothing to lift
+          __go({ seed: 52, skill: [1, 0] }); __clear(); G = wSC.G; L = wSC.L; const g = __ix(0, 'gorgon'), j = L.pl.findIndex(p => p.side === 1 && p.role === 'forward'); __put(g, 40, 0); __put(j, 42, 0); wSC.give(j);
+          out.curse = wSC.cast(0, g); const t0 = (wSC.curses[0] || {}).i;
+          // (one cast at a time a side, a curse included)
+          out.second = wSC.cast(0, __ix(0, 'golem'));
+          __out(); out.subC = wSC.sub(1, L.pl[t0].k, wSC.bench(1)[0]); out.cursesAfterSub = wSC.curses.length; out.physioSub = wSC.physio(1, t0);
+          // a curse, then the cursed player sent off: the curse goes too, and no change is spent on them
+          __go({ seed: 53, skill: [1, 0] }); __clear(); G = wSC.G; L = wSC.L; __put(g, 40, 0); __put(j, 42, 0); wSC.give(j); wSC.cast(0, g); const t1 = wSC.curses[0].i, c = L.pl.findIndex(p => p.side === 0 && p.role === 'forward');
+          const F = wSC.model.fouls, T = wSC.model.tackle, keepF = JSON.stringify(F), keepT = JSON.stringify(T); Object.assign(F, { stand: 1, slide: 1, red: 1, box: 1 }); T.stand = 0; T.slide = 0;
+          L.pl.forEach((p, n) => { if (p.side === 1 && n !== t1 && !p.off) { p.x = 5; p.y = (n % 11) * 3 - 15; p.cd = 9; } });
+          for (let n = 0; n < 40 && !L.pl[t1].off && wSC.phase === 'live'; n++) { __put(c, 60, 10); wSC.give(c); __put(t1, 60.6, 10.2); wSC.tick(1 / 30); }
+          Object.assign(F, JSON.parse(keepF)); Object.assign(T, JSON.parse(keepT));
+          out.off = L.pl[t1].off; out.cursesAfterRed = wSC.curses.length; for (let n = 0; n < 200 && !wSC.stopped(); n++) wSC.tick(1 / 30); const s0 = G.subs[1]; out.physioRed = wSC.physio(1, t1); out.subsRed = [s0, G.subs[1]];
+          // powers end as the shoot-out starts: it is From the Spot only
+          __go({ seed: 54 }); __clear(); G = wSC.G; i = __ix(0, 'werewolf'); wSC.give(i); wSC.cast(0, i); out.before = G.fxs.length; G.half = 3; G.clock = G.etLen - .05; G.score = [1, 1];
+          for (let n = 0; n < 900 && wSC.phase !== 'so'; n++) wSC.tick(1 / 30); out.so = [wSC.phase, G.fxs.length];
+          return out; })()""")
+        check(rv['rooted'] == '' and rv['sub'] == '' and rv['guard'] == 0 and 'rooted' not in rv['fxs'], 'a player subbed off takes their own power with them: the substitute isn\'t Rooted', rv)
+        check(rv['same'], 'a match kept at a substitution: the powers on each player are the same after a reload as before it', rv)
+        check(rv['curse'] == '' and rv['subC'] == '' and rv['cursesAfterSub'] == 0 and rv['physioSub'] != '', 'a cursed player subbed off takes the curse with them: the physio has nothing to lift', rv)
+        check(rv['second'] == 'One power at a time.', 'one cast at a time a side: a curse counts, so no power goes on top of it for its seconds', rv)
+        check(rv['off'] and rv['cursesAfterRed'] == 0 and rv['physioRed'] != '' and rv['subsRed'][0] == rv['subsRed'][1], 'a cursed player sent off takes the curse too: no change is spent on them', rv)
+        check(rv['before'] >= 1 and rv['so'] == ['so', 0], 'powers end as the shoot-out starts (From the Spot is the only one there)', rv)
+        # the CPU lays its curses when they fit: on the player on the ball, or one of their best shooters
+        cc = await pg.evaluate("""(() => { const alt = { goblin: 1, werewolf: 1, minotaur: 1, harpy: 1, wraith: 0, vampire: 0, lich: 1, zombie: 1, gorgon: 0, spider: 1, witch: 0 }, K = Object.keys(alt);
+          const T = { name: 'Cursers', roster: ['golem'].concat(K, ['goblin', 'harpy']).map((kind, i) => ({ n: kind + i, kind, num: i + 1, r: kind === 'golem' && i === 0 ? {} : {}, pw: { att: 0, def: alt[kind] == null ? 0 : alt[kind] } })) };
+          let n = 0, curses = 0, physio = 0, why = {}, matches = 12; for (let i = 0; i < matches; i++) { const s = wSC.simMatch({ seed: 600 + i, skill: [1, 1], powers: true, teams: [T, null] });
+            for (const c of s.casts) { if (c.side === 0 && c.k === 'curse') { curses++; why[c.why] = (why[c.why] || 0) + 1; } if (c.side === 1 && c.k === 'physio') physio++; } }
+          return { perMatch: curses / matches, physio, why }; })()""")
+        check(cc['perMatch'] >= 1 and cc['physio'] > 0 and set(cc['why']) <= {'cursing their player on the ball', 'cursing one of their best shooters', 'cursing the player marking their best attacker', 'cursing the player they mark'}, 'a Knight lays its curses when they fit (on the player on the ball, or a best shooter), and theirs calls the physio', cc)
+        # ids that won't clash with the other engines' superstars' powers (soccer's own star file comes in phase 9)
+        ids = await pg.evaluate("""(() => { const theirs = new Set(), STAR = new Set(W_STARS.map(s => s.id)), walk = (o, d, star) => { if (!o || typeof o !== 'object' || d > 5) return; if (Array.isArray(o)) return o.forEach(x => walk(x, d + 1, star));
+            if (star && typeof o.id === 'string' && (o.n || o.name) && (o.desc || o.fx)) theirs.add(o.id); for (const k in o) if (k !== 'fx') walk(o[k], d + 1, star || STAR.has(k)); };
+          for (const [k, E] of Object.entries(W_ENGINES)) { if (k === 'pitch') continue; for (const key of Object.keys(E.api)) { let v; try { v = E.api[key]; } catch (e) { continue; } if (v && typeof v === 'object' && /pow|ult|sit|book|star/i.test(key)) walk(v, 0, false); } }
+          const mine = []; for (const k in wSC.pows) for (const r of ['att', 'def']) for (const P of wSC.pows[k][r]) mine.push(P.id); for (const k in wSC.ult) mine.push(wSC.ult[k].id);
+          return { seen: theirs.size, clash: mine.filter(id => theirs.has(id)) }; })()""")
+        check(ids['seen'] > 50 and ids['clash'] == [], "soccer's power ids clash with none of the other engines' superstar powers", ids)
 
         # ---------- situation powers only in their moments ----------
         si = await pg.evaluate("""(() => { __go(); const G = wSC.G, ok = (s, id) => wSC.sitOpts(s).find(o => o.id === id).ok, out = {};
@@ -200,7 +246,7 @@ async def main():
 
         # ---------- How to play ----------
         hp = await pg.evaluate("(() => { renderHelp(); const a = document.getElementById('wPitchHowPow'), b = document.getElementById('wHelpPitchPow'); return [a ? a.textContent : '', b ? b.textContent : '']; })()")
-        check(all(w in hp[0] for w in ('flow', 'song', 'ultimate', 'curse', 'physio', 'situation powers', 'Auto powers', 'Injury Time')) and 'pick' in hp[1], 'How to play: soccer powers, flow, the song, the ultimate, curses and the physio, situation powers and Auto powers', hp)
+        check(all(w in hp[0] for w in ('flow', 'song', 'ultimate', 'curse', 'physio', 'situation powers', 'Auto powers', 'Injury Time', 'open play', 'one cast at a time')) and 'pick' in hp[1], 'How to play: soccer powers, flow, the song, the ultimate, curses and the physio, situation powers and Auto powers', hp)
 
         check(not errs, 'no page errors', errs[:5])
         await br.close()

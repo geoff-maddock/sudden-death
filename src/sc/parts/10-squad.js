@@ -59,6 +59,8 @@ function scSub(side, k, ri, why) {
   Object.assign(p, { ri, n: m.n, kind: m.kind, num: m.num, r: Object.assign({}, m.r), siz: m.siz, nerve: m.nerve, sta: 1, stun: 0, cd: 0, act: '' });
   G.subLog.push({ side, k, off: was, on: ri, min: scMinute(), why: why || '' });
   scEv('sub', m.n, G.teams[side].roster[was].n);
+  // (who came off takes their curse and their own power with them: 13-powers.js)
+  scFxNow();
   GD.msg = `A change for ${G.teams[side].name}: ${m.n} on for ${G.teams[side].roster[was].n}.`;
   return '';
 }

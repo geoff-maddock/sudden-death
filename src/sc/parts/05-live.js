@@ -325,7 +325,7 @@ function scFoulCall(di, ci, k, behind) {
   scWhistle(`${r.pen ? `Penalty! ${d.n} brings down ${c.n} in the box.` : `Foul by ${d.n} on ${c.n}: ${SC_FOUL[k]}. A free kick.`}${red ? ` ${r.card.second ? 'A second yellow, and' : 'A straight red:'} ${d.n} is off.` : r.card ? ` A yellow card for ${d.n}.` : ''}`, red ? 'red' : r.pen ? 'penalty' : 'foul');
 }
 // a player sent off leaves the pitch for good
-function scSendOff(i) { const p = L.pl[i]; p.off = true; p.x = SC_RULES.len / 2; p.y = -SC_RULES.wid / 2 - 4; p.vx = p.vy = 0; }
+function scSendOff(i) { const p = L.pl[i]; p.off = true; p.x = SC_RULES.len / 2; p.y = -SC_RULES.wid / 2 - 4; p.vx = p.vy = 0; scFxNow(); }
 
 /* ---------- the ball ---------- */
 // how fast a rolling ball slows, yards a second each second: some always, more the faster it goes (snow is slow)
