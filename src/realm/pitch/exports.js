@@ -49,7 +49,9 @@
    club's player's pair), powOpts(s), ultOpts(s), sitOpts(s), cast(s, i), castUlt(s, i), castSit(s, id), castMine('pow' |
    'ult' | 'sit'), physio(s, i), autoPow (get and set: Auto powers), curses, casts, fx(s, k) and fxOf(i, k) (what is
    going for a side and for player i); input({ cast }) by hand; summary() adds powers, casts, ultUsed, flow and song;
-   G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts. */
+   G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts.
+   Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
+   pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -96,5 +98,6 @@ return {
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
   get reads() { return G && G.read ? JSON.parse(JSON.stringify(G.read)) : null; }, spTrial: o => scSpTrial(o || {}), cornerPick: s => L && G.teams ? scCornerPick(s) : null, pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
+  set onSave(f) { SC_HOOK.onSave = f; }, get onSave() { return SC_HOOK.onSave; },
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };

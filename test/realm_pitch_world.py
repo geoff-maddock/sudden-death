@@ -58,7 +58,7 @@ async def main():
         check(sm['why'] == '' and not a['live'] and a['games'] == b['games'] + 1 and a['w'] + a['l'] == b['w'] + b['l'] + 1 and g['how'] == 'sim',
               'Simulate: the result at once, in the last matches, a win or a loss', {'g': g, 'a': {k: a[k] for k in ('games', 'w', 'l', 'live')}})
         check((a['gold'] > b['gold'] and a['fans'] > b['fans']) if won else (a['gold'] == b['gold']), 'a win pays gold and fans (the following); a loss costs nothing', {'won': won, 'gold': [b['gold'], a['gold']], 'fans': [b['fans'], a['fans']]})
-        check(a['grd'] and a['grd']['w'] + a['grd']['l'] == 1 and a['grd']['last']['mode'] == 'soccer', "the ground's record at the Hoarfrost Pitch counts the match", a['grd'])
+        check(a['grd'] is None and a['w'] + a['l'] == 1, "the record here is the engine's own (WG.scg); the ground's card-match record is left alone", {'grd': a['grd'], 'w': a['w'], 'l': a['l']})
         check(len(sm['ids']) >= 5 and all(i in sm['roster'] for i in sm['ids']) and all(v['m'] == 1 for v in a['stats'].values()) and sm['hab'],
               'your own players who played get their box lines (one match each); no call-up is recorded; the habits are kept for next time', {'ids': sm['ids'], 'stats': a['stats']})
         lines = sum(v.get('g', 0) for v in a['stats'].values())
@@ -85,20 +85,68 @@ async def main():
               'Play: your side by hand, and the result recorded as it ended', pl)
         await pg.evaluate("wLeavePitch()")
 
-        # ---------- a reload mid-match plays on exactly ----------
-        await pg.evaluate("(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 2400); WG.scg.live.snap = wSC.snapshot(); wSave(); })()")
-        # (what it would have been: the same moment played on here, with the world's saving held off so the save stays as it was)
+        # ---------- reloads, on the game's own saves (#120's rule: saved at every commit point; phase 5's review) ----------
+        async def reload_resume():
+            await boot(pg, False)
+            await pg.evaluate("(() => { wStart(wLoadSave()); })()")
+            await pg.wait_for_function("UI.view === 'world' && !!WG")
+            return await pg.evaluate("""(() => { const live = !!(WG.scg && WG.scg.live); document.querySelectorAll('#modalBox button').forEach(b => { if (/Later/.test(b.textContent)) b.click(); });
+              if (live && WG.scg.live.snap && !WG.scg.live.snap.G.over) { wResumePitch(); wSC.pause(true); } return live; })()""")
+
+        # mid-play: the save every W_SCG.saveMs in play (made due here by the clock, not by hand)
+        await pg.evaluate("(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 2400); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); } WSCG.saved = 0; })()")
+        await pg.wait_for_function("Date.now() - WSCG.saved < 5000", timeout=5000)
+        # (what it would have been: the saved moment played on here, with the world's saving held off so the save stays as it was)
         exp = await pg.evaluate("(() => { const sn = JSON.parse(JSON.stringify(WG.scg.live.snap)); WSC.world = false; wSC.restore(sn); __run(99999, 900); return JSON.stringify({ G: wSC.G, L: wSC.L }); })()")
+        live = await reload_resume()
+        rl = await pg.evaluate("(() => { __run(99999, 900); return { view: UI.view, same: JSON.stringify({ G: wSC.G, L: wSC.L }) }; })()")
+        check(live and rl['view'] == 'pitch' and rl['same'] == exp, 'a reload mid-play: the match is waiting, and resumed it plays on exactly from the game\'s own save', {'live': live, 'view': rl['view'], 'same': rl['same'] == exp})
+        await pg.evaluate("(() => { __run(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); wLeavePitch(); })()")
+
+        # a set-piece pick: your penalty, taken, then the page goes before the next whistle: never offered again
+        pen = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'play' }); wSC.pause(true); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
+          const G = wSC.G, GD = wSC.GD; G.restart = { k: 'penalty', side: 0, at: wSC.penSpot(0), why: 'a test' }; Object.assign(GD, { ph: 'dead', t: 0, deadT: .1 });
+          for (let t = 0; t < 200 && !wSC.choice; t++) wSC.tick(1 / 30);
+          const card = wSC.choice && wSC.choice.k, why = wSC.choose({ pick: 'left', pow: 'placed' }); return { card, why, res: GD.pen && GD.pen.res, taken: G.taken.penalty }; })()""")
+        await reload_resume()
+        pen2 = await pg.evaluate("(() => { const G = wSC.G, GD = wSC.GD; return { choice: !!wSC.choice, ph: wSC.phase, res: GD.pen && GD.pen.res, taken: G.taken.penalty, restart: G.restart && G.restart.k }; })()")
+        check(pen['card'] == 'penalty' and pen['why'] == '' and pen2['choice'] is False and pen2['res'] == pen['res'] and pen2['taken'] == pen['taken'] and pen2['restart'] != 'penalty',
+              'a penalty picked and taken, then a reload: the kick stands as it was struck, never offered again', {'before': pen, 'after': pen2})
+
+        # a change at a whistle: made, then a reload: it stays made
+        await pg.evaluate("(() => { if (WSC) { __run(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); wLeavePitch(); } })()")
+        sb = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'play' }); wSC.pause(true); const L = wSC.L; for (const p of L.pl) if (p.side === 0 && p.role !== 'keeper') p.sta = .5; wSC.GD.subAt = null; for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30);
+          Object.assign(L.ball, { st: 'free', h: -1, x: 50, y: 32.4, z: 0, vx: 0, vy: 6, vz: 0, k: 'loose', from: -1, to: -1, skip: -1 }); L.last = 1; for (let t = 0; t < 10 && wSC.phase === 'live'; t++) wSC.tick(1 / 30);
+          const c = wSC.subCard; if (!c) return { card: false }; const why = wSC.subChoose({ out: c.on[0][0], in: c.bench[0] }); return { card: true, why, subs: wSC.G.subs[0], lineup: wSC.G.lineup[0].slice() }; })()""")
+        await reload_resume()
+        sb2 = await pg.evaluate("(() => ({ subs: wSC.G.subs[0], lineup: wSC.G.lineup[0].slice() }))()")
+        check(sb['card'] and sb['why'] == '' and sb2['subs'] == sb['subs'] == 1 and sb2['lineup'] == sb['lineup'], 'a change made at a whistle, then a reload: it stays made', {'before': sb, 'after': sb2})
+
+        # mid-shoot-out: three kicks, then the page goes: they all stand
+        so = await pg.evaluate("""(() => { const G = wSC.G; G.half = 3; G.clock = G.etLen - .05; G.score = [1, 1]; for (let t = 0; t < 900 && wSC.phase !== 'so'; t++) { if (wSC.choice) wSC.choose({ pick: wSC.choice.opts[0] }); if (wSC.subCard) wSC.subChoose(null); wSC.tick(1 / 30); }
+          const kicks = () => G.so ? G.so.kicks[0].length + G.so.kicks[1].length : 0;
+          for (let t = 0; t < 3000 && !(kicks() >= 3 && wSC.so.cur && wSC.so.cur.st === 'kick'); t++) { const S = wSC.so; if (S && S.wait) wSC.soPick(S.wait === 'kick' ? { aim: 'left', pow: 'placed' } : { dive: 'right' }); wSC.tick(1 / 30); }
+          return { ph: wSC.phase, kicks: JSON.parse(JSON.stringify(G.so.kicks)), rng: G.rng }; })()""")
+        await reload_resume()
+        so2 = await pg.evaluate("(() => ({ ph: wSC.phase, kicks: JSON.parse(JSON.stringify(wSC.G.so.kicks)), rng: wSC.G.rng }))()")
+        check(so['ph'] == 'so' and sum(len(k) for k in so['kicks']) == 3 and so2['kicks'] == so['kicks'] and so2['rng'] == so['rng'], 'mid-shoot-out, a reload: every kick taken stands (the random stream with them)', {'before': so, 'after': so2})
+
+        # the deciding kick, then the page goes before the whistle: the match is settled at load, once
+        dk = await pg.evaluate("""(() => { const G = wSC.G, b = __rec(); for (let t = 0; t < 6000 && !G.over; t++) { const S = wSC.so; if (S && S.wait) wSC.soPick(S.wait === 'kick' ? { aim: 'left', pow: 'placed' } : { dive: 'right' }); wSC.tick(1 / 30); }
+          return { over: !!G.over, ph: wSC.phase, b }; })()""")
         await boot(pg, False)
-        await pg.evaluate("(() => { wStart(wLoadSave()); })()")
+        dk2 = await pg.evaluate("(() => { wStart(wLoadSave()); return __rec(); })()")
         await pg.wait_for_function("UI.view === 'world' && !!WG")
-        rl = await pg.evaluate("""(() => { const live = !!(WG.scg && WG.scg.live); document.querySelectorAll('#modalBox button').forEach(b => { if (/Later/.test(b.textContent)) b.click(); }); wResumePitch(); wSC.pause(true);
-          __run(99999, 900); return { live, view: UI.view, same: JSON.stringify({ G: wSC.G, L: wSC.L }) }; })()""")
-        check(rl['live'] and rl['view'] == 'pitch' and rl['same'] == exp, 'after a reload the match is waiting, and resumed it plays on exactly as it would have', {'live': rl['live'], 'view': rl['view'], 'same': rl['same'] == exp})
-        fin = await pg.evaluate("(() => { __run(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); return { live: !!WG.scg.live, games: WG.scg.games.length }; })()")
-        await pg.evaluate("wLeavePitch()")
+        await boot(pg, False)
+        dk3 = await pg.evaluate("(() => { wStart(wLoadSave()); return __rec(); })()")
+        await pg.wait_for_function("UI.view === 'world' && !!WG")
+        check(dk['over'] and dk['ph'] == 'so' and not dk2['live'] and dk2['games'] == dk['b']['games'] + 1 and dk3['games'] == dk2['games'],
+              'the deciding shoot-out kick, then a reload before the whistle: the match is settled at load, and only once', {'kick': dk, 'load': dk2['games'], 'again': dk3['games']})
+        await pg.evaluate("document.querySelectorAll('#wPitchOk, #modalBox [data-close]').forEach(x => x.click())")
 
         # ---------- a match kept already decided is settled once, at load ----------
+        # (a finished snapshot made by hand, kept to reach w159's path with the result card; the real timing is the deciding
+        # shoot-out kick above)
         kp = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); const world = JSON.parse(JSON.stringify(WG.scg.live.world));
           const keepOver = wSC.onOver; wSC.onOver = null; __run(); wSC.onOver = keepOver; const sn = wSC.snapshot();
           WG.scg.live = { world, snap: sn }; const before = __rec(); WSC = null; showView('world'); wSave(); return { before, over: !!sn.G.over }; })()""")
@@ -134,6 +182,16 @@ async def main():
           return { bank: bank.hidden ? '' : bank.textContent, said: (WSC.halla || []).length, topic: t, snow, last: WG.scg.games[0].text }; })()""")
         check('Halla Frost' in ha['bank'] and ha['said'] == 1 and ha['snow'] and ha['last'] in ha['topic'], 'Halla Frost cheers your goal from the bank, and talks about the last match', ha)
         await pg.evaluate("wLeavePitch()")
+        # (her greeting and her JOB lead to MATCH and SNOW; SNOW says only what's true now)
+        hg = await pg.evaluate("(() => { const H = DB.chars.gf_sheet; return { greet: H.greet, job: H.topics.job && H.topics.job.t, snow: H.topics.snow.t }; })()")
+        check(all(w in hg['greet'] for w in ('MATCH', 'SNOW')) and hg['job'] and all(w in hg['job'] for w in ('MATCH', 'SNOW')) and 'slow' not in hg['snow'],
+              "Halla's greeting and her JOB lead to her MATCH and SNOW topics; SNOW claims nothing the pitch doesn't do yet", hg)
+        # (after Resume she cheers only a new goal, never an old one again)
+        hr = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 200); wSC.goal(0, {}); wSC.onPhase('dead'); const said = WSC.halla.length;
+          wPitchLeaveGame(); wResumePitch(); wSC.pause(true); wSC.onPhase('dead'); const again = WSC.halla.length, bank = document.getElementById('wPitchBank').hidden;
+          __run(99999, 300); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); wSC.goal(0, {}); wSC.onPhase('dead'); const fresh = WSC.halla.length;
+          __run(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); wLeavePitch(); return { said, again, bank, fresh }; })()""")
+        check(hr['said'] == 1 and hr['again'] == 0 and hr['fresh'] == 1, 'after Resume, Halla cheers only a new goal of yours, never the old one again', hr)
 
         # ---------- the bar in Watch: your side's CPU changes your tactic at a whistle, and the bar shows it (phase 4's review) ----------
         wb = await pg.evaluate("""(() => { wPitchGame({ mode: 'watch', seed: 6, skill: 1 }); wSC.pause(true); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30);

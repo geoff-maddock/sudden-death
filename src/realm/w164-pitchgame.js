@@ -9,11 +9,13 @@
    The result: a win pays XP to everyone in the eleven and on the bench who came on (half to the rest of the team), gold
    and fans by tier (the following, RUN.fans, as every engine's win), and the player of the match a little more; a loss
    a quarter of the XP and costs nothing else. A match never ends level. Every match adds your own players' box lines
-   to WG.scstats (call-ups are never recorded), goes in the head to head, the league table for a rival, the ground's
-   record (WG.grd.rec.g_sheet, beside the card matches there) and the last matches on the Pitch tab, and the result card
-   shows your side's box score.
+   to WG.scstats (call-ups are never recorded), goes in the head to head, the league table for a rival, the record here
+   (WG.scg.w and l: the engine's own, as every engine keeps; WG.grd.rec is the card matches') and the last matches on
+   the Pitch tab, and the result card shows your side's box score.
    Save and leave keeps the match, and it is waiting when you come back, after a reload too: the match is saved at every
-   whistle and every W_SCG.saveMs in play (the random stream with it, so it plays on exactly), and as its result settles.
+   commit point the engine names (wSC.onSave, #120's rule: a whistle once its changes are made, a set-piece pick, a
+   shoot-out pick and each kick as it settles, a change, a power cast, the physio), and every W_SCG.saveMs in play (the
+   random stream with it, so it plays on exactly), and as its result settles.
    A match kept already decided is settled as the page loads (w159's wKeptEnds). Concede counts as a loss.
    Habits carried over (WG.scg.habit[club]): your corners, penalties and tactic as that club saw them, so its Archmage
    remembers next time.
@@ -120,6 +122,8 @@ function wResumePitch() {
   if (why) { wPitchCallOff(`The saved match could not be picked up (${why}): it is called off.`); WSC = null; return; }
   W_PITCH_MODE = wSC.mode || W_PITCH_MODE;
   $('wPitchTitle').textContent = `${wSC.G.teams[0].name} against ${wSC.G.teams[1].name}`;
+  // (Halla has cheered every goal of yours so far: she cheers only the next one)
+  WSC.halla = []; WSC.hallaN = wSC.G.log.filter(e => e.k === 'goal').length;
   showView('pitch');
   wPitchBarNote(); wPitchRows(); wPitchBox(); if (typeof wPitchSheet === 'function') wPitchSheet();
 }
@@ -166,8 +170,11 @@ wSC.onPhase = ph => {
   const L = WG.scg.live; L.snap = wSC.snapshot();
   // (every whistle is saved at once, a goal's too: a reload never takes a result back; between whistles, every
   // W_SCG.saveMs, below)
-  if (['dead', 'break', 'so', 'take', 'set'].includes(ph)) { WSCG.saved = Date.now(); wSave(); }
+  // (a whistle and a break are saved at their commit point, once the changes at them are made: onSave, below)
+  if (['so', 'take', 'set'].includes(ph)) { WSCG.saved = Date.now(); wSave(); }
 };
+// the engine's commit points: saved at once, a match just decided too (a reload settles that at load: w159)
+wSC.onSave = () => { if (!wPitchWorld() || !wSC.G || !wSC.G.teams) return; WG.scg.live.snap = wSC.snapshot(); WSCG.saved = Date.now(); wSave(); };
 // in play: kept every W_SCG.saveMs too (a reload picks up where it was, and plays on exactly from there)
 setInterval(() => { if (wPitchWorld() && wSC.G && !wSC.G.over && wSC.phase === 'live' && Date.now() - WSCG.saved > W_SCG.saveMs) { WG.scg.live.snap = wSC.snapshot(); WSCG.saved = Date.now(); wSave(); } }, 1000);
 const wW164OnOver = wSC.onOver;
@@ -211,9 +218,6 @@ function wPitchSettle(sum) {
     h.last = { r, us, them, sport: 'soccer', day: WG.dayAbs, text };
     try { if (wIsRival(W.club)) wLeagueMine(r); } catch (e) { console.error(e); }
   }
-  // the ground's record, beside the card matches there
-  const GR = wGrdState(), gr = GR.rec.g_sheet = GR.rec.g_sheet || { w: 0, l: 0 };
-  if (win) gr.w++; else gr.l++; gr.last = { r, us, them, mode: 'soccer', day: WG.dayAbs };
   // your habits as they saw them, for next time against this club
   if (S0.habit && S0.habit[0]) B.habit[W.club] = JSON.parse(JSON.stringify(S0.habit[0]));
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
@@ -374,8 +378,11 @@ wSC.onPhase = ph => {
 };
 (() => {
   const H = DB.chars.gf_sheet; if (!H) return;
+  // (her greeting and her JOB lead to her topics)
+  H.greet = 'It is always cold out here. I like it: the sun cannot find me. I watch every MATCH from the bank, in the SNOW.';
+  H.topics.job = { t: 'My JOB? I watch. Every MATCH at the Hoarfrost Pitch, from the bank, and I cheer when you score. Ask me about the SNOW, if you like.' };
   H.topics.match = { t: 'I watch every match from the bank. Ask me about the last one.' };
-  H.topics.snow = { t: 'The snow slows a ball rolled along it, and a ball in the air flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.' };
+  H.topics.snow = { t: 'It falls on the bank, and on me. Sister Hogline sweeps the pitch before every match, so the ball runs true on it. For now the snow is mine.' };
 })();
 // her word on the last match (her MATCH topic), from the last soccer result
 function wHallaLast() { const g = WG && WG.scg && WG.scg.games[0]; return g ? `${g.r === 'win' ? W_HALLA.won : W_HALLA.lost} ${g.text} against ${g.name}.` : 'No match yet. When you play here, I will be on the bank.'; }

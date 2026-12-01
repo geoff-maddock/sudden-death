@@ -157,7 +157,7 @@ function scSheet(v) {
    as it was. */
 function scSpTrial(o) {
   const was = { G, GD, L, rand: engRand }, hooks = Object.assign({}, SC_HOOK);
-  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = null;
+  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = SC_HOOK.onSave = null;
   try {
     scStart({ teams: o.teams, skill: o.skill, seed: o.seed, tac: o.tac });
     for (let t = 0; t < 400 && GD.ph !== 'live'; t++) scTick(SC_DT);

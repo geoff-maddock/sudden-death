@@ -20,7 +20,11 @@
    yc, rc), shots, sot, saves, blocks, fouls, cards: { y, r, y2 }, corners, offs, passes, passTry, through, crosses,
    headers, og, possT, taken (each restart kind, as taken) } to the rules' match. GD is the match on show, plain JSON. */
 const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.4, soGap: .5, soReady: .8 };
-const SC_HOOK = { onOver: null, onPhase: null, onEv: null };
+const SC_HOOK = { onOver: null, onPhase: null, onEv: null, onSave: null };
+/* a commit point (#120's rule: save as a choice or a result settles, so a reload never takes one back): the whistle once
+   its changes are made, a set-piece pick, a shoot-out pick and each kick as it settles, a change, a power cast, the
+   physio. onSave hears why */
+function scCommit(why) { if (SC_HOOK.onSave) try { SC_HOOK.onSave(why); } catch (e) { console.error(e); } }
 const SC_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 let GD = null;
 
@@ -83,6 +87,7 @@ function scWhistle(msg, big) {
   scTacWhistle();
   scGo('dead');
   scCpuSubs(); scCpuPhysio(); scSubOffer();
+  scCommit('whistle');
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
@@ -242,7 +247,9 @@ function scTakeNow(pk) {
 }
 
 /* ---------- the clock and the beats ---------- */
-function scTick(dt) {
+// (a power cast in a step is committed once the tick is done, so the save is whole: GD.commit, 13-powers.js)
+function scTick(dt) { scTickNow(dt); if (GD && GD.commit) { GD.commit = null; scCommit('power'); } }
+function scTickNow(dt) {
   if (!GD || GD.ph === 'over') return;
   GD.t += dt;
   if (GD.ph === 'intro') { if (GD.t >= SC_PACE.intro) scSetPiece(); return; }
@@ -289,7 +296,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); return true;
+  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); scCommit('break'); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
@@ -314,7 +321,7 @@ function scSummary() {
 // they were when keep is set); watch is the time it would take to watch
 function scSimMatch(opts) {
   const hooks = Object.assign({}, SC_HOOK), was = opts && opts.keep ? { G, GD, L, rand: engRand } : null;
-  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = null;
+  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = SC_HOOK.onSave = null;
   let watch = 0, out;
   try {
     scStart(opts);

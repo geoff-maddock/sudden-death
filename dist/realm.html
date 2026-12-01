@@ -51924,7 +51924,11 @@ function scLong(h, why) {
    yc, rc), shots, sot, saves, blocks, fouls, cards: { y, r, y2 }, corners, offs, passes, passTry, through, crosses,
    headers, og, possT, taken (each restart kind, as taken) } to the rules' match. GD is the match on show, plain JSON. */
 const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.4, soGap: .5, soReady: .8 };
-const SC_HOOK = { onOver: null, onPhase: null, onEv: null };
+const SC_HOOK = { onOver: null, onPhase: null, onEv: null, onSave: null };
+/* a commit point (#120's rule: save as a choice or a result settles, so a reload never takes one back): the whistle once
+   its changes are made, a set-piece pick, a shoot-out pick and each kick as it settles, a change, a power cast, the
+   physio. onSave hears why */
+function scCommit(why) { if (SC_HOOK.onSave) try { SC_HOOK.onSave(why); } catch (e) { console.error(e); } }
 const SC_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 let GD = null;
 
@@ -51987,6 +51991,7 @@ function scWhistle(msg, big) {
   scTacWhistle();
   scGo('dead');
   scCpuSubs(); scCpuPhysio(); scSubOffer();
+  scCommit('whistle');
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
@@ -52146,7 +52151,9 @@ function scTakeNow(pk) {
 }
 
 /* ---------- the clock and the beats ---------- */
-function scTick(dt) {
+// (a power cast in a step is committed once the tick is done, so the save is whole: GD.commit, 13-powers.js)
+function scTick(dt) { scTickNow(dt); if (GD && GD.commit) { GD.commit = null; scCommit('power'); } }
+function scTickNow(dt) {
   if (!GD || GD.ph === 'over') return;
   GD.t += dt;
   if (GD.ph === 'intro') { if (GD.t >= SC_PACE.intro) scSetPiece(); return; }
@@ -52193,7 +52200,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); return true;
+  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); scCommit('break'); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
@@ -52218,7 +52225,7 @@ function scSummary() {
 // they were when keep is set); watch is the time it would take to watch
 function scSimMatch(opts) {
   const hooks = Object.assign({}, SC_HOOK), was = opts && opts.keep ? { G, GD, L, rand: engRand } : null;
-  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = null;
+  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = SC_HOOK.onSave = null;
   let watch = 0, out;
   try {
     scStart(opts);
@@ -52688,6 +52695,7 @@ function scChoose(o) {
   if (C.k === 'penalty' && o.pow != null && !scOwn(SC_PEN.onT, o.pow)) return 'The power is placed or blast.';
   GD.choice = null; GD.picked = { k: C.k, pick: o.pick, pow: o.pow || null };
   scTakeNow({ pick: o.pick, pow: o.pow || 'placed' });
+  scCommit('pick');
   return '';
 }
 
@@ -52730,6 +52738,7 @@ function scSoPick(o) {
   if (GD.so.wait === 'kick') { if (!SC_PEN.aims.includes(o.aim)) return 'Aim left, centre or right.'; C.pick = { aim: o.aim, pow: scOwn(SC_PEN.onT, o.pow) ? o.pow : 'placed' }; }
   else { if (!SC_PEN.aims.includes(o.dive)) return 'Dive left, stay in the centre, or dive right.'; C.pick = { dive: o.dive, early: !!o.early }; }
   GD.so.wait = null; GD.t = 0;
+  scCommit('so pick');
   return '';
 }
 // the kick, settled as the run-up starts and played out over SC_PACE.so seconds (the ball flies, the keeper dives)
@@ -52744,6 +52753,8 @@ function scSoKickNow() {
   GD.msg = `Penalties: ${p.n} ${k.res === 'goal' ? `scores, ${k.aim === 'centre' ? 'down the middle' : `${k.aim} side`}` : k.res === 'save' ? `is saved: ${g.n} went ${k.dive === 'centre' ? 'nowhere, and stood up' : k.dive}${k.early ? ', early' : ''}` : `misses, ${k.pow === 'blast' ? 'blazed over' : 'wide'}`}. ${G.teams[0].short} ${r.goals[0]}, ${G.teams[1].short} ${r.goals[1]}.`;
   GD.big = { k: k.res === 'goal' ? 'goal' : k.res === 'save' ? 'saved' : 'miss' };
   scEv('so', p.n, k.res);
+  // (each kick saved as it settles; the deciding one with the match over, settled at load if the page goes first)
+  scCommit('kick');
 }
 function scSoTick() {
   const C = GD.so.cur;
@@ -52869,6 +52880,7 @@ function scSubChoose(o) {
   if (!Number.isInteger(o.out) || !GD.sub.on.some(([k]) => k === o.out)) return 'Pick a player to take off.';
   if (!Number.isInteger(o.in) || !GD.sub.bench.includes(o.in)) return 'Pick a player from the bench to bring on.';
   const why = scSub(GD.you, o.out, o.in, 'by hand'); if (why) return why;
+  scCommit('sub');
   // (the card stays while someone is still tired and there are subs and a bench for them; else it closes)
   const C = scSubCard();
   GD.sub = C.left > 0 && C.bench.length && C.tired.length ? C : null;
@@ -53033,7 +53045,7 @@ function scSheet(v) {
    as it was. */
 function scSpTrial(o) {
   const was = { G, GD, L, rand: engRand }, hooks = Object.assign({}, SC_HOOK);
-  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = null;
+  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = SC_HOOK.onSave = null;
   try {
     scStart({ teams: o.teams, skill: o.skill, seed: o.seed, tac: o.tac });
     for (let t = 0; t < 400 && GD.ph !== 'live'; t++) scTick(SC_DT);
@@ -53333,7 +53345,8 @@ function scSitOpts(s) {
 }
 
 /* ---------- casting ---------- */
-function scCastLog(s, k, id, n, p, why) { G.casts.push({ side: s, k, id, n, ri: p ? p.ri : -1, who: p ? p.n : G.teams[s].name, min: scMinute(), why: why || '' }); }
+// (every cast is a commit point: a power spent, an ultimate or a situation power used, never given back by a reload)
+function scCastLog(s, k, id, n, p, why) { G.casts.push({ side: s, k, id, n, ri: p ? p.ri : -1, who: p ? p.n : G.teams[s].name, min: scMinute(), why: why || '' }); GD.commit = k; }
 // side s's player i casts their everyday power. '' when cast, or why not
 function scCast(s, i, why) {
   const o = scPowOpt(s, i); if (!o) return 'No power to cast.'; if (!o.ok) return o.why;
@@ -53587,7 +53600,9 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    club's player's pair), powOpts(s), ultOpts(s), sitOpts(s), cast(s, i), castUlt(s, i), castSit(s, id), castMine('pow' |
    'ult' | 'sit'), physio(s, i), autoPow (get and set: Auto powers), curses, casts, fx(s, k) and fxOf(i, k) (what is
    going for a side and for player i); input({ cast }) by hand; summary() adds powers, casts, ultUsed, flow and song;
-   G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts. */
+   G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts.
+   Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
+   pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -53634,6 +53649,7 @@ return {
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
   get reads() { return G && G.read ? JSON.parse(JSON.stringify(G.read)) : null; }, spTrial: o => scSpTrial(o || {}), cornerPick: s => L && G.teams ? scCornerPick(s) : null, pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
+  set onSave(f) { SC_HOOK.onSave = f; }, get onSave() { return SC_HOOK.onSave; },
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
 
@@ -76152,11 +76168,13 @@ renderHelp = function () {
    The result: a win pays XP to everyone in the eleven and on the bench who came on (half to the rest of the team), gold
    and fans by tier (the following, RUN.fans, as every engine's win), and the player of the match a little more; a loss
    a quarter of the XP and costs nothing else. A match never ends level. Every match adds your own players' box lines
-   to WG.scstats (call-ups are never recorded), goes in the head to head, the league table for a rival, the ground's
-   record (WG.grd.rec.g_sheet, beside the card matches there) and the last matches on the Pitch tab, and the result card
-   shows your side's box score.
+   to WG.scstats (call-ups are never recorded), goes in the head to head, the league table for a rival, the record here
+   (WG.scg.w and l: the engine's own, as every engine keeps; WG.grd.rec is the card matches') and the last matches on
+   the Pitch tab, and the result card shows your side's box score.
    Save and leave keeps the match, and it is waiting when you come back, after a reload too: the match is saved at every
-   whistle and every W_SCG.saveMs in play (the random stream with it, so it plays on exactly), and as its result settles.
+   commit point the engine names (wSC.onSave, #120's rule: a whistle once its changes are made, a set-piece pick, a
+   shoot-out pick and each kick as it settles, a change, a power cast, the physio), and every W_SCG.saveMs in play (the
+   random stream with it, so it plays on exactly), and as its result settles.
    A match kept already decided is settled as the page loads (w159's wKeptEnds). Concede counts as a loss.
    Habits carried over (WG.scg.habit[club]): your corners, penalties and tactic as that club saw them, so its Archmage
    remembers next time.
@@ -76263,6 +76281,8 @@ function wResumePitch() {
   if (why) { wPitchCallOff(`The saved match could not be picked up (${why}): it is called off.`); WSC = null; return; }
   W_PITCH_MODE = wSC.mode || W_PITCH_MODE;
   $('wPitchTitle').textContent = `${wSC.G.teams[0].name} against ${wSC.G.teams[1].name}`;
+  // (Halla has cheered every goal of yours so far: she cheers only the next one)
+  WSC.halla = []; WSC.hallaN = wSC.G.log.filter(e => e.k === 'goal').length;
   showView('pitch');
   wPitchBarNote(); wPitchRows(); wPitchBox(); if (typeof wPitchSheet === 'function') wPitchSheet();
 }
@@ -76309,8 +76329,11 @@ wSC.onPhase = ph => {
   const L = WG.scg.live; L.snap = wSC.snapshot();
   // (every whistle is saved at once, a goal's too: a reload never takes a result back; between whistles, every
   // W_SCG.saveMs, below)
-  if (['dead', 'break', 'so', 'take', 'set'].includes(ph)) { WSCG.saved = Date.now(); wSave(); }
+  // (a whistle and a break are saved at their commit point, once the changes at them are made: onSave, below)
+  if (['so', 'take', 'set'].includes(ph)) { WSCG.saved = Date.now(); wSave(); }
 };
+// the engine's commit points: saved at once, a match just decided too (a reload settles that at load: w159)
+wSC.onSave = () => { if (!wPitchWorld() || !wSC.G || !wSC.G.teams) return; WG.scg.live.snap = wSC.snapshot(); WSCG.saved = Date.now(); wSave(); };
 // in play: kept every W_SCG.saveMs too (a reload picks up where it was, and plays on exactly from there)
 setInterval(() => { if (wPitchWorld() && wSC.G && !wSC.G.over && wSC.phase === 'live' && Date.now() - WSCG.saved > W_SCG.saveMs) { WG.scg.live.snap = wSC.snapshot(); WSCG.saved = Date.now(); wSave(); } }, 1000);
 const wW164OnOver = wSC.onOver;
@@ -76354,9 +76377,6 @@ function wPitchSettle(sum) {
     h.last = { r, us, them, sport: 'soccer', day: WG.dayAbs, text };
     try { if (wIsRival(W.club)) wLeagueMine(r); } catch (e) { console.error(e); }
   }
-  // the ground's record, beside the card matches there
-  const GR = wGrdState(), gr = GR.rec.g_sheet = GR.rec.g_sheet || { w: 0, l: 0 };
-  if (win) gr.w++; else gr.l++; gr.last = { r, us, them, mode: 'soccer', day: WG.dayAbs };
   // your habits as they saw them, for next time against this club
   if (S0.habit && S0.habit[0]) B.habit[W.club] = JSON.parse(JSON.stringify(S0.habit[0]));
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
@@ -76517,8 +76537,11 @@ wSC.onPhase = ph => {
 };
 (() => {
   const H = DB.chars.gf_sheet; if (!H) return;
+  // (her greeting and her JOB lead to her topics)
+  H.greet = 'It is always cold out here. I like it: the sun cannot find me. I watch every MATCH from the bank, in the SNOW.';
+  H.topics.job = { t: 'My JOB? I watch. Every MATCH at the Hoarfrost Pitch, from the bank, and I cheer when you score. Ask me about the SNOW, if you like.' };
   H.topics.match = { t: 'I watch every match from the bank. Ask me about the last one.' };
-  H.topics.snow = { t: 'The snow slows a ball rolled along it, and a ball in the air flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.' };
+  H.topics.snow = { t: 'It falls on the bank, and on me. Sister Hogline sweeps the pitch before every match, so the ball runs true on it. For now the snow is mine.' };
 })();
 // her word on the last match (her MATCH topic), from the last soccer result
 function wHallaLast() { const g = WG && WG.scg && WG.scg.games[0]; return g ? `${g.r === 'win' ? W_HALLA.won : W_HALLA.lost} ${g.text} against ${g.name}.` : 'No match yet. When you play here, I will be on the bank.'; }

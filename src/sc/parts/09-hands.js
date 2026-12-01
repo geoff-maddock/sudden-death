@@ -177,6 +177,7 @@ function scChoose(o) {
   if (C.k === 'penalty' && o.pow != null && !scOwn(SC_PEN.onT, o.pow)) return 'The power is placed or blast.';
   GD.choice = null; GD.picked = { k: C.k, pick: o.pick, pow: o.pow || null };
   scTakeNow({ pick: o.pick, pow: o.pow || 'placed' });
+  scCommit('pick');
   return '';
 }
 
@@ -219,6 +220,7 @@ function scSoPick(o) {
   if (GD.so.wait === 'kick') { if (!SC_PEN.aims.includes(o.aim)) return 'Aim left, centre or right.'; C.pick = { aim: o.aim, pow: scOwn(SC_PEN.onT, o.pow) ? o.pow : 'placed' }; }
   else { if (!SC_PEN.aims.includes(o.dive)) return 'Dive left, stay in the centre, or dive right.'; C.pick = { dive: o.dive, early: !!o.early }; }
   GD.so.wait = null; GD.t = 0;
+  scCommit('so pick');
   return '';
 }
 // the kick, settled as the run-up starts and played out over SC_PACE.so seconds (the ball flies, the keeper dives)
@@ -233,6 +235,8 @@ function scSoKickNow() {
   GD.msg = `Penalties: ${p.n} ${k.res === 'goal' ? `scores, ${k.aim === 'centre' ? 'down the middle' : `${k.aim} side`}` : k.res === 'save' ? `is saved: ${g.n} went ${k.dive === 'centre' ? 'nowhere, and stood up' : k.dive}${k.early ? ', early' : ''}` : `misses, ${k.pow === 'blast' ? 'blazed over' : 'wide'}`}. ${G.teams[0].short} ${r.goals[0]}, ${G.teams[1].short} ${r.goals[1]}.`;
   GD.big = { k: k.res === 'goal' ? 'goal' : k.res === 'save' ? 'saved' : 'miss' };
   scEv('so', p.n, k.res);
+  // (each kick saved as it settles; the deciding one with the match over, settled at load if the page goes first)
+  scCommit('kick');
 }
 function scSoTick() {
   const C = GD.so.cur;

@@ -212,7 +212,8 @@ function scSitOpts(s) {
 }
 
 /* ---------- casting ---------- */
-function scCastLog(s, k, id, n, p, why) { G.casts.push({ side: s, k, id, n, ri: p ? p.ri : -1, who: p ? p.n : G.teams[s].name, min: scMinute(), why: why || '' }); }
+// (every cast is a commit point: a power spent, an ultimate or a situation power used, never given back by a reload)
+function scCastLog(s, k, id, n, p, why) { G.casts.push({ side: s, k, id, n, ri: p ? p.ri : -1, who: p ? p.n : G.teams[s].name, min: scMinute(), why: why || '' }); GD.commit = k; }
 // side s's player i casts their everyday power. '' when cast, or why not
 function scCast(s, i, why) {
   const o = scPowOpt(s, i); if (!o) return 'No power to cast.'; if (!o.ok) return o.why;

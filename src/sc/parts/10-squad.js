@@ -106,6 +106,7 @@ function scSubChoose(o) {
   if (!Number.isInteger(o.out) || !GD.sub.on.some(([k]) => k === o.out)) return 'Pick a player to take off.';
   if (!Number.isInteger(o.in) || !GD.sub.bench.includes(o.in)) return 'Pick a player from the bench to bring on.';
   const why = scSub(GD.you, o.out, o.in, 'by hand'); if (why) return why;
+  scCommit('sub');
   // (the card stays while someone is still tired and there are subs and a bench for them; else it closes)
   const C = scSubCard();
   GD.sub = C.left > 0 && C.bench.length && C.tired.length ? C : null;
