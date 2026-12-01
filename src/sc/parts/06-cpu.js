@@ -12,12 +12,12 @@
    picks its shots and saves its legs, jogging back into shape, until the last half hour (SC_CPU). */
 const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
-  { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
-  { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
+  { at: .022, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
+  { at: .052, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
+  { at: .055, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
-const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };
+const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3, touch: .5, wide: 1.6 };
 const scCpu = s => SC_CPU[G.skill[s]] || SC_CPU[1];
 // the minute the Archmage stops saving its legs
 const SC_LEGS_AT = 60;
@@ -30,12 +30,9 @@ function scLegs(p, i) {
 }
 // does side close the carrier c down where c is now? (a Squire anywhere; a Knight in its own half, and anywhere when
 // ahead; an Archmage in its own half, and high when behind or late)
-function scPressOn(side, c) {
-  const u = scUp(side, c.x), P = scCpu(side).press, lead = G.score[side] - G.score[1 - side];
-  if (P === 'all') return true;
-  if (P === 'ahead') return u < 55 || lead > 0;
-  return u < 55 || lead < 0 || scMinute() >= SC_LEGS_AT + 15 || scInEt();
-}
+// (the tactic's zone: a high press meets the carrier anywhere, sitting deep only near its own box, a counter in its own
+// half; a Squire presses wherever its tactic says, and sends two)
+function scPressOn(side, c) { return scUp(side, c.x) < scTac(side).zone; }
 // does defender d go to ground for the ball? More from out of reach and from behind (the carrier getting away), less in
 // their own box (a Knight's, much less an Archmage's), more near their goal (SC_CPU's slide)
 function scSlideWant(d, c, dist, behind) {
@@ -66,6 +63,16 @@ function scThink(h) {
   const p = L.pl[h], s = p.side, C = scCpu(s);
   if (scIsGk(p)) return scKeeperThink(h);
   if (p.stun > 0) return;
+  // (the offside line as it is now, for the passes it weighs)
+  scLines();
+  // (a short corner's receiver cuts it back along the ground to whoever is nearest the edge of the box)
+  if (L.cutback && L.cutback.side === s && L.t - L.cutback.t < 3) {
+    L.cutback = null; const gx = scGoalX(s), dir = scDir(s), tx = gx - dir * 14;
+    const j = L.pl.reduce((b, q, k) => q.side === s && !q.off && k !== h && !scIsGk(q) && hyp(q.x - tx, q.y) < 12 && (b < 0 || hyp(q.x - tx, q.y) < hyp(L.pl[b].x - tx, L.pl[b].y)) ? k : b, -1);
+    if (j >= 0) return scPassTo(h, j, 'feet');
+  }
+  // (a counter: the ball just won goes long at once, first time, when there's a forward to find)
+  if (L.counterNow === s) { L.counterNow = null; if (scUp(s, p.x) < 70 && R() < scTac(s).first) return scCounterBall(h); }
   const up = scUp(s, p.x), gx = scGoalX(s), dir = scDir(s), dist = hyp(gx - p.x, p.y), nd = scRoom(s, p.x, p.y), held = L.t - L.got;
   // (a sharper skill leans harder toward its best option: each weight is raised to its power)
   const opts = [], add = (w, f) => { if (w > 0) opts.push([Math.pow(w * (1 + (R() - .5) * C.noise * 2), C.sharp), f]); };
@@ -82,7 +89,7 @@ function scThink(h) {
     if (scIsGk(q) && (up > 35 || nd > 6)) return;
     // to feet
     if (onside || G.skill[s] === 0) {
-      const v = scSpotVal(s, q.x, q.y) - here + (qu - up) * SC_THINK.fwd + Math.min(scRoom(s, q.x, q.y), 8) * .012 - scLaneRisk(s, p.x, p.y, q.x, q.y) - (d > 30 ? .08 : 0) + (nd < 3 ? .06 : 0);
+      const v = scSpotVal(s, q.x, q.y) - here + (qu - up) * SC_THINK.fwd * scTac(s).fwd + Math.min(scRoom(s, q.x, q.y), 8) * .012 - scLaneRisk(s, p.x, p.y, q.x, q.y) - (d > 30 ? .08 : 0) + (nd < 3 ? .06 : 0);
       padd(v, () => scPassTo(h, j, 'feet'));
     }
     // through, into the space ahead of a runner who is onside
@@ -90,7 +97,7 @@ function scThink(h) {
       const lead = 7 + R() * 7, [tx, ty] = scAt(s, Math.min(qu + lead, SC_RULES.len - 6), clamp(q.y * dir * .8, -20, 20)), td = hyp(tx - p.x, ty - p.y);
       if (td < 45) {
         const v = scSpotVal(s, tx, ty) - here + Math.min(scRoom(s, tx, ty), 8) * .015 - scLaneRisk(s, p.x, p.y, tx, ty) * 1.2 - .04;
-        padd(v - .02, () => scPassTo(h, j, 'through', tx, ty));
+        padd(v - .02 + (scTac(s).through - 1) * .05, () => scPassTo(h, j, 'through', tx, ty));
       }
     }
     // a switch of play, in the air to the far side
@@ -107,9 +114,14 @@ function scThink(h) {
     }
   }
   // the clearance
-  if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => scLong(h, 'clear'));
+  // (out wide under pressure, a Knight and up puts it out for a throw rather than risk it)
+  if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => Math.abs(p.y) > 16 && G.skill[s] >= 1 && R() < SC_THINK.touch ? scBoot(h, p.x + dir * 12, Math.sign(p.y) * (SC_RULES.wid / 2 + 8), 'touch') : scLong(h, 'clear'));
+  // (and closed down out wide in its own half, it plays safe: off a leg and out for a throw)
+  if (up < 55 && up >= 25 && Math.abs(p.y) > 13 && nd < 3.4 && G.skill[s] >= 1) add(SC_THINK.wide, () => scBoot(h, p.x + dir * 8, Math.sign(p.y) * (SC_RULES.wid / 2 + 6), 'touch'));
+  // (a counter: the ball just won, it goes long and early into the space)
+  const T = scTac(s); if (T.long && L.regain != null && L.t - L.regain < SC_READ.regain && up < 70) add(T.long, () => scCounterBall(h));
   // the carry
-  add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
+  add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * T.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
   // (on the ball too long: the best pass, whatever else is on)
   if (held > 3 && pc.length) return pc[0][1]();
   if (!opts.length) return scCarry(h);
@@ -140,6 +152,15 @@ function scKeeperThink(h) {
   }
   if (L.t - L.got < 1.4 && R() < .5) return;
   scLong(h, 'punt');
+}
+// a counter's long ball: in the air into the space ahead of the furthest forward who is onside (a long kick when none is)
+function scCounterBall(h) {
+  // (onside now, as the rules will judge it: the other side's players where they are this moment)
+  const p = L.pl[h], s = p.side, dir = scDir(s), opp = scOn(1 - s).map(d => ({ x: d.x, y: d.y })), ball = { x: L.ball.x, y: L.ball.y }; let b = -1, bu = -1;
+  L.pl.forEach((q, j) => { if (q.side !== s || q.off || j === h || scIsGk(q) || q.role === 'defender') return; const u = scUp(s, q.x); if (u > bu && !scOffside(s, ball, q, opp)) { bu = u; b = j; } });
+  if (b < 0) return scLong(h, 'counter');
+  const q = L.pl[b], tx = clamp(q.x + dir * (8 + R() * 6), 2, SC_RULES.len - 2), ty = clamp(q.y * .85, -SC_RULES.wid / 2 + 3, SC_RULES.wid / 2 - 3);
+  return scPassTo(h, b, 'air', tx, ty, { flat: .85 });
 }
 /* a long ball upfield (a clearance, a punt, a goal kick): a Knight's and a Squire's go anywhere up the pitch; an
    Archmage's are aimed, in the air, at its own player with the most room in the other half. Returns as scPassTo does */

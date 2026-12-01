@@ -28,8 +28,10 @@
    Yards: x along the pitch from the left goal line (0 to 100), y across from the middle (-32.5 to 32.5).
    L is the play, plain JSON (players by index, no references): { pl, ball, t, ev, think, carry, last, move, chase,
    line, mark, runs, eye }. A player sent off has off set and is off the pitch. */
+// a corner's delivery against the keeper's claim: to the far post, times the keeper's size; to the near post, crowded
+const SC_CORNER = { far: .8, near: .7 };
 const SC_DT = 1 / 30, SC_BODY = .9, SC_REACH = 1.05, SC_GRAV = 11, SC_BAR = 2.67;
-const SC_RUN = { top: 7.2, topK: .45, acc: 7, accK: .5, turn: .55, dribble: .86 };
+const SC_RUN = { top: 7.2, topK: .45, acc: 7, accK: .5, turn: .55, dribble: .86, tired: .6 };
 const SC_STA = { run: .0034, rest: .0016, floor: .3, ht: .12 };
 const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
@@ -68,7 +70,7 @@ function scNearest(x, y, list) { let b = null, bd = 1e9; for (const p of list) {
 function scBallAt(x, y) { Object.assign(L.ball, { st: 'dead', h: -1, x, y, z: 0, vx: 0, vy: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] }); L.carry = null; }
 
 /* ---------- running ---------- */
-const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (.74 + .26 * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1);
+const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (1 - SC_RUN.tired + SC_RUN.tired * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1);
 function scMove(p, i, tx, ty, dt, cap) {
   const top = scTop(p, i) * (cap || 1), dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy), sp = Math.min(top, d / .35);
   const wx = d > .05 ? dx / d * sp : 0, wy = d > .05 ? dy / d * sp : 0, v = hyp(p.vx, p.vy);
@@ -86,9 +88,9 @@ function scGlide(p, dt) {
   p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
-  // (by the match minute: scStaPace, 10-squad.js)
+  // (by the match minute: scStaPace, 10-squad.js; pressing high, without the ball, costs more)
   const pace = scStaPace();
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * dt);
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * dt);
   else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
@@ -146,7 +148,7 @@ function scStep(dt) {
     const tg = scYoursNow(i) ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
   });
   scSeparate();
-  scTackles();
+  scTackles(); scSpStep(); scTmStep(dt);
   if (GD.ph !== 'live') return;
   scBall(dt);
   if (GD.ph === 'live') G.possT[G.poss] += dt;
@@ -212,7 +214,7 @@ function scAim(p, i) {
     if (c.side !== s) {
       const C = scCpu(s);
       // the presser goes at the carrier (an Archmage's from the goal side, cutting off the way to goal)
-      if (scPressOn(s, c)) { const pi = scPresser(s, c); if (pi === i || (G.skill[s] === 0 && scSecond(s, c, pi) === i)) { const gx = scHomeX(s), d = hyp(gx - c.x, c.y) || 1; return [c.x + c.vx * .25 + (gx - c.x) / d * C.cover, c.y + c.vy * .25 - c.y / d * C.cover]; } }
+      if (scPressOn(s, c)) { const pi = scPresser(s, c); if (pi === i || ((G.skill[s] === 0 || scTac(s).second) && scSecond(s, c, pi) === i)) { const gx = scHomeX(s), d = hyp(gx - c.x, c.y) || 1; return [c.x + c.vx * .25 + (gx - c.x) / d * C.cover, c.y + c.vy * .25 - c.y / d * C.cover]; } }
       const m = L.mark[i];
       // a marker stands goal-side of their man (an Archmage's leans into the line from the ball, to cut the pass out)
       if (m != null && m >= 0 && !L.pl[m].off) { const a = L.pl[m], gx = scHomeX(s), d = hyp(gx - a.x, a.y) || 1, mx = a.x + (gx - a.x) / d * 2.2, my = a.y - a.y / d * 2.2; return [lerp(mx, lerp(a.x, c.x, .3), C.lane), lerp(my, lerp(a.y, c.y, .3), C.lane), scLegs(p, i)]; }
@@ -228,11 +230,15 @@ const SC_SHIFT = { keeper: 0, defender: .55, midfielder: .62, forward: .5 };
 const SC_ULIM = { keeper: [0, 20], defender: [6, 70], midfielder: [12, 86], forward: [24, 93] };
 function scForm(p) {
   const s = p.side, B = L.ball, F = SC_FORM[G.teams[s].form][p.k], att = G.poss === s, bu = scUp(s, B.x), bv = B.y * scDir(s), role = p.role;
-  let u = F[2] + (att ? SC_PUSH[role] + (F[4] || 0) : 0) + (bu - SC_RULES.len / 2) * SC_SHIFT[role];
+  // (the tactic: where the line sits without the ball, how many push on with it, and a counter's forwards staying up)
+  const T = scTac(s);
+  let u = F[2] + (att ? (SC_PUSH[role] + (F[4] || 0)) * (role === 'defender' ? T.push : 1) : T.line + (role === 'forward' ? T.hold : 0)) + (bu - SC_RULES.len / 2) * SC_SHIFT[role];
   if (!att && role === 'defender') u = Math.min(u, Math.max(8, bu - 5));
   if (att && role !== 'defender') u = Math.min(u, L.line[s] - .8);
+  // (a counter's forwards wait on the last defender's shoulder, onside, for the ball to be won)
+  if (!att && role === 'forward' && T.hold) u = Math.min(u, L.line[s] - 1);
   u = clamp(u, SC_ULIM[role][0], SC_ULIM[role][1]);
-  const v = clamp(F[3] * (att ? 1.18 : .82) + bv * (role === 'defender' ? .32 : .28) + Math.sin(L.t * .7 + p.k * 1.7) * .8, -SC_RULES.wid / 2 + 1.5, SC_RULES.wid / 2 - 1.5);
+  const v = clamp(F[3] * (att ? 1.18 : .82 * T.narrow) + bv * (role === 'defender' ? .32 : .28) + Math.sin(L.t * .7 + p.k * 1.7) * .8, -SC_RULES.wid / 2 + 1.5, SC_RULES.wid / 2 - 1.5);
   return scAt(s, u, v);
 }
 // who marks whom: each defending outfield player takes the attacker nearest their place in the shape (not the carrier,
@@ -365,7 +371,9 @@ function scPickup() {
     const gi = scGk(s), g = L.pl[gi]; if (g.off || gi === no || !scInBox(s, B)) continue;
     const d = hyp(g.x - B.x, g.y - B.y); if (d > (B.z > .3 ? 1.8 : 1.4)) continue;
     if (B.k !== 'loose' && B.from >= 0 && L.pl[B.from].side === s && B.to !== gi) continue;
-    if (B.z > .3 && R() > clamp(.5 + g.r.keep * .035, .3, .95)) { if (!B.tried.includes(gi)) { B.tried.push(gi); scEv('punch', g.n); scLoose(B.x, B.y, Math.atan2(-B.y, (SC_RULES.len / 2 - B.x)) + (R() - .5) * 1.2, 9 + R() * 6, gi, s); } return true; }
+    // (a corner to the far post asks the keeper to come for it: a short keeper reaches less; the near post is crowded)
+    const reach = B.sp === 'far' ? g.siz * SC_CORNER.far : B.sp === 'near' ? SC_CORNER.near : 1;
+    if (B.z > .3 && R() > clamp((.5 + g.r.keep * .035) * reach, .2, .95)) { if (!B.tried.includes(gi)) { B.tried.push(gi); scEv('punch', g.n); scLoose(B.x, B.y, Math.atan2(-B.y, (SC_RULES.len / 2 - B.x)) + (R() - .5) * 1.2, 9 + R() * 6, gi, s); } return true; }
     scEv('claim', g.n); scGain(gi, 'claim'); return true;
   }
   // at head height: a header
@@ -442,7 +450,7 @@ function scGain(i, how) {
   const p = L.pl[i], B = L.ball;
   Object.assign(B, { st: 'feet', h: i, z: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] });
   L.carry = null; L.got = L.t; L.think = .1 + R() * .15; L.last = p.side;
-  if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; scEv('change', how, p.n); }
+  if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; L.regain = L.t; scEv('change', how, p.n); if (G.tac && scTac(p.side).long) { scCounterRuns(p.side); if (!scIsGk(p)) { L.think = .03; L.counterNow = p.side; } } }
   if (how !== 'pass' && how !== 'loose' && how !== 'restart') L.move = { side: p.side, n: 0, sw: 0 };
   return true;
 }
@@ -457,13 +465,14 @@ function scPassTo(h, j, kind, tx, ty, o) {
   if (!r.ok) return true;
   if (r.took) G.taken[r.took]++;
   G.stat[s][p.ri].pt++; G.passTry[s]++;
+  if (kind !== 'feet' || hyp(q.x - p.x, q.y - p.y) >= 28) G.longP[s]++;
   if (r.offside) { G.offs[s]++; scEv('offside', q.n); scWhistle(`Offside: ${q.n} was beyond the last defender.`, 'offside'); return false; }
   if (kind === 'feet') { tx = q.x; ty = q.y; for (let k = 0; k < 3; k++) { const d0 = hyp(tx - p.x, ty - p.y), T = d0 / ((scPassV(d0) + SC_PASS.arrive) / 2); tx = q.x + q.vx * T; ty = q.y + q.vy * T; } }
   const d = hyp(tx - L.ball.x, ty - L.ball.y) || 1, tired = 1 - p.sta, err = (.045 - p.r.pass * .0028 + d * .0007 + tired * .03 + scPressK(p) * SC_PRESS.pass + (O.err || 0)) * gauss();
   const a = Math.atan2(ty - L.ball.y, tx - L.ball.x) + err, B = L.ball;
   if (kind === 'air') {
     const T = clamp(.55 + d / 26, .7, 2.5) * (O.flat || 1), hv = d * (1 + gauss() * .05) / T;
-    Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross });
+    Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross, sp: O.sp || '' });
   } else {
     const V = scPassV(d) * (kind === 'through' ? 1.05 : 1);
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * V, vy: Math.sin(a) * V, z: 0, vz: 0, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
@@ -504,7 +513,8 @@ function scBoot(h, tx, ty, why) {
    the goal line), dist, ang (0 dead on), onT (on target), q (on target, it beats the keeper), set (how set the keeper
    is, 0 to 1), block (the first defender in its lane: [index, yards along] or null), blockP } */
 // (keepAt: the keeping a side's keeper usually has, the best of its eleven; above it a keeper saves more)
-const SC_SHOT = { keepAt: 8.5, onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .38, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
+// (fkOnT, fkQ: a free kick struck at goal, the ball still and the wall to clear)
+const SC_SHOT = { fkOnT: .08, fkQ: .09, keepAt: 8.5, onT: .5, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .43, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
 function scShotOdds(p, kind, x, y) {
   const s = p.side, gx = scGoalX(s), dir = scDir(s), dx = (gx - x) * dir, dist = hyp(dx, y), ang = Math.atan2(Math.abs(y), Math.max(.01, dx));
   if (dx < .5) return { ok: false, dist, ang, onT: 0, q: 0, set: 1, block: null, blockP: 0 };
@@ -518,8 +528,8 @@ function scShotOdds(p, kind, x, y) {
     const ax = gx - x, ay = -y, len = hyp(ax, ay) || 1, t = ((d.x - x) * ax + (d.y - y) * ay) / (len * len); if (t < .04 || t > .92) continue;
     if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0), .08, .65); }
   }
-  const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? -.08 : 0), .06, .92);
-  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) - (kind === 'fk' ? .05 : 0), .03, .95);
+  const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0), .06, .92);
+  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0), .03, .95);
   return { ok: true, dist, ang, onT, q, set, block, blockP };
 }
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
@@ -549,7 +559,7 @@ function scShoot(i, kind, o) {
   Object.assign(L.ball, { st: 'free', h: -1, x: p.x + (gx - p.x) / d * .5, y: p.y + (ty - p.y) / d * .5, vx: (gx - p.x) / d * V, vy: (ty - p.y) / d * V, z: kind === 'head' ? 1.8 : .1,
     vz: res === 'over' ? (SC_BAR + 1 + R() * 2) / T + SC_GRAV * T / 2 : kind === 'head' ? -.5 : SC_GRAV * T / 2 * .7, k: 'shot', from: i, to: -1, go: 0, tried: [], skip: i, head: [],
     shot: { i, side: s, kind, res, gx, dir, by: O.block ? O.block[0] : -1, blockD: O.block ? O.block[1] : 0, dist: Math.round(O.dist * 10) / 10, q: Math.round(O.q * 100) / 100, onT: Math.round(O.onT * 100) / 100, set: Math.round(O.set * 100) / 100, move: L.move.side === s ? L.move.n : 0, pass: L.lastPass && L.lastPass.side === s && L.t - L.lastPass.t < 6 ? L.lastPass.ri : -1 } });
-  L.last = s; p.act = 'shoot'; p.actT = .3; L.carry = null;
+  L.last = s; p.act = 'shoot'; p.actT = .3; L.carry = null; scSpShot(s);
   G.shots[s]++; G.stat[s][p.ri].sh++; if (kind === 'head') G.headers[s]++;
   scEv('shot', p.n, kind);
 }

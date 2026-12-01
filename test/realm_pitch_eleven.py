@@ -46,8 +46,8 @@ async def main():
         check(all(k['fit']), 'how well ratings suit a role: a golem in goal, an elf in midfield, a troll at the back', k['fit'])
         fe = await pg.evaluate("(() => { const V = wSC.formEdge.vs; return Object.keys(wSC.forms).map(f => [f, Object.values(V[f] || {}).some(v => v > 0), Object.values(V[f] || {}).some(v => v < 0)]); })()")
         check(all(a and b for _, a, b in fe), 'every formation is good against one and weak against another: none beats them all', fe)
-        ex = await pg.evaluate("(() => { showPage('help'); showPage('play'); const h = (document.getElementById('wHelpPitchTab') || {}).textContent || '', w = W_PITCH_FORM_WORDS; return { help: /chances/.test(h) && /cuts? out/.test(h), w352: /4-3-3/.test(w['3-5-2']) && /5-3-2/.test(w['3-5-2']), w532: /3-5-2/.test(w['5-3-2']) }; })()")
-        check(ex['help'] and ex['w352'] and ex['w532'], 'How to play says what the edge does (better chances, more passes cut out), and each formation\'s words match the table (3-5-2 weak against 4-3-3 and 5-3-2)', ex)
+        ex = await pg.evaluate("(() => { showPage('help'); showPage('play'); const h = (document.getElementById('wHelpPitchTab') || {}).textContent || '', w = W_PITCH_FORM_WORDS; return { help: /chances/.test(h) && /cuts? out/.test(h), w352: /4-3-3/.test(w['3-5-2']) && /4-4-2/.test(w['3-5-2']), w532: /3-5-2/.test(w['5-3-2']) && /4-3-3/.test(w['5-3-2']) }; })()")
+        check(ex['help'] and ex['w352'] and ex['w532'], 'How to play says what the edge does (better chances, more passes cut out), and each formation\'s words match the table (3-5-2 good against 4-4-2, weak against 4-3-3)', ex)
 
         # ---------- p.sc for every player, old saves included ----------
         o = await pg.evaluate("""(() => { const all = wRoster().every(p => p.sc && p.sc.lv === (p.lvl || 1) && wSC.stats.every(s => p.sc[s] >= 1 && p.sc[s] <= 12));

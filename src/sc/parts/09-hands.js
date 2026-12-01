@@ -184,11 +184,13 @@ const scPick3 = w => { const r = R(); return r < w[0] ? 'left' : r < w[0] + w[1]
 function scPenKick(p, g, o, d, first) {
   o = o || {}; d = d || {};
   let aim = SC_PEN.aims.includes(o.aim) ? o.aim : SC_PEN.aims.includes(first) ? first : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
-  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
+  // (a CPU keeper guesses; an Archmage's goes to the kicker's side's usual side, when it has one)
+  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : (G.habit ? scPenRead(g.side, p.side) : null) || scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
   if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
   const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen, .5, .98);
   let res = R() < onT ? 'goal' : 'miss';
   if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - SC_SHOT.keepAt) * SC_PEN.keepK, .05, .95)) res = 'save'; }
+  if (G.habit) G.habit[p.side].pen[aim]++;
   return { res, aim, pow, dive, early };
 }
 const scAimNum = a => a === 'left' ? -1 : a === 'right' ? 1 : 0;

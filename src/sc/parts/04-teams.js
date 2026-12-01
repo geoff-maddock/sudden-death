@@ -62,7 +62,7 @@ function scTeam(t) {
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,
   // each spot the best fit left; the rest of the roster is the bench)
   let spot = scSpotOk(t.spot, roster.length) ? t.spot.slice() : scAutoSpots(roster, form);
-  return { name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot };
+  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {});
 }
 // the coach's eleven for formation form from the first eleven of a roster: spot indexes in the formation's order
 function scAutoSpots(roster, form) {

@@ -51105,7 +51105,7 @@ function scTeam(t) {
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,
   // each spot the best fit left; the rest of the roster is the bench)
   let spot = scSpotOk(t.spot, roster.length) ? t.spot.slice() : scAutoSpots(roster, form);
-  return { name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot };
+  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {});
 }
 // the coach's eleven for formation form from the first eleven of a roster: spot indexes in the formation's order
 function scAutoSpots(roster, form) {
@@ -51143,8 +51143,10 @@ function scAutoSpots(roster, form) {
    Yards: x along the pitch from the left goal line (0 to 100), y across from the middle (-32.5 to 32.5).
    L is the play, plain JSON (players by index, no references): { pl, ball, t, ev, think, carry, last, move, chase,
    line, mark, runs, eye }. A player sent off has off set and is off the pitch. */
+// a corner's delivery against the keeper's claim: to the far post, times the keeper's size; to the near post, crowded
+const SC_CORNER = { far: .8, near: .7 };
 const SC_DT = 1 / 30, SC_BODY = .9, SC_REACH = 1.05, SC_GRAV = 11, SC_BAR = 2.67;
-const SC_RUN = { top: 7.2, topK: .45, acc: 7, accK: .5, turn: .55, dribble: .86 };
+const SC_RUN = { top: 7.2, topK: .45, acc: 7, accK: .5, turn: .55, dribble: .86, tired: .6 };
 const SC_STA = { run: .0034, rest: .0016, floor: .3, ht: .12 };
 const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
@@ -51183,7 +51185,7 @@ function scNearest(x, y, list) { let b = null, bd = 1e9; for (const p of list) {
 function scBallAt(x, y) { Object.assign(L.ball, { st: 'dead', h: -1, x, y, z: 0, vx: 0, vy: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] }); L.carry = null; }
 
 /* ---------- running ---------- */
-const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (.74 + .26 * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1);
+const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (1 - SC_RUN.tired + SC_RUN.tired * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1);
 function scMove(p, i, tx, ty, dt, cap) {
   const top = scTop(p, i) * (cap || 1), dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy), sp = Math.min(top, d / .35);
   const wx = d > .05 ? dx / d * sp : 0, wy = d > .05 ? dy / d * sp : 0, v = hyp(p.vx, p.vy);
@@ -51201,9 +51203,9 @@ function scGlide(p, dt) {
   p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
-  // (by the match minute: scStaPace, 10-squad.js)
+  // (by the match minute: scStaPace, 10-squad.js; pressing high, without the ball, costs more)
   const pace = scStaPace();
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * dt);
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * dt);
   else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
@@ -51261,7 +51263,7 @@ function scStep(dt) {
     const tg = scYoursNow(i) ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
   });
   scSeparate();
-  scTackles();
+  scTackles(); scSpStep(); scTmStep(dt);
   if (GD.ph !== 'live') return;
   scBall(dt);
   if (GD.ph === 'live') G.possT[G.poss] += dt;
@@ -51327,7 +51329,7 @@ function scAim(p, i) {
     if (c.side !== s) {
       const C = scCpu(s);
       // the presser goes at the carrier (an Archmage's from the goal side, cutting off the way to goal)
-      if (scPressOn(s, c)) { const pi = scPresser(s, c); if (pi === i || (G.skill[s] === 0 && scSecond(s, c, pi) === i)) { const gx = scHomeX(s), d = hyp(gx - c.x, c.y) || 1; return [c.x + c.vx * .25 + (gx - c.x) / d * C.cover, c.y + c.vy * .25 - c.y / d * C.cover]; } }
+      if (scPressOn(s, c)) { const pi = scPresser(s, c); if (pi === i || ((G.skill[s] === 0 || scTac(s).second) && scSecond(s, c, pi) === i)) { const gx = scHomeX(s), d = hyp(gx - c.x, c.y) || 1; return [c.x + c.vx * .25 + (gx - c.x) / d * C.cover, c.y + c.vy * .25 - c.y / d * C.cover]; } }
       const m = L.mark[i];
       // a marker stands goal-side of their man (an Archmage's leans into the line from the ball, to cut the pass out)
       if (m != null && m >= 0 && !L.pl[m].off) { const a = L.pl[m], gx = scHomeX(s), d = hyp(gx - a.x, a.y) || 1, mx = a.x + (gx - a.x) / d * 2.2, my = a.y - a.y / d * 2.2; return [lerp(mx, lerp(a.x, c.x, .3), C.lane), lerp(my, lerp(a.y, c.y, .3), C.lane), scLegs(p, i)]; }
@@ -51343,11 +51345,15 @@ const SC_SHIFT = { keeper: 0, defender: .55, midfielder: .62, forward: .5 };
 const SC_ULIM = { keeper: [0, 20], defender: [6, 70], midfielder: [12, 86], forward: [24, 93] };
 function scForm(p) {
   const s = p.side, B = L.ball, F = SC_FORM[G.teams[s].form][p.k], att = G.poss === s, bu = scUp(s, B.x), bv = B.y * scDir(s), role = p.role;
-  let u = F[2] + (att ? SC_PUSH[role] + (F[4] || 0) : 0) + (bu - SC_RULES.len / 2) * SC_SHIFT[role];
+  // (the tactic: where the line sits without the ball, how many push on with it, and a counter's forwards staying up)
+  const T = scTac(s);
+  let u = F[2] + (att ? (SC_PUSH[role] + (F[4] || 0)) * (role === 'defender' ? T.push : 1) : T.line + (role === 'forward' ? T.hold : 0)) + (bu - SC_RULES.len / 2) * SC_SHIFT[role];
   if (!att && role === 'defender') u = Math.min(u, Math.max(8, bu - 5));
   if (att && role !== 'defender') u = Math.min(u, L.line[s] - .8);
+  // (a counter's forwards wait on the last defender's shoulder, onside, for the ball to be won)
+  if (!att && role === 'forward' && T.hold) u = Math.min(u, L.line[s] - 1);
   u = clamp(u, SC_ULIM[role][0], SC_ULIM[role][1]);
-  const v = clamp(F[3] * (att ? 1.18 : .82) + bv * (role === 'defender' ? .32 : .28) + Math.sin(L.t * .7 + p.k * 1.7) * .8, -SC_RULES.wid / 2 + 1.5, SC_RULES.wid / 2 - 1.5);
+  const v = clamp(F[3] * (att ? 1.18 : .82 * T.narrow) + bv * (role === 'defender' ? .32 : .28) + Math.sin(L.t * .7 + p.k * 1.7) * .8, -SC_RULES.wid / 2 + 1.5, SC_RULES.wid / 2 - 1.5);
   return scAt(s, u, v);
 }
 // who marks whom: each defending outfield player takes the attacker nearest their place in the shape (not the carrier,
@@ -51480,7 +51486,9 @@ function scPickup() {
     const gi = scGk(s), g = L.pl[gi]; if (g.off || gi === no || !scInBox(s, B)) continue;
     const d = hyp(g.x - B.x, g.y - B.y); if (d > (B.z > .3 ? 1.8 : 1.4)) continue;
     if (B.k !== 'loose' && B.from >= 0 && L.pl[B.from].side === s && B.to !== gi) continue;
-    if (B.z > .3 && R() > clamp(.5 + g.r.keep * .035, .3, .95)) { if (!B.tried.includes(gi)) { B.tried.push(gi); scEv('punch', g.n); scLoose(B.x, B.y, Math.atan2(-B.y, (SC_RULES.len / 2 - B.x)) + (R() - .5) * 1.2, 9 + R() * 6, gi, s); } return true; }
+    // (a corner to the far post asks the keeper to come for it: a short keeper reaches less; the near post is crowded)
+    const reach = B.sp === 'far' ? g.siz * SC_CORNER.far : B.sp === 'near' ? SC_CORNER.near : 1;
+    if (B.z > .3 && R() > clamp((.5 + g.r.keep * .035) * reach, .2, .95)) { if (!B.tried.includes(gi)) { B.tried.push(gi); scEv('punch', g.n); scLoose(B.x, B.y, Math.atan2(-B.y, (SC_RULES.len / 2 - B.x)) + (R() - .5) * 1.2, 9 + R() * 6, gi, s); } return true; }
     scEv('claim', g.n); scGain(gi, 'claim'); return true;
   }
   // at head height: a header
@@ -51557,7 +51565,7 @@ function scGain(i, how) {
   const p = L.pl[i], B = L.ball;
   Object.assign(B, { st: 'feet', h: i, z: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] });
   L.carry = null; L.got = L.t; L.think = .1 + R() * .15; L.last = p.side;
-  if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; scEv('change', how, p.n); }
+  if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; L.regain = L.t; scEv('change', how, p.n); if (G.tac && scTac(p.side).long) { scCounterRuns(p.side); if (!scIsGk(p)) { L.think = .03; L.counterNow = p.side; } } }
   if (how !== 'pass' && how !== 'loose' && how !== 'restart') L.move = { side: p.side, n: 0, sw: 0 };
   return true;
 }
@@ -51572,13 +51580,14 @@ function scPassTo(h, j, kind, tx, ty, o) {
   if (!r.ok) return true;
   if (r.took) G.taken[r.took]++;
   G.stat[s][p.ri].pt++; G.passTry[s]++;
+  if (kind !== 'feet' || hyp(q.x - p.x, q.y - p.y) >= 28) G.longP[s]++;
   if (r.offside) { G.offs[s]++; scEv('offside', q.n); scWhistle(`Offside: ${q.n} was beyond the last defender.`, 'offside'); return false; }
   if (kind === 'feet') { tx = q.x; ty = q.y; for (let k = 0; k < 3; k++) { const d0 = hyp(tx - p.x, ty - p.y), T = d0 / ((scPassV(d0) + SC_PASS.arrive) / 2); tx = q.x + q.vx * T; ty = q.y + q.vy * T; } }
   const d = hyp(tx - L.ball.x, ty - L.ball.y) || 1, tired = 1 - p.sta, err = (.045 - p.r.pass * .0028 + d * .0007 + tired * .03 + scPressK(p) * SC_PRESS.pass + (O.err || 0)) * gauss();
   const a = Math.atan2(ty - L.ball.y, tx - L.ball.x) + err, B = L.ball;
   if (kind === 'air') {
     const T = clamp(.55 + d / 26, .7, 2.5) * (O.flat || 1), hv = d * (1 + gauss() * .05) / T;
-    Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross });
+    Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross, sp: O.sp || '' });
   } else {
     const V = scPassV(d) * (kind === 'through' ? 1.05 : 1);
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * V, vy: Math.sin(a) * V, z: 0, vz: 0, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
@@ -51619,7 +51628,8 @@ function scBoot(h, tx, ty, why) {
    the goal line), dist, ang (0 dead on), onT (on target), q (on target, it beats the keeper), set (how set the keeper
    is, 0 to 1), block (the first defender in its lane: [index, yards along] or null), blockP } */
 // (keepAt: the keeping a side's keeper usually has, the best of its eleven; above it a keeper saves more)
-const SC_SHOT = { keepAt: 8.5, onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .38, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
+// (fkOnT, fkQ: a free kick struck at goal, the ball still and the wall to clear)
+const SC_SHOT = { fkOnT: .08, fkQ: .09, keepAt: 8.5, onT: .5, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .43, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
 function scShotOdds(p, kind, x, y) {
   const s = p.side, gx = scGoalX(s), dir = scDir(s), dx = (gx - x) * dir, dist = hyp(dx, y), ang = Math.atan2(Math.abs(y), Math.max(.01, dx));
   if (dx < .5) return { ok: false, dist, ang, onT: 0, q: 0, set: 1, block: null, blockP: 0 };
@@ -51633,8 +51643,8 @@ function scShotOdds(p, kind, x, y) {
     const ax = gx - x, ay = -y, len = hyp(ax, ay) || 1, t = ((d.x - x) * ax + (d.y - y) * ay) / (len * len); if (t < .04 || t > .92) continue;
     if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0), .08, .65); }
   }
-  const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? -.08 : 0), .06, .92);
-  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) - (kind === 'fk' ? .05 : 0), .03, .95);
+  const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0), .06, .92);
+  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0), .03, .95);
   return { ok: true, dist, ang, onT, q, set, block, blockP };
 }
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
@@ -51664,7 +51674,7 @@ function scShoot(i, kind, o) {
   Object.assign(L.ball, { st: 'free', h: -1, x: p.x + (gx - p.x) / d * .5, y: p.y + (ty - p.y) / d * .5, vx: (gx - p.x) / d * V, vy: (ty - p.y) / d * V, z: kind === 'head' ? 1.8 : .1,
     vz: res === 'over' ? (SC_BAR + 1 + R() * 2) / T + SC_GRAV * T / 2 : kind === 'head' ? -.5 : SC_GRAV * T / 2 * .7, k: 'shot', from: i, to: -1, go: 0, tried: [], skip: i, head: [],
     shot: { i, side: s, kind, res, gx, dir, by: O.block ? O.block[0] : -1, blockD: O.block ? O.block[1] : 0, dist: Math.round(O.dist * 10) / 10, q: Math.round(O.q * 100) / 100, onT: Math.round(O.onT * 100) / 100, set: Math.round(O.set * 100) / 100, move: L.move.side === s ? L.move.n : 0, pass: L.lastPass && L.lastPass.side === s && L.t - L.lastPass.t < 6 ? L.lastPass.ri : -1 } });
-  L.last = s; p.act = 'shoot'; p.actT = .3; L.carry = null;
+  L.last = s; p.act = 'shoot'; p.actT = .3; L.carry = null; scSpShot(s);
   G.shots[s]++; G.stat[s][p.ri].sh++; if (kind === 'head') G.headers[s]++;
   scEv('shot', p.n, kind);
 }
@@ -51719,12 +51729,12 @@ function scSaved(S) {
    picks its shots and saves its legs, jogging back into shape, until the last half hour (SC_CPU). */
 const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
-  { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
-  { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
+  { at: .022, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
+  { at: .052, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
+  { at: .055, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
-const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };
+const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3, touch: .5, wide: 1.6 };
 const scCpu = s => SC_CPU[G.skill[s]] || SC_CPU[1];
 // the minute the Archmage stops saving its legs
 const SC_LEGS_AT = 60;
@@ -51737,12 +51747,9 @@ function scLegs(p, i) {
 }
 // does side close the carrier c down where c is now? (a Squire anywhere; a Knight in its own half, and anywhere when
 // ahead; an Archmage in its own half, and high when behind or late)
-function scPressOn(side, c) {
-  const u = scUp(side, c.x), P = scCpu(side).press, lead = G.score[side] - G.score[1 - side];
-  if (P === 'all') return true;
-  if (P === 'ahead') return u < 55 || lead > 0;
-  return u < 55 || lead < 0 || scMinute() >= SC_LEGS_AT + 15 || scInEt();
-}
+// (the tactic's zone: a high press meets the carrier anywhere, sitting deep only near its own box, a counter in its own
+// half; a Squire presses wherever its tactic says, and sends two)
+function scPressOn(side, c) { return scUp(side, c.x) < scTac(side).zone; }
 // does defender d go to ground for the ball? More from out of reach and from behind (the carrier getting away), less in
 // their own box (a Knight's, much less an Archmage's), more near their goal (SC_CPU's slide)
 function scSlideWant(d, c, dist, behind) {
@@ -51773,6 +51780,16 @@ function scThink(h) {
   const p = L.pl[h], s = p.side, C = scCpu(s);
   if (scIsGk(p)) return scKeeperThink(h);
   if (p.stun > 0) return;
+  // (the offside line as it is now, for the passes it weighs)
+  scLines();
+  // (a short corner's receiver cuts it back along the ground to whoever is nearest the edge of the box)
+  if (L.cutback && L.cutback.side === s && L.t - L.cutback.t < 3) {
+    L.cutback = null; const gx = scGoalX(s), dir = scDir(s), tx = gx - dir * 14;
+    const j = L.pl.reduce((b, q, k) => q.side === s && !q.off && k !== h && !scIsGk(q) && hyp(q.x - tx, q.y) < 12 && (b < 0 || hyp(q.x - tx, q.y) < hyp(L.pl[b].x - tx, L.pl[b].y)) ? k : b, -1);
+    if (j >= 0) return scPassTo(h, j, 'feet');
+  }
+  // (a counter: the ball just won goes long at once, first time, when there's a forward to find)
+  if (L.counterNow === s) { L.counterNow = null; if (scUp(s, p.x) < 70 && R() < scTac(s).first) return scCounterBall(h); }
   const up = scUp(s, p.x), gx = scGoalX(s), dir = scDir(s), dist = hyp(gx - p.x, p.y), nd = scRoom(s, p.x, p.y), held = L.t - L.got;
   // (a sharper skill leans harder toward its best option: each weight is raised to its power)
   const opts = [], add = (w, f) => { if (w > 0) opts.push([Math.pow(w * (1 + (R() - .5) * C.noise * 2), C.sharp), f]); };
@@ -51789,7 +51806,7 @@ function scThink(h) {
     if (scIsGk(q) && (up > 35 || nd > 6)) return;
     // to feet
     if (onside || G.skill[s] === 0) {
-      const v = scSpotVal(s, q.x, q.y) - here + (qu - up) * SC_THINK.fwd + Math.min(scRoom(s, q.x, q.y), 8) * .012 - scLaneRisk(s, p.x, p.y, q.x, q.y) - (d > 30 ? .08 : 0) + (nd < 3 ? .06 : 0);
+      const v = scSpotVal(s, q.x, q.y) - here + (qu - up) * SC_THINK.fwd * scTac(s).fwd + Math.min(scRoom(s, q.x, q.y), 8) * .012 - scLaneRisk(s, p.x, p.y, q.x, q.y) - (d > 30 ? .08 : 0) + (nd < 3 ? .06 : 0);
       padd(v, () => scPassTo(h, j, 'feet'));
     }
     // through, into the space ahead of a runner who is onside
@@ -51797,7 +51814,7 @@ function scThink(h) {
       const lead = 7 + R() * 7, [tx, ty] = scAt(s, Math.min(qu + lead, SC_RULES.len - 6), clamp(q.y * dir * .8, -20, 20)), td = hyp(tx - p.x, ty - p.y);
       if (td < 45) {
         const v = scSpotVal(s, tx, ty) - here + Math.min(scRoom(s, tx, ty), 8) * .015 - scLaneRisk(s, p.x, p.y, tx, ty) * 1.2 - .04;
-        padd(v - .02, () => scPassTo(h, j, 'through', tx, ty));
+        padd(v - .02 + (scTac(s).through - 1) * .05, () => scPassTo(h, j, 'through', tx, ty));
       }
     }
     // a switch of play, in the air to the far side
@@ -51814,9 +51831,14 @@ function scThink(h) {
     }
   }
   // the clearance
-  if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => scLong(h, 'clear'));
+  // (out wide under pressure, a Knight and up puts it out for a throw rather than risk it)
+  if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => Math.abs(p.y) > 16 && G.skill[s] >= 1 && R() < SC_THINK.touch ? scBoot(h, p.x + dir * 12, Math.sign(p.y) * (SC_RULES.wid / 2 + 8), 'touch') : scLong(h, 'clear'));
+  // (and closed down out wide in its own half, it plays safe: off a leg and out for a throw)
+  if (up < 55 && up >= 25 && Math.abs(p.y) > 13 && nd < 3.4 && G.skill[s] >= 1) add(SC_THINK.wide, () => scBoot(h, p.x + dir * 8, Math.sign(p.y) * (SC_RULES.wid / 2 + 6), 'touch'));
+  // (a counter: the ball just won, it goes long and early into the space)
+  const T = scTac(s); if (T.long && L.regain != null && L.t - L.regain < SC_READ.regain && up < 70) add(T.long, () => scCounterBall(h));
   // the carry
-  add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
+  add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * T.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
   // (on the ball too long: the best pass, whatever else is on)
   if (held > 3 && pc.length) return pc[0][1]();
   if (!opts.length) return scCarry(h);
@@ -51847,6 +51869,15 @@ function scKeeperThink(h) {
   }
   if (L.t - L.got < 1.4 && R() < .5) return;
   scLong(h, 'punt');
+}
+// a counter's long ball: in the air into the space ahead of the furthest forward who is onside (a long kick when none is)
+function scCounterBall(h) {
+  // (onside now, as the rules will judge it: the other side's players where they are this moment)
+  const p = L.pl[h], s = p.side, dir = scDir(s), opp = scOn(1 - s).map(d => ({ x: d.x, y: d.y })), ball = { x: L.ball.x, y: L.ball.y }; let b = -1, bu = -1;
+  L.pl.forEach((q, j) => { if (q.side !== s || q.off || j === h || scIsGk(q) || q.role === 'defender') return; const u = scUp(s, q.x); if (u > bu && !scOffside(s, ball, q, opp)) { bu = u; b = j; } });
+  if (b < 0) return scLong(h, 'counter');
+  const q = L.pl[b], tx = clamp(q.x + dir * (8 + R() * 6), 2, SC_RULES.len - 2), ty = clamp(q.y * .85, -SC_RULES.wid / 2 + 3, SC_RULES.wid / 2 - 3);
+  return scPassTo(h, b, 'air', tx, ty, { flat: .85 });
 }
 /* a long ball upfield (a clearance, a punt, a goal kick): a Knight's and a Squire's go anywhere up the pitch; an
    Archmage's are aimed, in the air, at its own player with the most room in the other half. Returns as scPassTo does */
@@ -51894,13 +51925,16 @@ function scStart(opts) {
   G.teams = [scTeam(T[0] || SC_CLUBS.home), scTeam(T[1] || SC_CLUBS.away)];
   G.skill = [0, 1].map(s => { const k = Array.isArray(o.skill) ? o.skill[s] : o.skill; return [0, 1, 2].includes(k) ? k : 1; });
   G.lineup = G.teams.map(t => t.spot.slice());
+  // (the tactic: the start option's, else the team's, else a Squire presses and the others pick one, seeded)
+  G.tac = [0, 1].map(s => { const o0 = Array.isArray(o.tac) ? o.tac[s] : null, t0 = G.teams[s].tac; return scTacOk(o0) ? o0 : scTacOk(t0) ? t0 : G.skill[s] === 0 ? 'press' : SC_TACS[(R() * SC_TACS.length) | 0]; });
+  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0];
   G.stat = G.teams.map(t => t.roster.map(() => ({ g: 0, a: 0, sh: 0, sot: 0, sv: 0, tk: 0, pa: 0, pt: 0, int: 0, fo: 0, yc: 0, rc: 0 })));
   const two = () => [0, 0];
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
     passes: two(), passTry: two(), through: two(), crosses: two(), headers: two(), og: two(), possT: two(), subs: two(), subOff: [[], []], subLog: [], taken: { kickoff: 0, throw: 0, goalkick: 0, corner: 0, free: 0, penalty: 0 } });
   scNewPlay();
   GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
-    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null };
+    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null };
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -51933,8 +51967,8 @@ function scWhistle(msg, big) {
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
   GD.msg = msg || GD.msg; GD.big = big ? { k: big } : null; GD.deadT = big === 'goal' ? SC_PACE.goal : SC_PACE.dead;
   scGo('dead');
-  // (the benches at the whistle: the CPU's changes, and in You play the card for yours)
-  scCpuSubs(); scSubOffer();
+  // (the benches and the tactics at the whistle: the CPU's changes, and in You play the card for yours)
+  scTacWhistle(); scCpuSubs(); scSubOffer();
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
@@ -51944,6 +51978,7 @@ function scGoalNow(r, S) {
   const lead = S && S.move >= 3 ? `A move of ${SC_NUM[S.move] || S.move} passes... and it's in! ` : 'Goal! ';
   const msg = p ? `${lead}${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
   GD.net = { end: scGoalX(s) > SC_RULES.len / 2 ? 1 : 0 };
+  scSpGoal(s);
   if (r.over) { GD.msg = msg + ' A golden goal!'; return scEndMatch(); }
   scWhistle(`${msg} ${G.teams[0].short} ${G.score[0]}, ${G.teams[1].short} ${G.score[1]}.`, 'goal');
 }
@@ -51977,6 +52012,13 @@ function scSetSpots(r) {
       if (p.side === s && (p.role === 'forward' || Math.abs(v) < 10) && ka < 5) { const [u, w] = spread[ka++]; to[i] = scAt(s, L0 - u, w); }
       else if (p.side !== s && p.role !== 'forward' && kd < 7) { const [u, w] = spread[kd % spread.length]; kd++; to[i] = scAt(s, L0 - u + 1.5, w + (kd > 5 ? 2 : -.8)); }
     });
+    // (at a corner the defenders' three best in the air mark the near post, or the post an Archmage has read)
+    if (r.k === 'corner') {
+      const mark = scCornerMark(1 - s), ys = Math.sign(a.y) || 1, py = (mark === 'far' ? -ys : ys) * 3.5, gx = scGoalX(s), dir = scDir(s);
+      L.pl.map((p, i) => [p, i]).filter(([p, i]) => p.side !== s && !p.off && !scIsGk(p)).sort((x, y) => y[0].r.head * y[0].siz - x[0].r.head * x[0].siz).slice(0, 3)
+        .forEach(([p, i], n) => { to[i] = [gx - dir * (3.5 + n * 1.6), py + (n - 1) * 1.2]; });
+      if (mark === 'short') { const q = L.pl.map((p, i) => [p, i]).find(([p, i]) => p.side !== s && !p.off && p.role === 'midfielder'); if (q) to[q[1]] = [a.x - dir * 8, a.y * .75]; }
+    }
   }
   if (r.k === 'kickoff') {
     L.pl.forEach((p, i) => {
@@ -52021,6 +52063,7 @@ function scSetPiece() {
 // the taker takes it (pk: your pick from the card, in You play; a restart of yours waits for one)
 function scTakeNow(pk) {
   const r = G.restart; if (!r) return scGo('live');
+  if (!pk && GD.labPick && GD.labPick.side === r.side && GD.labPick.k === r.k) pk = { pick: GD.labPick.pick, pow: 'placed' };
   if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: scChoiceOpts(r) }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
@@ -52031,6 +52074,8 @@ function scTakeNow(pk) {
   const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === s && !L.pl[j].off);
   const best = (list, f) => list.reduce((b, j) => b < 0 || f(j) > f(b) ? j : b, -1);
   const tap = () => { if (G.restart && G.restart === r) { const t = scTake(); if (t.ok) G.taken[k]++; } };
+  // (a free kick or a throw-in goes in the set pieces' log as it's taken, with the pick when there was one)
+  if (k === 'free' || k === 'throw') scSpTaken(k, s, pk ? pk.pick : '');
   if (k === 'penalty') {
     // (a corner and a power against a keeper who guesses: SC_PEN, the shoot-out's own odds)
     const K = scPenKick(p, L.pl[scGk(1 - s)], pk ? { aim: pk.pick, pow: pk.pow } : null, null);
@@ -52053,22 +52098,22 @@ function scTakeNow(pk) {
     if (j >= 0 && R() < C.short) return scPassTo(h, j, 'feet');
     const ok = scLong(h, 'goal kick'); tap(); return ok;
   }
-  const cross = (near) => {
+  const cross = (near, tag) => {
     // (near or far: the post nearer the ball's side, or the other; left to the CPU, either)
     const bs = Math.sign(p.y * dir) || 1, post = near == null ? (R() < .5 ? -1 : 1) : near ? bs : -bs, [tx, ty] = scAt(s, SC_RULES.len - (near ? 5 : near === false ? 8 : 6 + R() * 6), post * (near == null ? 1.5 + R() * 4.5 : near ? 2 : 4.5));
     const j = best(mates.filter(j => !scIsGk(L.pl[j])), j => -hyp(L.pl[j].x - tx, L.pl[j].y - ty) + L.pl[j].r.head * .3);
-    return scPassTo(h, j, 'air', tx, ty, { cross: true, err: .015 });
+    return scPassTo(h, j, 'air', tx, ty, { cross: true, err: .015, sp: tag || '' });
   };
   const short = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 20), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .3); if (j >= 0) return scPassTo(h, j, 'feet'); tap(); return true; };
-  if (k === 'corner' && pk) return pk.pick === 'short' ? short() : cross(pk.pick === 'near');
+  // (a corner: yours from the card, or the CPU's by skill; both go in the habits, and the log)
+  if (k === 'corner') { const pick = pk ? pk.pick : scCornerPick(s); G.habit[s].corner[pick]++; scSpTaken('corner', s, pick);
+    // (short: played to the nearest, who cuts it back along the ground to the edge of the box: no header to win)
+    if (pick === 'short') { const ok = short(); L.cutback = { side: s, t: L.t }; return ok; }
+    return cross(pick === 'near', pick); }
   // (a long ball: in the air to the furthest teammate up the pitch who is onside and has room)
   const long = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && scUp(s, L.pl[j].x) <= L.line[s]), j => scUp(s, L.pl[j].x) * .05 + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 10) * .08);
     if (j < 0) return short(); const q = L.pl[j]; return scPassTo(h, j, 'air', q.x + dir * 3, q.y); };
   if (k === 'free' && pk) { if (pk.pick === 'shoot') { tap(); return scShoot(h, 'fk'); } return pk.pick === 'cross' ? cross() : pk.pick === 'long' ? long() : short(); }
-  if (k === 'corner') {
-    if (G.skill[s] >= 1 && R() < .2) { const j = best(mates.filter(j => hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 15), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y)); if (j >= 0) return scPassTo(h, j, 'feet'); }
-    return cross();
-  }
   if (k === 'free') {
     const O = scShotOdds(p, 'fk', p.x, p.y), d = hyp(scGoalX(s) - p.x, p.y);
     if (d < 30 && Math.abs(p.y) < 18 && scShotEv(O) > C.at * .8) { tap(); return scShoot(h, 'fk'); }
@@ -52124,7 +52169,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scGo('break'); scCpuSubs(); scSubOffer(); return true;
+  scGo('break'); scTacWhistle(); scCpuSubs(); scSubOffer(); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
@@ -52137,7 +52182,9 @@ function scSummary() {
   const c = a => a.slice();
   return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
-    subs: c(G.subs), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
+    subs: c(G.subs), tac: c(G.tac), tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
+    line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
+    sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
     poss: G.possT.map(t => Math.round(t)), taken: Object.assign({}, G.taken), on: G.on.slice(), goals: G.log.filter(e => e.k === 'goal').map(e => Object.assign({}, e)),
     sta: [0, 1].map(s => Math.round(scOn(s).reduce((a, p) => a + p.sta, 0) / Math.max(1, scOn(s).length) * 100) / 100) };
 }
@@ -52594,11 +52641,13 @@ const scPick3 = w => { const r = R(); return r < w[0] ? 'left' : r < w[0] + w[1]
 function scPenKick(p, g, o, d, first) {
   o = o || {}; d = d || {};
   let aim = SC_PEN.aims.includes(o.aim) ? o.aim : SC_PEN.aims.includes(first) ? first : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
-  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
+  // (a CPU keeper guesses; an Archmage's goes to the kicker's side's usual side, when it has one)
+  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : (G.habit ? scPenRead(g.side, p.side) : null) || scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
   if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
   const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen, .5, .98);
   let res = R() < onT ? 'goal' : 'miss';
   if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - SC_SHOT.keepAt) * SC_PEN.keepK, .05, .95)) res = 'save'; }
+  if (G.habit) G.habit[p.side].pen[aim]++;
   return { res, aim, pow, dive, early };
 }
 const scAimNum = a => a === 'left' ? -1 : a === 'right' ? 1 : 0;
@@ -52667,10 +52716,9 @@ function scSetMode(m) {
 /* how the formations meet (SC_FORM_EDGE.vs: +1 when the first beats the second, -1 the other way): three forwards and
    wingers stretch a back three (4-3-3 over 3-5-2); five in midfield outnumber four (3-5-2 over 4-4-2); two up front and
    wide midfielders pin a back five and get the crosses in (4-4-2 over 5-3-2); five at the back leave three forwards no
-   room (5-3-2 over 4-3-3), and a back five's extra centre-back blunts a front two fed by wing-backs (5-3-2 a little over
-   3-5-2). The side with the edge makes a little more of its chances (q) and cuts out a few more of the
+   room (5-3-2 over 4-3-3); 3-5-2 against 5-3-2 is even. The side with the edge makes a little more of its chances (q) and cuts out a few more of the
    other side's passes (cut). Measured in test/realm_pitch_eleven.py: each is the better pick against one. */
-const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8, '5-3-2': -.5 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8, '3-5-2': .5 } } };
+const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8 } } };
 const scFormEdge = s => { if (!G || !G.teams) return 0; const a = G.teams[s].form, b = G.teams[1 - s].form, E = SC_FORM_EDGE.vs[a]; return E && scOwn(E, b) ? E[b] : 0; };
 const SC_SUB = { max: 3, tired: .75, offerEvery: 8,
   // by skill: from which minute, below what stamina, and how many at one whistle
@@ -52764,6 +52812,170 @@ function scSubChoose(o) {
   const C = scSubCard();
   GD.sub = C.left > 0 && C.bench.length && C.tired.length ? C : null;
   return '';
+}
+/* The Hoarfrost Pitch: tactics, set pieces and the read (issue #122, phase 4).
+   - Tactics (SC_TAC; G.tac by side; picked before the match, changed at a stoppage): they work through the live play
+     itself, not a multiplier on a roll.
+     - Press high: the line steps up, everyone closes the carrier down anywhere, and the legs go faster; the space is
+       behind the line.
+     - Sit deep: the line drops off, the carrier is only met near the box, the attack builds slowly and pushes few
+       forward; hard to break down, slow to get anywhere.
+     - Counter: the line sits back but the forwards stay up, and the moment the ball is won it goes long and early into
+       the space.
+     Press high beats sitting deep (pinned in, and losing it near their own goal), sitting deep beats the counter (no
+     space to run into), the counter beats the press (the space behind a high line) — through the play, measured in
+     test/realm_pitch_tactics.py.
+   - Habits (G.habit by side): the corners each side takes (near post, far post, short), the side of its penalties and
+     the time on each tactic, plain JSON in the match.
+   - The read, by skill: a Squire doesn't read; a Knight reacts to the score and the clock (behind late, it presses;
+     ahead late, it sits deep); an Archmage also reads your habits: it marks the post your corners go to (its tall
+     players there), its keeper guesses your penalty side, and it picks the tactic that beats yours (at a stoppage,
+     not more than every SC_READ.tacEvery minutes).
+   - Set pieces: a corner to the near post meets the defenders' tall markers there (they stand at the near post unless
+     read otherwise); to the far post it's the keeper who must come and claim it (a short keeper reaches less of it);
+     short keeps the ball. The CPU picks by skill (scCornerPick). Every set piece taken is logged (G.spLog: was it
+     scored from, and was the ball kept, SC_READ.spSecs after).
+   - The team sheet (scSheet): the other side's tactic, formation, corners and penalties so far, their danger man, and
+     your side's suggestion with its reason. */
+const SC_TAC = {
+  press: { n: 'Press high', narrow: 1, line: 16, zone: 100, sta: 6, push: 1, fwd: 1, through: 1, long: 0, hold: 0, second: true, carry: 1, first: 0 },
+  deep: { n: 'Sit deep', narrow: .6, line: -8, zone: 45, sta: .9, push: .85, fwd: 1.1, through: .7, long: 0, hold: 0, second: false, carry: .8, first: 0 },
+  counter: { n: 'Counter', narrow: .9, line: -6, zone: 52, sta: 1, push: 1.1, fwd: .8, through: 1.3, long: 6, hold: 20, second: false, carry: 1, first: 1 },
+};
+const SC_TACS = Object.keys(SC_TAC);
+// which tactic beats which (through the play: see the header)
+const SC_TAC_BEATS = { press: 'deep', deep: 'counter', counter: 'press' };
+const SC_READ = { tacEvery: 10, knightLate: 70, aheadLate: 75, corner: [2, .6], pen: [2, .5], penTrust: .75, spSecs: 8, regain: 4 };
+const scTac = s => SC_TAC[G && G.tac && scOwn(SC_TAC, G.tac[s]) ? G.tac[s] : 'press'];
+const scTacOk = t => scOwn(SC_TAC, t);
+function scHabitNew() { return { corner: { near: 0, far: 0, short: 0 }, pen: { left: 0, centre: 0, right: 0 }, tac: { press: 0, deep: 0, counter: 0 } }; }
+// the most taken of a habit's counts, when there are at least n and it's at least share of them; else null
+function scHabitTop(c, n, share) {
+  const tot = Object.values(c).reduce((a, b) => a + b, 0); if (tot < n) return null;
+  let b = null, bv = -1; for (const k in c) if (c[k] > bv) { bv = c[k]; b = k; }
+  return bv / tot >= share ? b : null;
+}
+// side s changes tactic (at a stoppage; why: in the log)
+function scSetTac(s, t, why) {
+  if (!scTacOk(t) || G.tac[s] === t) return '';
+  G.tac[s] = t; G.tacLog.push({ side: s, tac: t, min: scMinute(), why: why || '' });
+  scEv('tactic', G.teams[s].name, SC_TAC[t].n);
+  return '';
+}
+// your tactic, by hand: now at a stoppage, else at the next whistle
+function scSetTacMine(t) {
+  if (!GD || !G.teams) return 'No match.';
+  if (!scTacOk(t)) return 'Pick press, deep or counter.';
+  if (scStopped()) { GD.tacNext = null; scSetTac(GD.you, t, 'by hand'); return ''; }
+  GD.tacNext = t; return '';
+}
+// at each whistle: your queued change, then the CPU's reads by skill
+function scTacWhistle() {
+  if (GD.tacNext && scHandsOn()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
+  // (lab: tacLock keeps both sides on their start tactics)
+  if (G.tacLock) return;
+  for (const s of [0, 1]) {
+    if (scHandsOn() && s === GD.you) continue;
+    const sk = G.skill[s], m = scMinute(), lead = G.score[s] - G.score[1 - s];
+    if (sk < 1) continue;
+    // a Knight and up: behind late, press; ahead late, sit deep
+    if (lead < 0 && (m >= SC_READ.knightLate || scInEt())) { scSetTac(s, 'press', 'behind late'); continue; }
+    if (lead > 0 && m >= SC_READ.aheadLate) { scSetTac(s, 'deep', 'ahead late'); continue; }
+    // an Archmage: the tactic that beats theirs (not more than every few minutes)
+    if (sk >= 2) { const want = Object.keys(SC_TAC_BEATS).find(t => SC_TAC_BEATS[t] === G.tac[1 - s]); if (want && want !== G.tac[s] && (G.tacAt[s] == null || m - G.tacAt[s] >= SC_READ.tacEvery)) { G.tacAt[s] = m; scSetTac(s, want, `reads ${SC_TAC[G.tac[1 - s]].n}`); } }
+  }
+}
+
+// a counter: the moment the ball is won, the forwards set off for the space behind the other side's line
+function scCounterRuns(s) {
+  L.pl.forEach((q, i) => {
+    if (q.side !== s || q.off || q.role !== 'forward') return;
+    const [x, y] = scAt(s, Math.min(L.line[s] + 10 + R() * 8, SC_RULES.len - 8), clamp(q.y * scDir(s) * .7, -20, 20));
+    L.runs[i] = { x, y, t: L.t + SC_READ.regain, t0: L.t };
+  });
+}
+
+/* ---------- the read ---------- */
+// the post a defending side's tall markers stand at for a corner by side a: what an Archmage has read of a's corners,
+// else the near post
+function scCornerMark(def) {
+  const a = 1 - def; if (G.skill[def] >= 2 && !(scHandsOn() && def === GD.you)) { const t = scHabitTop(G.habit[a].corner, SC_READ.corner[0], SC_READ.corner[1]); if (t) { G.read[def].corner = t; return t; } }
+  return 'near';
+}
+// an Archmage keeper's guess at a penalty by side a: their usual side, when they have one (else null: a guess)
+function scPenRead(keeperSide, a) {
+  if (G.skill[keeperSide] < 2 || (scHandsOn() && keeperSide === GD.you)) return null;
+  const t = scHabitTop(G.habit[a].pen, SC_READ.pen[0], SC_READ.pen[1]); if (t) G.read[keeperSide].pen = t;
+  return t && R() < SC_READ.penTrust ? t : null;
+}
+// the CPU's corner by skill: a Squire to either post; a Knight and an Archmage weigh their tall players against the
+// markers and the keeper (an Archmage against where it has been read too)
+function scCornerPick(s) {
+  const sk = G.skill[s]; if (sk < 1) return R() < .5 ? 'near' : 'far';
+  const air = side => L.pl.filter(p => p.side === side && !p.off && !scIsGk(p)).map(p => p.r.head * p.siz).sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0);
+  const me = air(s), them = air(1 - s), g = L.pl[scGk(1 - s)], mark = G.read[1 - s].corner || 'near';
+  const v = { near: me - them * (mark === 'near' ? 1 : .55), far: me - them * (mark === 'far' ? 1 : .55) - (g.siz - 1) * 14 - (g.r.keep - SC_SHOT.keepAt) * .8, short: (them - me) * .5 + 1 };
+  const noise = sk >= 2 ? 1 : 4; let b = 'near', bv = -1e9; for (const k in v) { const x = v[k] + (R() - .5) * 2 * noise; if (x > bv) { bv = x; b = k; } }
+  return b;
+}
+
+/* ---------- the set pieces' log, and the measures ---------- */
+function scSpTaken(k, side, pick) { G.spLog.push({ k, side, pick: pick || '', t: Math.round(L.t * 100) / 100, done: false, goal: false, kept: false, shot: false }); }
+// each step: set pieces older than SC_READ.spSecs are settled (kept: their side still has it)
+function scSpStep() {
+  for (const e of G.spLog) { if (e.done || L.t - e.t < SC_READ.spSecs) continue; e.done = true; e.kept = G.poss === e.side; }
+}
+function scSpGoal(side) { for (const e of G.spLog) if (!e.done && e.side === side) { e.goal = true; e.done = true; e.kept = true; } }
+function scSpShot(side) { for (const e of G.spLog) if (!e.done && e.side === side) e.shot = true; }
+// the measures every half second: the line's height (the defending side's back line, up from its own goal) and how
+// close its nearest player is to the carrier
+function scTmStep(dt) {
+  if ((L.tmT = (L.tmT || 0) - dt) > 0) return; L.tmT = .5;
+  const h = scHand(); if (h < 0) return;
+  const c = L.pl[h], d = 1 - c.side, back = L.pl.filter(p => p.side === d && !p.off && p.role === 'defender');
+  if (back.length) { G.tm[d].line += back.reduce((a, p) => a + scUp(d, p.x), 0) / back.length; G.tm[d].ln++; }
+  const [, nd] = scNearest(c.x, c.y, scOut10(d)); G.tm[d].press += nd; G.tm[d].pn++;
+}
+
+/* ---------- the team sheet ---------- */
+const SC_SUGGEST = {
+  press: ['counter', 'They press high: play it long behind them, on the counter.'],
+  deep: ['press', 'They sit deep: press them high and keep the ball in their half.'],
+  counter: ['deep', 'They wait to counter: sit deep and leave them no space to run into.'],
+};
+// what side v (the viewer) knows about the other side, and its suggestion
+function scSheet(v) {
+  const o = 1 - v, T = G.teams[o], H = G.habit[o], R0 = T.roster;
+  const cTop = scHabitTop(H.corner, 1, .5), pTop = scHabitTop(H.pen, 1, .5);
+  // their danger man: goals and shots so far, then shooting and pace
+  let dg = -1, dv = -1e9;
+  G.lineup[o].forEach(ri => { const m = R0[ri], st = G.stat[o][ri], val = st.g * 6 + st.sot * 2 + st.sh + (m.r.shoot + m.r.pace) / 3 - (m.r.keep > 9 ? 20 : 0); if (val > dv) { dv = val; dg = ri; } });
+  const D = R0[dg], dst = G.stat[o][dg], [st, why] = SC_SUGGEST[G.tac[o]] || SC_SUGGEST.press;
+  return { side: o, name: T.name, tac: G.tac[o], tacN: SC_TAC[G.tac[o]].n, form: T.form, corner: Object.assign({}, H.corner), cornerTop: cTop, pen: Object.assign({}, H.pen), penTop: pTop,
+    danger: { ri: dg, n: D.n, kind: D.kind, why: dst.g ? `${dst.g} goal${dst.g > 1 ? 's' : ''} today` : dst.sot ? `${dst.sot} on target today` : `shooting ${D.r.shoot}, pace ${D.r.pace}` },
+    suggest: { tac: st, why: why + (cTop ? ` Their corners go ${cTop === 'short' ? 'short' : `to the ${cTop} post`}.` : '') + (pTop ? ` Their penalties go ${pTop === 'centre' ? 'down the middle' : pTop}.` : '') } };
+}
+
+/* ---------- a set piece in the lab ---------- */
+/* one set piece played out from a seeded match: { teams, skill, k ('corner', 'free', 'throw'), side, at: { x, y },
+   pick (the taker's choice, or the CPU's), tac: [2], seed, secs } -> { goal, shot, kept }. The match on show is left
+   as it was. */
+function scSpTrial(o) {
+  const was = { G, GD, L, rand: engRand }, hooks = Object.assign({}, SC_HOOK);
+  SC_HOOK.onOver = SC_HOOK.onPhase = SC_HOOK.onEv = null;
+  try {
+    scStart({ teams: o.teams, skill: o.skill, seed: o.seed, tac: o.tac });
+    for (let t = 0; t < 400 && GD.ph !== 'live'; t++) scTick(SC_DT);
+    if (GD.ph !== 'live') return null;
+    const at = o.at || { x: 100, y: 32.5 }, side = o.side || 0;
+    scBallAt(at.x, at.y); G.restart = { k: o.k || 'corner', side, at: { x: at.x, y: at.y }, why: 'lab' };
+    GD.labPick = o.pick ? { side, k: o.k || 'corner', pick: o.pick } : null;
+    scWhistle('', ''); GD.deadT = .1;
+    const n0 = G.spLog.length, sc0 = G.score[side];
+    for (let t = 0; t < 600 && !(G.spLog.length > n0 && G.spLog[n0].done) && GD.ph !== 'over'; t++) scTick(SC_DT);
+    const e = G.spLog[n0] || {};
+    return { goal: G.score[side] > sc0, shot: !!e.shot, kept: !!e.kept, pick: e.pick || '' };
+  } finally { Object.assign(SC_HOOK, hooks); G = was.G; GD = was.GD; L = was.L; engRand = was.rand; }
 }
 /* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
    that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
@@ -52885,7 +53097,13 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    roster indexes in the formation's order); a team's roster members may bring r and nerve. sub(s, k, ri) brings bench
    player ri on for spot k at a stoppage ('' or why not), bench(s), subRules (three a match), subCard (in You play, the
    change on offer at a whistle: { tired: [[spot, stamina]], bench, left }) and subChoose({ out, in } | null),
-   pressure(s), pressK(i), pressRules, stopped(); summary() adds subs; G adds subs, subOff and subLog. */
+   pressure(s), pressK(i), pressRules, stopped(); summary() adds subs; G adds subs, subOff and subLog.
+   Phase 4 is tactics, set pieces and the read: tacs (SC_TAC: press, deep, counter), tacBeats, start({ tac: [2] }) (or a
+   team's tac), tac(s), setTac(t) (yours: now at a stoppage, else at the next whistle; tacNext), sheet(v) (the team
+   sheet side v sees: the other side's tactic, formation, corners and penalties, danger man, and the suggestion),
+   habits and reads (G.habit, G.read), cornerPick(s) (the CPU's corner), spTrial({ teams, skill, k, side, at, pick, tac,
+   seed }) (a set piece played out in the lab: { goal, shot, kept }), readRules, cornerRules; summary() adds tac,
+   tacLog, habit, read, line, pressD, longShare and sp (each set piece: goal, shot, kept). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -52901,7 +53119,7 @@ return {
   show: () => scShow(), hide: () => scHide(), get on() { return SCP.on; },
   // the live play, CPU against CPU (phase 1)
   stats: SC_STATS.slice(), kinds: JSON.parse(JSON.stringify(SC_KIND)), forms: JSON.parse(JSON.stringify(SC_FORM)), skills: SC_SKILL.slice(), cpu: JSON.parse(JSON.stringify(SC_CPU)),
-  model: { shot: SC_SHOT, tackle: SC_TACKLE, fouls: SC_FOULS, touch: SC_TOUCH, run: SC_RUN, sta: SC_STA, cpu: SC_CPU, think: SC_THINK },
+  model: { shot: SC_SHOT, tackle: SC_TACKLE, fouls: SC_FOULS, touch: SC_TOUCH, run: SC_RUN, sta: SC_STA, cpu: SC_CPU, think: SC_THINK, tac: SC_TAC },
   rate: k => scRate(k), team: t => scTeam(t), start: o => scStart(o), tick: dt => scTick(dt), summary: () => G && G.teams ? scSummary() : null, simMatch: o => scSimMatch(o),
   get phase() { return GD ? GD.ph : null; }, get msg() { return GD ? GD.msg : ''; }, get L() { return L; }, get GD() { return GD; },
   shotOdds: (i, kind) => L && L.pl[i] ? scShotOdds(L.pl[i], kind || 'shot', L.pl[i].x, L.pl[i].y) : null,
@@ -52918,7 +53136,11 @@ return {
   autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),
   sub: (s, k, ri) => scSub(s, k, ri, 'by hand'), bench: s => G && G.teams ? scBench(s) : [], get subCard() { return GD && GD.sub ? JSON.parse(JSON.stringify(GD.sub)) : null; }, subChoose: o => scSubChoose(o),
   top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, get shownScore() { return G && G.teams ? scShownScore().slice() : null; },
-  penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s), pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
+  penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s),
+  // tactics, set pieces and the read (phase 4)
+  tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
+  get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
+  get reads() { return G && G.read ? JSON.parse(JSON.stringify(G.read)) : null; }, spTrial: o => scSpTrial(o || {}), cornerPick: s => L && G.teams ? scCornerPick(s) : null, pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
 
@@ -75267,8 +75489,8 @@ function wCampPitch(C) {
 const W_PITCH_FORM_WORDS = {
   '4-4-2': 'Two banks of four and two up front: wide midfielders get the crosses in. Good against a 5-3-2; weak against a 3-5-2, which outnumbers it in midfield.',
   '4-3-3': 'Three forwards, the wingers high and wide: they stretch a back three. Strong against a 3-5-2; weak against a 5-3-2, whose back five leaves them no room.',
-  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle. Weak against a 4-3-3, whose wingers get in behind it, and a little against a 5-3-2.',
-  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (good against a 4-3-3) and a little against a 3-5-2; weak against a 4-4-2, which pins it back.',
+  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle. Weak against a 4-3-3, whose wingers get in behind it; even with a 5-3-2.',
+  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (good against a 4-3-3); weak against a 4-4-2, which pins it back; even with a 3-5-2.',
 };
 const wW162OpenCamp = wOpenCamp;
 wOpenCamp = function (tab) {
@@ -75342,7 +75564,85 @@ const wW162RenderHelp = renderHelp;
 renderHelp = function () {
   wW162RenderHelp();
   const after = $('wHelpPitch'); if (!after || $('wHelpPitchTab')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Formations meet: 4-3-3 is strong against 3-5-2, 3-5-2 against 4-4-2, 4-4-2 against 5-3-2, and 5-3-2 against 4-3-3 (and a little against 3-5-2). The side with the edge makes a little more of its chances and cuts out a few more of the other side's passes. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Formations meet: 4-3-3 is strong against 3-5-2, 3-5-2 against 4-4-2, 4-4-2 against 5-3-2, and 5-3-2 against 4-3-3 (3-5-2 and 5-3-2 are even). The side with the edge makes a little more of its chances and cuts out a few more of the other side's passes. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
+};
+/* w163: tactics, set pieces and the read at the Hoarfrost Pitch (issue #122, phase 4).
+   Your tactic: press high, sit deep or counter (wSC.tacs), picked on the Pitch tab (WG.pitch.tac, kept with the side)
+   and on the bar in a match (in You play it changes at the next stoppage; the note says when). The team sheet under the
+   pitch (#wPitchSheet) shows the other side's tactic and formation, their corners and penalties so far, their danger
+   man, and your side's suggestion with its reason; it is drawn at the kick-off, at each whistle and at half time. How
+   to play adds the tactics, what each set piece is good against, the team sheet and how the CPU reads you.
+   W_PITCH_TAC: the tactic on the bar for an exhibition (the last picked; not saved).
+   Wraps: wElevenMine (wW163ElevenMine: the side brings its tactic), wCampPitch (wW163CampPitch: the tactic row on the
+   tab), wRenderCamp (wW163RenderCamp: its change), wPitchGame (wW163PitchGame: your tactic into the match), wPitchBarNote
+   (wW163PitchBarNote: the tactic on the bar), renderHelp (wW163RenderHelp: #wHelpPitchTac, and How soccer works). */
+
+let W_PITCH_TAC = 'counter';
+const W_PITCH_TAC_WORDS = {
+  press: 'Press high: the line steps up and everyone closes the ball down, anywhere. It wins the ball near their goal and pins a deep side in, but the legs go fast and the space is behind your line: a counter finds it.',
+  deep: 'Sit deep: the line drops off and stays narrow, and the ball is only met near your box. Hard to break down, and it leaves a counter no space to run into, but a high press pins you in.',
+  counter: 'Counter: sit back with the forwards on the last defender\'s shoulder, and the moment the ball is won, go long and early into the space. It punishes a high press, but a deep side gives it no space.',
+};
+const wPitchTacOf = () => WG && WG.pitch && wSC.tacs[WG.pitch.tac] ? WG.pitch.tac : 'counter';
+
+// the side brings its tactic
+const wW163ElevenMine = wElevenMine;
+wElevenMine = function () { const t = wW163ElevenMine(); t.tac = wPitchTacOf(); return t; };
+// the tactic row on the Pitch tab
+const wW163CampPitch = wCampPitch;
+wCampPitch = function (C) {
+  const t = wPitchTacOf();
+  return wW163CampPitch(C).replace('<h4>The eleven</h4>', `<label class="wsvl">Tactic <select data-ftac>${Object.entries(wSC.tacs).map(([k, T]) => `<option value="${k}"${t === k ? ' selected' : ''}>${esc(T.n)}</option>`).join('')}</select></label>
+    <small class="hint">${esc(W_PITCH_TAC_WORDS[t])}</small><h4>The eleven</h4>`);
+};
+const wW163RenderCamp = wRenderCamp;
+wRenderCamp = function () {
+  wW163RenderCamp();
+  const s = document.querySelector('#wCampBody [data-ftac]'); if (!s) return;
+  s.onchange = () => { WG.pitch.tac = s.value; WG.pitch.mine = true; wSave(); wCampSay(''); };
+};
+
+// on the bar: your tactic in this match (now at a stoppage, else at the next whistle)
+$('wPitchMins').closest('label').insertAdjacentHTML('beforebegin', `<label class="hint" title="Your tactic. In a match it changes at the next stoppage.">Tactic <select id="wPitchTac">${Object.entries(wSC.tacs).map(([k, T]) => `<option value="${k}">${esc(T.n)}</option>`).join('')}</select></label>`);
+$('wPitchTac').addEventListener('change', e => {
+  W_PITCH_TAC = e.target.value; e.target.blur();
+  if (WSC && !WSC.over && wSC.G && wSC.G.teams) { const why = wSC.setTac(W_PITCH_TAC); $('wPitchNote').textContent = why || (wSC.tacNext ? `${wSC.tacs[W_PITCH_TAC].n} from the next stoppage.` : `${wSC.tacs[W_PITCH_TAC].n} now.`); wPitchSheet(); }
+});
+const wW163PitchGame = wPitchGame;
+wPitchGame = function (opts) {
+  const o = Object.assign({}, opts || {});
+  // (your tactic: the side's own when it brings one, else the bar's)
+  const mine = o.teams && o.teams[0] && o.teams[0].tac;
+  if (!mine) { o.teams = (o.teams || wPitchTeams()).map((t, i) => i === 0 ? Object.assign({}, t, { tac: W_PITCH_TAC }) : t); }
+  else W_PITCH_TAC = mine;
+  const r = wW163PitchGame(o); wPitchSheet(); return r;
+};
+const wW163PitchBarNote = wPitchBarNote;
+wPitchBarNote = function () { wW163PitchBarNote(); if (WSC && wSC.G && wSC.G.tac) $('wPitchTac').value = wSC.tacNext || wSC.G.tac[0]; else $('wPitchTac').value = W_PITCH_TAC; };
+
+/* ---------- the team sheet ---------- */
+$('wPitchCard').insertAdjacentHTML('afterend', '<div id="wPitchSheet" class="wjtcard wpsheet" hidden></div>');
+function wPitchSheet() {
+  const el = $('wPitchSheet'), S = WSC && wSC.G && wSC.G.teams ? wSC.sheet(0) : null;
+  el.hidden = !S; if (!S) return;
+  const c = S.corner, p = S.pen, nC = c.near + c.far + c.short, nP = p.left + p.centre + p.right;
+  el.innerHTML = `<b class="wjtcl">Team sheet: ${esc(S.name)}</b>
+    <span>Tactic: <b>${esc(S.tacN)}</b></span><span>Formation: <b>${esc(S.form)}</b></span>
+    <span>Corners: ${nC ? `near ${c.near}, far ${c.far}, short ${c.short}` : 'none yet'}</span>
+    <span>Penalties: ${nP ? `left ${p.left}, centre ${p.centre}, right ${p.right}` : 'none yet'}</span>
+    <span>Danger man: <b>${esc(S.danger.n)}</b> (${esc(wKindName(S.danger.kind))}, ${esc(S.danger.why)})</span>
+    <span class="hint">Your bench says: <b>${esc(wSC.tacs[S.suggest.tac].n)}</b>. ${esc(S.suggest.why)}</span>`;
+}
+const wW163OnPhase = wSC.onPhase;
+wSC.onPhase = ph => { if (wW163OnPhase) wW163OnPhase(ph); if (WSC && UI.view === 'pitch' && ['intro', 'dead', 'break', 'over'].includes(ph)) wPitchSheet(); };
+
+const wW163RenderHelp = renderHelp;
+renderHelp = function () {
+  wW163RenderHelp();
+  const after = $('wHelpPitchTab'); if (after && !$('wHelpPitchTac')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTac"><b>Soccer tactics, set pieces and the team sheet.</b> Pick a tactic on the Pitch tab, or on the bar in a match (it changes at the next stoppage): ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} The team sheet under the pitch shows the other side's tactic, formation, corners, penalties and danger man, and what your bench suggests.</p>`);
+  const how = $('wPitchHow'); if (how && !$('wPitchHowTac')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowTac"><b>Tactics.</b> ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} Press beats sitting deep, sitting deep beats the counter, and the counter beats the press, through the play itself; no tactic wins matches on its own.</p>
+    <p class="hint"><b>What each set piece is good against.</b> A corner to the near post meets their tall players, who mark there: good against a small side. To the far post the keeper must come and claim it, and a short keeper reaches less of it: good against a tall side or a short keeper. Short, it's cut back along the ground to the edge of the box: no header to win, and more shots. A free kick near the box: shoot when it's central (best against a weak keeper), cross when it's wide; in your own half, long beats a side that presses high, and short works against a side that sits deep. A long throw goes into the box for a chance; a short one keeps it.</p>
+    <p class="hint"><b>The read.</b> A Squire doesn't read you. A Knight reacts to the score and the clock: behind late, it presses; ahead late, it sits deep. An Archmage also reads your habits: it marks the post your corners keep going to, its keeper guesses the side your penalties keep going, and it switches to the tactic that beats yours. Mix it up.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.

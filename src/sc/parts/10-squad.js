@@ -14,10 +14,9 @@
 /* how the formations meet (SC_FORM_EDGE.vs: +1 when the first beats the second, -1 the other way): three forwards and
    wingers stretch a back three (4-3-3 over 3-5-2); five in midfield outnumber four (3-5-2 over 4-4-2); two up front and
    wide midfielders pin a back five and get the crosses in (4-4-2 over 5-3-2); five at the back leave three forwards no
-   room (5-3-2 over 4-3-3), and a back five's extra centre-back blunts a front two fed by wing-backs (5-3-2 a little over
-   3-5-2). The side with the edge makes a little more of its chances (q) and cuts out a few more of the
+   room (5-3-2 over 4-3-3); 3-5-2 against 5-3-2 is even. The side with the edge makes a little more of its chances (q) and cuts out a few more of the
    other side's passes (cut). Measured in test/realm_pitch_eleven.py: each is the better pick against one. */
-const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8, '5-3-2': -.5 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8, '3-5-2': .5 } } };
+const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8 } } };
 const scFormEdge = s => { if (!G || !G.teams) return 0; const a = G.teams[s].form, b = G.teams[1 - s].form, E = SC_FORM_EDGE.vs[a]; return E && scOwn(E, b) ? E[b] : 0; };
 const SC_SUB = { max: 3, tired: .75, offerEvery: 8,
   // by skill: from which minute, below what stamina, and how many at one whistle

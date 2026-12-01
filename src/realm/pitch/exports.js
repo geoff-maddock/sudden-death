@@ -36,7 +36,13 @@
    roster indexes in the formation's order); a team's roster members may bring r and nerve. sub(s, k, ri) brings bench
    player ri on for spot k at a stoppage ('' or why not), bench(s), subRules (three a match), subCard (in You play, the
    change on offer at a whistle: { tired: [[spot, stamina]], bench, left }) and subChoose({ out, in } | null),
-   pressure(s), pressK(i), pressRules, stopped(); summary() adds subs; G adds subs, subOff and subLog. */
+   pressure(s), pressK(i), pressRules, stopped(); summary() adds subs; G adds subs, subOff and subLog.
+   Phase 4 is tactics, set pieces and the read: tacs (SC_TAC: press, deep, counter), tacBeats, start({ tac: [2] }) (or a
+   team's tac), tac(s), setTac(t) (yours: now at a stoppage, else at the next whistle; tacNext), sheet(v) (the team
+   sheet side v sees: the other side's tactic, formation, corners and penalties, danger man, and the suggestion),
+   habits and reads (G.habit, G.read), cornerPick(s) (the CPU's corner), spTrial({ teams, skill, k, side, at, pick, tac,
+   seed }) (a set piece played out in the lab: { goal, shot, kept }), readRules, cornerRules; summary() adds tac,
+   tacLog, habit, read, line, pressD, longShare and sp (each set piece: goal, shot, kept). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -52,7 +58,7 @@ return {
   show: () => scShow(), hide: () => scHide(), get on() { return SCP.on; },
   // the live play, CPU against CPU (phase 1)
   stats: SC_STATS.slice(), kinds: JSON.parse(JSON.stringify(SC_KIND)), forms: JSON.parse(JSON.stringify(SC_FORM)), skills: SC_SKILL.slice(), cpu: JSON.parse(JSON.stringify(SC_CPU)),
-  model: { shot: SC_SHOT, tackle: SC_TACKLE, fouls: SC_FOULS, touch: SC_TOUCH, run: SC_RUN, sta: SC_STA, cpu: SC_CPU, think: SC_THINK },
+  model: { shot: SC_SHOT, tackle: SC_TACKLE, fouls: SC_FOULS, touch: SC_TOUCH, run: SC_RUN, sta: SC_STA, cpu: SC_CPU, think: SC_THINK, tac: SC_TAC },
   rate: k => scRate(k), team: t => scTeam(t), start: o => scStart(o), tick: dt => scTick(dt), summary: () => G && G.teams ? scSummary() : null, simMatch: o => scSimMatch(o),
   get phase() { return GD ? GD.ph : null; }, get msg() { return GD ? GD.msg : ''; }, get L() { return L; }, get GD() { return GD; },
   shotOdds: (i, kind) => L && L.pl[i] ? scShotOdds(L.pl[i], kind || 'shot', L.pl[i].x, L.pl[i].y) : null,
@@ -69,6 +75,10 @@ return {
   autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),
   sub: (s, k, ri) => scSub(s, k, ri, 'by hand'), bench: s => G && G.teams ? scBench(s) : [], get subCard() { return GD && GD.sub ? JSON.parse(JSON.stringify(GD.sub)) : null; }, subChoose: o => scSubChoose(o),
   top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, get shownScore() { return G && G.teams ? scShownScore().slice() : null; },
-  penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s), pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
+  penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s),
+  // tactics, set pieces and the read (phase 4)
+  tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
+  get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
+  get reads() { return G && G.read ? JSON.parse(JSON.stringify(G.read)) : null; }, spTrial: o => scSpTrial(o || {}), cornerPick: s => L && G.teams ? scCornerPick(s) : null, pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
