@@ -263,7 +263,7 @@ SPORTS = [
          # casts as a Knight, who keeps a mana back and casts only when the course matters, so a match won in four courses
          # can end with nothing cast (11 in 690 games): with the purse full, the first course is one to cast on)
          play=dict(adv="(() => { if (wJT.phase === 'plan') wJT.press(); wJT.tick(0.05); })()", over="wJT.phase === 'over'", prep="wJT.G.mana[0] = wJT.manaRules.max",
-                   until={'auto': ('your side casts as the match goes on', "wJT.G.casts.some(c => c.side === 0)"),
+                   until={'auto': ('your side casts on the first course, with a full purse', "wJT.G.casts.some(c => c.side === 0 && c.heat === 0 && c.course === 0 && !c.tilt)"),
                           'meter': ('the cheer fills as the match goes on', "wJT.G.cheer.some(v => v > 0)")})),
 
     # soccer (issue #122): the parts come phase by phase (the kinds 3, powers 6, gear and potions 7, the ground 8); until
