@@ -141,7 +141,7 @@ function scStep(dt) {
     if (p.off) return;
     if (scIsGk(p)) return scKeeper(p, i, dt);
     if (p.act === 'slide' || p.stun > 0) { p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); return scGlide(p, dt); }
-    const tg = scYoursNow(i) ? scSteerAim(p) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
+    const tg = scYoursNow(i) ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
   });
   scSeparate();
   scTackles();

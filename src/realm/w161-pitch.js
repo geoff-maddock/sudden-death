@@ -31,20 +31,22 @@ const W_PITCH_PAD = {
   ball: [['pass', 'Pass', 'J: tap to feet, hold for a through ball', 1], ['shoot', 'Shoot', 'Space: hold to wind up, steer for the corner', 1], ['lob', 'Cross', 'L: from wide into the box, or a lofted ball', 0]],
   none: [['pass', 'Tackle', 'J: a standing tackle', 1], ['shoot', 'Slide', 'Space: a slide (late is a foul)', 1], ['press', 'Press', 'Shift, held: close the carrier down', 1], ['switch', 'Switch', 'E: the next of yours nearest the ball', 0]],
 };
-const W_PITCH_PICK = { near: ['Near post', 'Cross it to the near post'], far: ['Far post', 'Cross it to the far post'], short: ['Short', 'Play it short to the nearest teammate'], shoot: ['Shoot', 'Shoot at goal'], cross: ['Cross', 'Cross it into the box'], long: ['Long', 'Throw it long up the line'], left: ['Left', 'The left side of the goal, as you look at it'], centre: ['Centre', 'Down the middle'], right: ['Right', 'The right side of the goal, as you look at it'] };
+const W_PITCH_PICK = { near: ['Near post', 'Cross it to the near post'], far: ['Far post', 'Cross it to the far post'], short: ['Short', 'Play it short to the nearest teammate'], shoot: ['Shoot', 'Shoot at goal'], cross: ['Cross', 'Cross it into the box'], long: ['Long', 'A long ball up the pitch (a long throw up the line)'], left: ['Left', 'The left side of the goal, as you look at it'], centre: ['Centre', 'Down the middle'], right: ['Right', 'The right side of the goal, as you look at it'] };
 // the match on the pitch: plain data, never saved
 let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false;
 
 $('v-pitch').insertAdjacentHTML('beforebegin', `<div id="wPitchBar" class="wdbar" hidden>
   <b id="wPitchTitle">An exhibition at the Hoarfrost Pitch</b><span id="wPitchNote" class="hint wsnote"></span>
   <span id="wPitchModes" class="wgmodes" role="group" aria-label="Who plays it">${Object.entries(W_PITCH_MODES).map(([k, m]) => `<button class="ghost" data-pmode="${k}" title="${esc(m.title)}">${esc(m.n)}</button>`).join('')}</span>
-  <label class="hint" title="How long a half is on the clock (shown as 45 minutes). Also on the Settings panel.">Half <select id="wPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}">${m} min</option>`).join('')}</select></label>
-  <label class="hint" title="Offside: a player in the other half, beyond the ball and the last defender but one when the pass is played. Also on the Settings panel."><input type="checkbox" id="wPitchOff"> Offside</label>
+  <label class="hint" title="How long a half is on the clock (shown as 45 minutes). Applies from the next match. Also on the Settings panel.">Half <select id="wPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}">${m} min</option>`).join('')}</select></label>
+  <label class="hint" title="Offside: a player in the other half, beyond the ball and the last defender but one when the pass is played. Applies from the next match. Also on the Settings panel."><input type="checkbox" id="wPitchOff"> Offside</label>
   <label class="hint" id="wPitchSpeedL" title="How fast the match runs while you watch. In You play it is always 1.">Speed <select id="wPitchSpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
   <button class="ghost" id="wPitchAgain">Another match</button>
   <button class="ghost" id="wPitchBack">Back to the world</button></div>`);
 $('wPitchBar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  // (the focus doesn't stay on a bar button, where a game key could press it)
+  b.blur();
   if (b.dataset.pmode) { W_PITCH_MODE = b.dataset.pmode; if (WSC && !WSC.over) wSC.setMode(W_PITCH_MODE); wPitchBarNote(); wPitchRows(); }
   else if (b.id === 'wPitchAgain') wPitchGame();
   else if (b.id === 'wPitchBack') wLeavePitch();
@@ -52,7 +54,7 @@ $('wPitchBar').addEventListener('click', e => {
 function wPitchSpeedSet() { const play = wSC.mode === 'play'; wSC.speed = play ? 1 : W_PITCH_SPEED; $('wPitchSpeedL').hidden = play || !WSC || !!WSC.over; $('wPitchSpeed').value = String(W_PITCH_SPEED); }
 $('wPitchSpeed').addEventListener('change', e => { W_PITCH_SPEED = +e.target.value || 1; wPitchSpeedSet(); e.target.blur(); });
 $('wPitchMins').addEventListener('change', e => { SET.pitchMins = +e.target.value; saveSettings(); wPitchBarNote(); e.target.blur(); });
-$('wPitchOff').addEventListener('change', e => { SET.pitchOffside = !!e.target.checked; saveSettings(); wPitchBarNote(); });
+$('wPitchOff').addEventListener('change', e => { SET.pitchOffside = !!e.target.checked; saveSettings(); wPitchBarNote(); e.target.blur(); });
 
 // under the pitch: the pad, the card, the box score, this match, and How soccer works
 $('v-pitch').insertAdjacentHTML('beforeend', `<div id="wPitchPad" class="wppad" hidden role="group" aria-label="Play">
@@ -157,6 +159,8 @@ function wPitchBarNote() {
   $('wPitchNote').textContent = WSC.over ? wSC.msg : !G || !G.teams ? '' : mode === 'play'
     ? `You play ${G.teams[0].name}: WASD to run, J to pass (hold for a through ball), Space to shoot (hold to wind up, steer for the corner), L to cross. Without the ball: J tackles, Space slides, Shift presses, E switches.`
     : `${G.teams[0].name} against ${G.teams[1].name}: two halves of ${G.mins} minutes${G.offside ? '' : ', offside off'}. Level at full time, extra time (the next goal wins), then penalties. An exhibition: nothing is won or lost.`;
+  // (the half and offside on the bar apply from the next match: this one keeps its own)
+  if (!WSC.over && G && G.teams && (G.mins !== wPitchMins() || G.offside !== wPitchOffside())) $('wPitchNote').textContent += ` From the next match: halves of ${wPitchMins()} minutes, offside ${wPitchOffside() ? 'on' : 'off'}.`;
   $('wPitchMins').value = String(wPitchMins()); $('wPitchOff').checked = wPitchOffside();
 }
 // the box score under the pitch: each side's eleven, and the team's totals
@@ -186,7 +190,7 @@ function wLeavePitch() {
   else { wSC.hide(); showScreen('title'); renderTitle(); }
 }
 wSC.onPhase = ph => { if (WSC && UI.view === 'pitch') { if (['dead', 'break', 'so', 'over'].includes(ph)) wPitchBox(); wPitchRows(); } };
-wSC.onOver = s => { if (WSC) { WSC.over = s; wPitchBarNote(); wPitchBox(); wPitchPad(); wPitchRows(); $('wPitchAgain').focus(); } };
+wSC.onOver = s => { if (WSC) { WSC.over = s; wPitchBarNote(); wPitchBox(); wPitchPad(); wPitchRows(); } };
 
 // the scoreboard strip on a phone (w86): both sides and the score, the period and the clock, and the move
 W_SB_VIEWS.pitch = 'wSbPitch';
@@ -194,7 +198,8 @@ W_SB_HTML.pitch = function () {
   const G = wSC.G; if (!G || !G.teams) return '';
   const over = wSC.phase === 'over', live = wSC.phase === 'live', L = wSC.L, mv = L && L.move && L.move.side === G.poss ? L.move.n : 0;
   const mid = over ? 'Final' : G.so ? `Penalties ${wSC.soGoals()[0]}–${wSC.soGoals()[1]}` : `${wSC.periodName()} ${wSC.clockText()}`;
-  return wSbSide(G.teams[0].name, G.teams[0].color, G.score[0], live && G.poss === 0, `<small>Shots ${G.shots[0]}</small>`) + `<div class="wsbmid"><b>${esc(mid)}</b><small>${over ? '' : mv ? `Move ${mv}` : ''}</small></div>` + wSbSide(G.teams[1].name, G.teams[1].color, G.score[1], live && G.poss === 1, `<small>Shots ${G.shots[1]}</small>`);
+  const S = wSC.shownScore || G.score;
+  return wSbSide(G.teams[0].name, G.teams[0].color, S[0], live && G.poss === 0, `<small>Shots ${G.shots[0]}</small>`) + `<div class="wsbmid"><b>${esc(mid)}</b><small>${over ? '' : mv ? `Move ${mv}` : ''}</small></div>` + wSbSide(G.teams[1].name, G.teams[1].color, S[1], live && G.poss === 1, `<small>Shots ${G.shots[1]}</small>`);
 };
 
 const wW161ShowView = showView;
@@ -227,8 +232,8 @@ wOpenGrdCard = function (id, msg) {
 // the Settings panel: the half length and offside, under the rest (put back whenever the panel draws itself again)
 function wPitchSetRow() {
   const g = document.querySelector('#modalBox .setgrid'); if (!g || $('sPitchMins')) return;
-  g.insertAdjacentHTML('beforeend', `<label class="rng"><span>Soccer half length</span><select id="sPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}" ${wPitchMins() === m ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label>
-    <label class="rng"><span>Soccer offside</span><select id="sPitchOff"><option value="1" ${wPitchOffside() ? 'selected' : ''}>On</option><option value="0" ${wPitchOffside() ? '' : 'selected'}>Off</option></select></label>`);
+  g.insertAdjacentHTML('beforeend', `<label class="rng"><span>Soccer half length (from the next match)</span><select id="sPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}" ${wPitchMins() === m ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label>
+    <label class="rng"><span>Soccer offside (from the next match)</span><select id="sPitchOff"><option value="1" ${wPitchOffside() ? 'selected' : ''}>On</option><option value="0" ${wPitchOffside() ? '' : 'selected'}>Off</option></select></label>`);
   $('sPitchMins').onchange = e => { SET.pitchMins = +e.target.value; saveSettings(); if (WSC) wPitchBarNote(); };
   $('sPitchOff').onchange = e => { SET.pitchOffside = e.target.value === '1'; saveSettings(); if (WSC) wPitchBarNote(); };
 }
@@ -245,8 +250,8 @@ function wPitchHowHTML() {
   <p class="hint"><b>Offside.</b> A player is offside if, when the pass is played, they are in the other half, beyond the ball and beyond the last defender but one (usually the keeper is one of the two). It gives the other side a free kick. Not from a throw-in, a goal kick or a corner. It can be switched off on the bar or in Settings.</p>
   <p class="hint"><b>Restarts.</b> A kick-off after a goal and at the start of each half. Over the touchline, a throw-in to the side that didn't touch it last. Over the goal line, a goal kick if the attackers touched it last, a corner if the defenders did. Free kicks and penalties for fouls. Time is added for a penalty given as the half ends.</p>
   <p class="hint"><b>Playing it by hand.</b> Pick <b>You play</b> on the bar to play Rimewatch. You play whoever has the ball, and without it the player nearest the ball (marked) until you switch. The keeper is never yours. <b>WASD</b> or the arrows to run. <b>J</b> passes: a tap to feet, to the teammate most the way you're steering; hold it for a <b>through ball</b> into the space ahead of them, further the longer you hold. While you hold, the runs your teammates are making show as faint lines, sooner for a player with good vision. <b>Space</b> shoots: hold to wind up (more power, less accuracy), and the way you steer as you let go picks the corner. <b>L</b> crosses from wide in the final third, or lofts the ball the way you steer. Without the ball: <b>J</b> is a standing tackle, <b>Space</b> a slide, <b>Shift</b> held presses (and tires you), <b>E</b> switches. Leave the keys for ${H.idle} seconds and your player plays on by themselves. On a phone, the stick and buttons under the pitch do the same.</p>
-  <p class="hint"><b>Set pieces.</b> In You play, a corner, free kick, throw-in or penalty of yours stops the game on a small card until you pick: near post, far post or short for a corner; shoot, cross or short for a free kick; short or long for a throw-in; a side and a power for a penalty, against a keeper who guesses.</p>
-  <p class="hint"><b>Penalties and the shoot-out.</b> The kicker picks a side (left, centre or right, as they look at the goal) and a power: <b>placed</b> is surer to hit the target, a <b>blast</b> harder to save. The keeper picks a way to dive, <b>early</b> or <b>late</b>: early covers more if it's right, but a kicker who sees it go may put it the other way. In You play you take your side's kicks and dive for theirs, on the card or with a swipe on the pitch (up or down for the side; a long swipe is a blast, or an early dive).</p>
+  <p class="hint"><b>Set pieces.</b> In You play, a corner, free kick, throw-in or penalty of yours stops the game on a small card until you pick: near post, far post or short for a corner; shoot, cross or short for a free kick in their half (short or long in your own); short or long for a throw-in; a side and a power for a penalty, against a keeper who guesses.</p>
+  <p class="hint"><b>Penalties and the shoot-out.</b> The kicker picks a side (left, centre or right, as they look at the goal) and a power: <b>placed</b> is surer to hit the target, a <b>blast</b> harder to save. The keeper picks a way to dive, <b>early</b> or <b>late</b>: an early dive that's right reaches the corner and saves far more often, but a kicker who sees it go may put it the other way (a clever kicker more often); a late dive is safer and saves less. Staying in the centre is never early.</p><p class="hint"> In You play you take your side's kicks and dive for theirs, on the card or with a swipe on the pitch (up or down for the side; a long swipe is a blast, or an early dive).</p>
   <p class="hint"><b>The CPU.</b> Three skills: a Squire plays to feet, shoots from anywhere and chases the ball; a Knight plays through balls, keeps its shape and presses high when ahead; an Archmage also switches play, picks its shots, cuts out passing lanes and saves its legs for the last half hour.</p>
   <p class="hint"><b>Speed.</b> In Watch, Speed on the bar runs the match at 2, 4 or 8 times; You play is always at 1.</p>`;
 }

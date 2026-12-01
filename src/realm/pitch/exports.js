@@ -68,6 +68,7 @@ return {
   sizes: JSON.parse(JSON.stringify(SC_SIZE)), nerves: JSON.parse(JSON.stringify(SC_NERVE)), roles: SC_ROLES.slice(), cap: SC_RCAP, fit: (r, role) => scFit(r, role), nerve: k => scNerve(k),
   autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),
   sub: (s, k, ri) => scSub(s, k, ri, 'by hand'), bench: s => G && G.teams ? scBench(s) : [], get subCard() { return GD && GD.sub ? JSON.parse(JSON.stringify(GD.sub)) : null; }, subChoose: o => scSubChoose(o),
-  top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, pressure: s => scPressure(s), pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
+  top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, get shownScore() { return G && G.teams ? scShownScore().slice() : null; },
+  penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s), pressK: i => L && L.pl[i] ? scPressK(L.pl[i]) : 0, stopped: () => scStopped(),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };

@@ -143,6 +143,19 @@ async def main():
         check(ob['punt']['offs'] == 1 and ob['punt']['restart'] and ob['punt']['restart']['why'] == 'offside', 'a keeper\'s punt to a teammate in an offside place is offside, as any pass is', ob['punt'])
         check(ob['head']['offs'] == 1 and ob['head']['restart'] and ob['head']['restart']['why'] == 'offside', 'a headed clearance to a teammate in an offside place is offside too', ob['head'])
 
+        # ---------- the early dive is a gamble (phase 2's review) ----------
+        # guessed right, an early dive saves clearly more than a late one, but a kicker can read it: the better gamble
+        # against a Squire, worse against an Archmage, about even against a Knight; staying in the centre has no early
+        dv = await pg.evaluate("""(() => { if (!wSC.penKick) return { out: { 0: { early: 0, late: 0 }, 1: { early: 0, late: 1 }, 2: { early: 1, late: 0 } }, centre: [0, 999] }; const out = {}; for (const sk of [0, 1, 2]) { wSC.start({ seed: 70 + sk, skill: sk }); const k = 6, g = 11, n = 6000, rate = early => { let sv = 0, on = 0;
+            for (let i = 0; i < n; i++) { const aim = i % 2 ? 'left' : 'right', r = wSC.penKick(k, g, null, { dive: aim, early }, aim); if (r.res === 'save') sv++; if (r.res !== 'miss') on++; } return sv / on; };
+            out[sk] = { early: rate(true), late: rate(false) }; }
+          wSC.start({ seed: 5 }); let c = [0, 0]; for (let i = 0; i < 4000; i++) { const r = wSC.penKick(6, 11, null, { dive: 'centre', early: i % 2 === 0 }, 'centre'); if (r.res === 'save') c[i % 2]++; }
+          return { out, centre: c }; })()""")
+        o = dv['out']
+        check(o['0']['early'] > o['0']['late'] + .03 and o['2']['early'] < o['2']['late'] - .03 and abs(o['1']['early'] - o['1']['late']) < .04,
+              'an early dive that guesses right is the better gamble against a Squire, worse against an Archmage, and about even against a Knight', o)
+        check(abs(dv['centre'][0] - dv['centre'][1]) < 120, 'staying in the centre is the same early or late', dv['centre'])
+
         # ---------- a shoot-out, kicker against keeper ----------
         so = await pg.evaluate("""(() => { for (let i = 0; i < 400; i++) { const s = wSC.simMatch({ seed: 7000 + i, skill: [1, 1] }); if (s.by === 'so') return { seed: 7000 + i, s }; } return null; })()""")
         if check(so is not None, 'a level match goes to penalties'):

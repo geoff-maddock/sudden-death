@@ -14,6 +14,8 @@ const SCT = { t: 0, bg: null, bgKey: '', cam: { k: 1, x: 480, y: 330, t: 0, g: n
 // the figures' animation clock (src/figures/figures.js, the file every engine's scope loads)
 function figClock() { return SCT.t; }
 const SC_FONT = '"Alegreya Sans", system-ui, sans-serif';
+// the score as shown: the result's once it's over (a short side's match is the award), the score as it stands before
+const scShownScore = () => G.over ? G.over.score : G.score;
 // the pitch on the canvas: x along, y across (the far touchline narrower, SC_TILT), z up
 const SC_PX = 8.4, SC_PY = 5.4, SC_PZ = 7, SC_X0 = 480, SC_Y0 = 344, SC_TILT = .14;
 const scK = y => 1 - SC_TILT + SC_TILT * (y + SC_RULES.wid / 2) / SC_RULES.wid;
@@ -209,7 +211,7 @@ function scDrawCues(c) {
 const SC_BIG = { goal: ['GOAL!', '#ffd08a', 1.8], penalty: ['PENALTY', '#ff8a6a', 1.4], offside: ['OFFSIDE', '#ffd08a', 1.1], red: ['RED CARD', '#ff6a5a', 1.5], saved: ['SAVED', '#bfe0ff', 1], miss: ['MISSED', '#ff8a6a', 1] };
 function scDrawBig(c) {
   let word = null, col = '#ffd08a', sub = '', al = 1, sc = 1;
-  if (GD.ph === 'over') { word = 'FULL TIME'; sub = `${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
+  if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
   else if (GD.ph === 'break') { word = G.half === 2 ? 'HALF TIME' : 'EXTRA TIME'; if (G.half === 3) sub = 'The next goal wins.'; }
   else if (GD.ph === 'so' && !GD.so.cur && !G.so.kicks[0].length) { word = 'PENALTIES'; sub = 'Five each, then one each until it is settled.'; }
   else if (GD.big && SC_BIG[GD.big.k]) {
@@ -233,7 +235,7 @@ function scDrawHud(c) {
     let name = T.name; c.font = F(19, 800); while (name.length > 4 && c.measureText(name).width > 250) name = name.slice(0, -2).trimEnd() + '…';
     txt(c, name, X(40), 28, F(19, 800), '#f3ead6', al);
     txt(c, `Shots ${G.shots[s]} · on target ${G.sot[s]}${G.on[s] < 11 ? ` · ${G.on[s]} men` : ''}`, X(40), 49, F(12, 600), G.on[s] < 11 ? '#ffb070' : dim, al);
-    txt(c, String(G.score[s]), X(398), 47, F(40, 900), has ? T.light || '#fff' : '#f3ead6', 'center');
+    txt(c, String(scShownScore()[s]), X(398), 47, F(40, 900), has ? T.light || '#fff' : '#f3ead6', 'center');
     if (has) { c.fillStyle = T.color; c.fillRect(X(398) - 16, 53, 32, 4); }
   }
   c.save(); rr(c, 430, 6, 100, 54, 6); c.fillStyle = '#1c1512'; c.fill(); c.restore();

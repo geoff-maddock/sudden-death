@@ -25,7 +25,9 @@
 const SC_HANDS = { idle: 2, tap: .2, through: [6, 22, .9], full: .9, late: 1.3, press: 1.12, pressSta: 2.2, slideCd: .9, tackleCd: .6, aimHold: .4 };
 const SCI = { steer: [0, 0], aim: [0, 0], aimAt: -99, shoot: false, shootAt: 0, pass: false, passAt: 0, lob: false, press: false, last: -99, now: 0 };
 // the penalty: on target by power; saved when the keeper went the right way (more for an early dive), or stayed for one down the middle
-const SC_PEN = { aims: ['left', 'centre', 'right'], onT: { placed: .93, blast: .82 }, save: { early: .62, late: .42, mid: .72 }, blastK: .55, cpuAim: [.4, .2, .4], placed: .6, dive: [.4, .2, .4], early: .5, read: [.25, .4, .55], shootK: .012, keepK: .025 };
+// (an early dive that's right reaches the corner, save.early, but a kicker who sees it go may switch, read by skill: about
+// even against a Knight, a good gamble against a Squire, a poor one against an Archmage; staying in the centre is never early)
+const SC_PEN = { aims: ['left', 'centre', 'right'], onT: { placed: .93, blast: .82 }, save: { early: .7, late: .42, mid: .72 }, blastK: .55, cpuAim: [.4, .2, .4], placed: .6, dive: [.4, .2, .4], early: .5, read: [.25, .4, .55], shootK: .012, keepK: .025 };
 const scHandsOn = () => !!GD && GD.mode === 'play';
 // you're at the keys: something pressed or held in the last few seconds
 const scActive = () => scHandsOn() && (SCI.now - SCI.last < SC_HANDS.idle || SCI.shoot || SCI.pass || SCI.press || !!(SCI.steer[0] || SCI.steer[1]));
@@ -50,9 +52,16 @@ function scNearMine(after) {
 const scYoursNow = i => i >= 0 && scActive() && scMe() === i;
 // the way you steer now, or a moment ago (for a release just after you let go of the keys)
 function scSteerNow() { return SCI.steer[0] || SCI.steer[1] ? SCI.steer : SCI.now - SCI.aimAt < SC_HANDS.aimHold ? SCI.aim : [0, 0]; }
-// where your player runs while you steer: a few yards the way you push; when you don't, they stop
-function scSteerAim(p) {
-  const [sx, sy] = SCI.steer, n = hyp(sx, sy); if (!n) return [p.x, p.y, .4];
+// where your player runs while you steer: a few yards the way you push; with Press held and no steer, at the carrier
+// from the goal side (or where the CPU would send them, when the other side hasn't the ball); otherwise they stop
+function scSteerAim(p, i) {
+  const [sx, sy] = SCI.steer, n = hyp(sx, sy);
+  if (!n && SCI.press) {
+    const h = scHand(), c = h >= 0 ? L.pl[h] : null;
+    if (c && c.side !== p.side) { const gx = scHomeX(p.side), d = hyp(gx - c.x, c.y) || 1; return [c.x + c.vx * .25 + (gx - c.x) / d * 1.1, c.y + c.vy * .25 - c.y / d * 1.1, SC_HANDS.press]; }
+    const t = scAim(p, i); return [t[0], t[1], SC_HANDS.press];
+  }
+  if (!n) return [p.x, p.y, .4];
   return [p.x + sx / n * 5, p.y + sy / n * 5, SCI.press ? SC_HANDS.press : 1];
 }
 const scBallMine = () => GD.ph === 'live' && scHand() >= 0 && scHand() === scMe();
@@ -69,8 +78,10 @@ function scInput(o) {
     else if (!o.shoot && SCI.shoot) { SCI.shoot = false; r = GD.meter ? scLetGo() : ''; }
   }
   if ('pass' in o) {
-    if (o.pass && !SCI.pass) { SCI.pass = true; SCI.passAt = SCI.now; if (!scBallMine() && GD.ph === 'live') r = scHandTackle('stand'); else if (scBallMine()) GD.hold = { i: scHand(), t: 0 }; }
-    else if (!o.pass && SCI.pass) { SCI.pass = false; const t = SCI.now - SCI.passAt; GD.hold = null; if (scBallMine()) r = scHandPass(t >= SC_HANDS.tap ? t : 0); }
+    // (a release passes only when the press began with the ball at your feet: J held through a tackle that wins it, or
+    // until a pass reaches you, lets go of nothing)
+    if (o.pass && !SCI.pass) { SCI.pass = true; SCI.passAt = SCI.now; SCI.passBall = scBallMine(); if (!SCI.passBall && GD.ph === 'live') r = scHandTackle('stand'); else if (SCI.passBall) GD.hold = { i: scHand(), t: 0 }; }
+    else if (!o.pass && SCI.pass) { SCI.pass = false; const t = SCI.now - SCI.passAt; GD.hold = null; if (scBallMine() && SCI.passBall) r = scHandPass(t >= SC_HANDS.tap ? t : 0); SCI.passBall = false; }
   }
   if (o.lob) r = scBallMine() ? scHandLob() : '';
   if (o.act === 'switch' && GD.ph === 'live' && !scBallMine()) { L.me = scNearMine(scMe()); L.meAt = L.got; r = 'switch'; }
@@ -149,6 +160,8 @@ function scHandTackle(kind) {
 
 /* ---------- set pieces by hand ---------- */
 const SC_CHOICES = { corner: ['near', 'far', 'short'], free: ['shoot', 'cross', 'short'], throw: ['short', 'long'], penalty: ['left', 'centre', 'right'] };
+// a free kick in your own half is short or long (no shot, no cross from there)
+const scChoiceOpts = r => r.k === 'free' && scUp(r.side, r.at.x) < SC_RULES.len / 2 ? ['short', 'long'] : SC_CHOICES[r.k].slice();
 // a restart of yours waits for your pick (07-game.js asks, in You play)
 const scChoiceFor = r => scHandsOn() && r && r.side === GD.you && scOwn(SC_CHOICES, r.k);
 /* your pick: { pick } (one of SC_CHOICES[k]; a penalty's also { pow: 'placed' | 'blast' }). Returns '' when it was
@@ -156,7 +169,7 @@ const scChoiceFor = r => scHandsOn() && r && r.side === GD.you && scOwn(SC_CHOIC
 function scChoose(o) {
   const C = GD && GD.choice; o = o || {};
   if (!C) return 'Nothing to choose.';
-  if (!SC_CHOICES[C.k].includes(o.pick)) return `Pick one of: ${SC_CHOICES[C.k].join(', ')}.`;
+  if (!C.opts.includes(o.pick)) return `Pick one of: ${C.opts.join(', ')}.`;
   if (C.k === 'penalty' && o.pow != null && !scOwn(SC_PEN.onT, o.pow)) return 'The power is placed or blast.';
   GD.choice = null; GD.picked = { k: C.k, pick: o.pick, pow: o.pow || null };
   scTakeNow({ pick: o.pick, pow: o.pow || 'placed' });
@@ -168,10 +181,10 @@ const scPick3 = w => { const r = R(); return r < w[0] ? 'left' : r < w[0] + w[1]
 /* a penalty by kicker p against keeper g: o { aim, pow } (the kicker's, drawn when not given), d { dive, early } (the
    keeper's, drawn when not given). A CPU kicker who sees an early dive may switch to the other side (SC_PEN.read by
    skill). Returns { res: 'goal' | 'save' | 'miss', aim, pow, dive, early } */
-function scPenKick(p, g, o, d) {
+function scPenKick(p, g, o, d, first) {
   o = o || {}; d = d || {};
-  let aim = SC_PEN.aims.includes(o.aim) ? o.aim : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
-  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = d.early != null ? !!d.early : R() < SC_PEN.early;
+  let aim = SC_PEN.aims.includes(o.aim) ? o.aim : SC_PEN.aims.includes(first) ? first : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
+  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
   if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
   const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen, .5, .98);
   let res = R() < onT ? 'goal' : 'miss';

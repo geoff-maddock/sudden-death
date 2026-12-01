@@ -18,13 +18,17 @@ function scKey(e, down) {
   if (!down) {
     const held = SCHELD.delete(k);
     if (SC_KEYS[k]) { SCK.delete(k); scInput({ steer: scKeySteer() }); } else if (k === ' ') scInput({ shoot: false }); else if (k === 'j') scInput({ pass: false }); else if (k === 'shift') scInput({ press: false });
-    if (held) swallow(); return;
+    // (a Space let go over a focused button would press it: the game's too, while the pitch is on screen)
+    const ownKeys = SCP.cv.offsetParent !== null && !(e.target && e.target.closest && e.target.closest('textarea,select,input:not([type=checkbox]):not([type=button])')) && !(document.getElementById('modal') && !document.getElementById('modal').hidden);
+    if (held || ownKeys) swallow(); return;
   }
   if (SCHELD.has(k)) { swallow(); return; }
-  const live = GD.mode === 'play' && SCP.cv.offsetParent !== null && GD.ph === 'live';
-  if (!live || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target && e.target.closest && e.target.closest('input,textarea,select')) return;
+  // (while the pitch is on screen the game's keys are the game's, live or not: a Space never presses a focused button or
+  // ticks a box under it; a text field, a list or a box on top keeps its keys)
+  if (SCP.cv.offsetParent === null || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target && e.target.closest && e.target.closest('textarea,select,input:not([type=checkbox]):not([type=button])')) return;
   if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;
+  if (GD.mode !== 'play' || GD.ph !== 'live') { swallow(); return; }
   SCHELD.add(k);
   if (SC_KEYS[k]) { SCK.add(k); scInput({ steer: scKeySteer() }); }
   else if (k === ' ') scInput({ shoot: true });

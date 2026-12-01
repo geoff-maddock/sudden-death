@@ -93,6 +93,24 @@ async def main():
         t2 = await pg.evaluate(f"({{ act: wSC.L.pl[{tk['m']}].act, cd: wSC.L.pl[{tk['m']}].cd, hand: wSC.L.ball.st === 'feet' ? wSC.L.ball.h : -1, phase: wSC.phase, tackles: wSC.G.stat[0][wSC.L.pl[{tk['m']}].ri].tk }})")
         check(tk['me'] == tk['m'] and (t2['act'] == 'tackle' or t2['phase'] != 'live' or t2['hand'] != tk['c']) and t2['cd'] > 0,
               'J without the ball is a standing tackle by your player, the one nearest the ball', {'setup': tk, 'after': t2})
+        # (phase 2's review: a tackle that wins the ball, and J let go after it: the ball stays at your feet, no pass)
+        await pg.evaluate("__live(12)")
+        tw = await pg.evaluate("""(() => { const T = wSC.model.tackle, F = wSC.model.fouls; window.__tw = { stand: T.stand, k: T.k, fs: F.stand, behind: F.behind, tired: F.tired }; T.stand = 5; T.k = 0; F.stand = 0; F.behind = 0; F.tired = 0;
+          const c = __put(1, 6, 50, 0), m = __put(0, 6, 50.9, .3); for (let k = 1; k < 11; k++) if (k !== 6) __put(0, k, 20 + k, -25 + k * 4); wSC.give(c); return { c, m, me: wSC.me }; })()""")
+        await pg.keyboard.down('j'); await pg.evaluate("__run(.1)")
+        won = await pg.evaluate("({ h: wSC.L.ball.st === 'feet' ? wSC.L.ball.h : -1 })")
+        await pg.keyboard.up('j'); await pg.evaluate("__run(.1)")
+        aft = await pg.evaluate("(() => { const T = wSC.model.tackle, F = wSC.model.fouls; Object.assign(T, { stand: __tw.stand, k: __tw.k }); Object.assign(F, { stand: __tw.fs, behind: __tw.behind, tired: __tw.tired }); return { st: wSC.L.ball.st, k: wSC.L.ball.k, h: wSC.L.ball.h, rel: wSC.rel }; })()")
+        check(won['h'] == tw['m'] and aft['st'] == 'feet' and aft['h'] == tw['m'] and aft['k'] != 'pass',
+              'a tackle with J that wins the ball, then J let go: the ball stays at your feet (a release only passes when the press began with the ball)', {'won': won, 'after': aft})
+        # (and the pad: the Tackle button held through a won tackle, the pad redrawn for having the ball: still no pass)
+        await pg.evaluate("__live(12)")
+        pad = await pg.evaluate("""(() => { const T = wSC.model.tackle, F = wSC.model.fouls; Object.assign(T, { stand: 5, k: 0 }); Object.assign(F, { stand: 0, behind: 0, tired: 0 });
+          const c = __put(1, 6, 50, 0), m = __put(0, 6, 50.9, .3); for (let k = 1; k < 11; k++) if (k !== 6) __put(0, k, 20 + k, -25 + k * 4); wSC.give(c); wPitchPad();
+          const b = document.querySelector('#wPitchBtns [data-ppad="pass"]'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 3 })); __run(.1); return { m, label: b.textContent }; })()""")
+        await pg.wait_for_timeout(400)
+        pad2 = await pg.evaluate("(() => { __run(.1); const T = wSC.model.tackle, F = wSC.model.fouls; Object.assign(T, { stand: __tw.stand, k: __tw.k }); Object.assign(F, { stand: __tw.fs, behind: __tw.behind, tired: __tw.tired }); return { st: wSC.L.ball.st, h: wSC.L.ball.h, k: wSC.L.ball.k, side: document.getElementById('wPitchPad').dataset.side }; })()")
+        check(pad['label'] == 'Tackle' and pad2['st'] == 'feet' and pad2['h'] == pad['m'] and pad2['side'] == 'ball', 'the pad\'s Tackle held through a won tackle, the pad redrawn for the ball: the ball stays at your feet', {'pad': pad, 'after': pad2})
         await pg.evaluate("__live(12); (() => { const c = __put(1, 6, 60, 0); __put(0, 6, 58, 2); __put(0, 7, 50, 10); wSC.give(c); })()")
         a = await pg.evaluate("wSC.me")
         await key(pg, 'e')
@@ -102,6 +120,15 @@ async def main():
         await key(pg, 'd', .2)
         idle = await pg.evaluate("""(() => { const me = wSC.me, now = wSC.yoursNow(me); __run(2.6); const later = wSC.yoursNow(me); return { me, now, later, mine: wSC.me }; })()""")
         check(idle['now'] is True and idle['later'] is False, 'leave the keys and your player plays on by themselves (the CPU takes over until you press again)', idle)
+
+        # (phase 2's review: Shift held presses the carrier, it doesn't freeze your player)
+        await pg.evaluate("__live(12)")
+        pr = await pg.evaluate("(() => { const c = __put(1, 6, 60, 0), m = __put(0, 6, 50, 0); for (let k = 1; k < 11; k++) if (k !== 6) __put(0, k, 20 + k, -25 + k * 4); wSC.give(c); wSC.L.pl[c].stun = 9; return { c, m, x0: wSC.L.pl[m].x, y0: wSC.L.pl[m].y, d0: Math.hypot(wSC.L.pl[c].x - wSC.L.pl[m].x, wSC.L.pl[c].y - wSC.L.pl[m].y), s0: wSC.L.pl[m].sta }; })()")
+        await pg.keyboard.down('Shift'); await pg.evaluate("__run(.8)")
+        pr2 = await pg.evaluate(f"(() => {{ const c = wSC.L.pl[{pr['c']}], m = wSC.L.pl[{pr['m']}]; c.stun = 0; return {{ d1: Math.hypot(c.x - m.x, c.y - m.y), moved: Math.hypot(m.x - {pr['x0']}, m.y - {pr['y0']}), v: Math.hypot(m.vx, m.vy), me: wSC.me, s1: m.sta, h: wSC.L.ball.st === 'feet' ? wSC.L.ball.h : -1 }}; }})()")
+        await pg.keyboard.up('Shift')
+        check(pr2['me'] == pr['m'] and pr2['moved'] > 3 and pr2['d1'] < pr['d0'] - 3 and pr2['s1'] < pr['s0'],
+              'Shift held: your player runs at the carrier to close them down (and tires for it), not stand still', {'before': pr, 'after': pr2})
 
         # ---------- a set piece of yours waits for your pick, and the pick is taken ----------
         await pg.evaluate("__live(12); (() => { const B = wSC.L.ball; Object.assign(B, { st: 'free', h: -1, x: 99.6, y: 20, z: 0, vx: 8, vy: 0, vz: 0, k: 'loose', from: -1, to: -1, skip: -1 }); wSC.L.last = 1; })()")
@@ -125,6 +152,14 @@ async def main():
         else:
             check(pen['choice'] is not None, 'a foul by them in their box gives you a penalty on a card (or another restart of yours on its card)', pen)
 
+        # (phase 2's review: a free kick of yours in your own half offers a short or a long ball, not a shot or a cross)
+        fk = await pg.evaluate("""(() => { __live(12); const G = wSC.G, L = wSC.L; Object.assign(L.ball, { st: 'dead', h: -1, x: 30, y: 5, z: 0, vx: 0, vy: 0, vz: 0, k: '' }); G.restart = { k: 'free', side: 0, at: { x: 30, y: 5 }, why: 'test' }; Object.assign(wSC.GD, { ph: 'dead', t: 0, deadT: .1, sub: null });
+          for (let t = 0; t < 90 && !wSC.choice; t++) __run(1 / 30); const ch = wSC.choice; let why = 'no card', ball = null;
+          if (ch && ch.opts.includes('long')) { why = wSC.choose({ pick: 'long' }); ball = { z: L.ball.z, vz: L.ball.vz, k: L.ball.k, to: L.ball.to, tx: L.ball.tx }; }
+          return { opts: ch && ch.opts, why, ball }; })()""")
+        check(fk['opts'] == ['short', 'long'] and fk['why'] == '' and fk['ball'] and fk['ball']['vz'] > 0 and fk['ball']['tx'] > 45,
+              'a free kick of yours in your own half: short or long, and long is a ball in the air up the pitch', fk)
+
         # ---------- the shoot-out by hand: your kick by the card, their kick by a swipe ----------
         so = await pg.evaluate("""(() => { for (let n = 0; n < 4000 && wSC.phase !== 'so' && wSC.phase !== 'over'; n++) { wSC.G.score[0] = wSC.G.score[1] = 0; if (wSC.phase === 'take' && wSC.choice) wSC.choose({ pick: wSC.choice.opts[0] }); wSC.run(1e6); __run(.1); }
           for (let t = 0; t < 4 && !(wSC.so && wSC.so.wait); t += .1) __run(.1); return { phase: wSC.phase, so: wSC.so }; })()""")
@@ -141,6 +176,25 @@ async def main():
         check(dv and dv['wait'] == 'dive' and k2['last'] and k2['last']['side'] == 1 and k2['last']['dive'] == 'left' and k2['last']['early'] is True,
               'their kick: a long swipe up the pitch is an early dive to the left, and the keeper goes that way', {'wait': dv, 'kick': k2['last']})
 
+        # (phase 2's review: while the pitch is up the game's keys are the game's: Space on a focused button or box at a dead ball does nothing else)
+        await pg.evaluate("wPitchGame({ mode: 'play', seed: 77 }); wSC.pause(true); __live(20); (() => { const G = wSC.G, L = wSC.L; Object.assign(L.ball, { st: 'dead', h: -1, x: 40, y: 32.5, z: 0, vx: 0, vy: 0, vz: 0, k: '' }); G.restart = { k: 'throw', side: 1, at: { x: 40, y: 32.5 }, why: 'test' }; Object.assign(wSC.GD, { ph: 'dead', t: 0, deadT: 9 }); window.__g = wSC.G; })()")
+        sp = []
+        for sel in ('#wPitchAgain', '#wPitchOff'):
+            await pg.focus(sel); y0 = await pg.evaluate("[scrollY, document.getElementById('wPitchOff').checked]")
+            await pg.keyboard.press(' ')
+            sp.append(await pg.evaluate(f"({{ same: wSC.G === __g, scroll: scrollY === {y0[0]}, box: document.getElementById('wPitchOff').checked === {str(y0[1]).lower()}, focus: document.activeElement && document.activeElement.id }})"))
+        check(all(x['same'] and x['scroll'] and x['box'] for x in sp), 'Space at a dead ball with a bar button or box focused is the game\'s: no new match, no scroll, the box unchanged', sp)
+        ov = await pg.evaluate("(() => { wSC.onOver && 0; const G = wSC.G; G.over = null; for (let i = 0; i < 5; i++) wSC.card(1, G.lineup[1][i + 1], 'r'); wSC.GD.ph = 'over'; wSC.onOver && wSC.onOver(wSC.summary()); return { score: G.over.score, played: G.over.played, strip: W_SB_HTML.pitch(), focus: document.activeElement && document.activeElement.id, shown: wSC.shownScore }; })()")
+        check(ov['score'] == [3, 0] and '<strong>3</strong>' in ov['strip'] and ov['shown'] == [3, 0] and ov['focus'] != 'wPitchAgain',
+              'a short side\'s match shows the award (3-0) on the strip and the board, and the end doesn\'t put the focus on Another match', ov)
+        # (the half and offside on the bar apply from the next match, and the note says so)
+        await pg.evaluate("wPitchGame({ mode: 'watch', seed: 78 }); wSC.pause(true)")
+        await pg.select_option('#wPitchMins', '6')
+        hm = await pg.evaluate("({ mins: wSC.G.mins, note: document.getElementById('wPitchNote').textContent, title: document.getElementById('wPitchMins').title + ' ' + document.getElementById('wPitchOff').parentElement.title })")
+        await pg.select_option('#wPitchMins', '4')
+        check(hm['mins'] == 4 and 'next match' in hm['note'] and 'next match' in hm['title'], 'changing the half on the bar mid-match leaves this match as it is, and says it applies from the next', hm)
+        await pg.evaluate("wLeavePitch()")
+
         # ---------- at phone width: the pad's stick and buttons, and nothing scrolls sideways ----------
         ph = await br.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
         ph.on('pageerror', lambda e: errs.append('phone: ' + str(e)))
@@ -155,8 +209,8 @@ async def main():
         st = await ph.evaluate("""(() => { wSC.pause(true); const r = document.getElementById('wPitchStick').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; })()""")
         await ph.evaluate(f"""(() => {{ const el = document.getElementById('wPitchStick'), at = (t, x, y) => el.dispatchEvent(new PointerEvent(t, {{ bubbles: true, pointerId: 7, clientX: x, clientY: y }}));
           at('pointerdown', {st['x']}, {st['y']}); at('pointermove', {st['x']} + {st['w']} * .45, {st['y']}); }})()""")
-        stk = await ph.evaluate("({ me: wSC.me, yours: wSC.yoursNow(wSC.me) })")
-        check(stk['me'] >= 0 and stk['yours'], 'the stick steers your player', stk)
+        stk = await ph.evaluate("(() => { const me = wSC.me, p = wSC.L.pl[me], x0 = p.x, y0 = p.y; const dt = 1 / 30; for (let t = 0; t < 24; t++) { wSC.now += dt; wSC.tick(dt); } return { me, yours: wSC.yoursNow(me), dx: wSC.L.pl[me].x - x0, dy: wSC.L.pl[me].y - y0, mine: wSC.me === me }; })()")
+        check(stk['me'] >= 0 and stk['yours'] and stk['dx'] > 2 and abs(stk['dy']) < stk['dx'] * .6, 'the stick steers your player the way it is pushed (right is up the pitch, to the right)', stk)
 
         check(not errs, 'no page errors', errs[:5])
         await br.close()

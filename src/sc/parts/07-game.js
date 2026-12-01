@@ -159,7 +159,7 @@ function scSetPiece() {
 // the taker takes it (pk: your pick from the card, in You play; a restart of yours waits for one)
 function scTakeNow(pk) {
   const r = G.restart; if (!r) return scGo('live');
-  if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: SC_CHOICES[r.k].slice() }; return; }
+  if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: scChoiceOpts(r) }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
   // (the taker faces into the pitch, so the ball at their feet is in it)
@@ -199,7 +199,10 @@ function scTakeNow(pk) {
   };
   const short = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 20), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .3); if (j >= 0) return scPassTo(h, j, 'feet'); tap(); return true; };
   if (k === 'corner' && pk) return pk.pick === 'short' ? short() : cross(pk.pick === 'near');
-  if (k === 'free' && pk) { if (pk.pick === 'shoot') { tap(); return scShoot(h, 'fk'); } return pk.pick === 'cross' ? cross() : short(); }
+  // (a long ball: in the air to the furthest teammate up the pitch who is onside and has room)
+  const long = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && scUp(s, L.pl[j].x) <= L.line[s]), j => scUp(s, L.pl[j].x) * .05 + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 10) * .08);
+    if (j < 0) return short(); const q = L.pl[j]; return scPassTo(h, j, 'air', q.x + dir * 3, q.y); };
+  if (k === 'free' && pk) { if (pk.pick === 'shoot') { tap(); return scShoot(h, 'fk'); } return pk.pick === 'cross' ? cross() : pk.pick === 'long' ? long() : short(); }
   if (k === 'corner') {
     if (G.skill[s] >= 1 && R() < .2) { const j = best(mates.filter(j => hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 15), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y)); if (j >= 0) return scPassTo(h, j, 'feet'); }
     return cross();
