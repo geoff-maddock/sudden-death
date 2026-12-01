@@ -4,7 +4,8 @@
    Feats: every champion has one (W_UMB8J.feats), optional, never a wall. Meet it, or win at the first try, and the
    piece is won WELL (WG.umbral.well[piece]). The kinds:
      brink     the card game: win with your team on its last legs (a quarter of its HP or less, as the match is won)
-     margin    win by N or more (baseball by 4, hockey by 3: more than their condition asks)
+     margin    win by N or more (baseball by 4, hockey by 3: more than their condition asks; jousting by 3 points, soccer
+               by 2 goals)
      night     win after dark
      nopowers  win with your side's powers off (golf, bowling, curling: the champion's card has the choice; it reaches the
                engine as powers: [false, true], and the game remembers it in its ref)
@@ -37,8 +38,9 @@ const W_UMB8J = {
     lanes: { k: 'nopowers', n: 'win with your side\'s powers off' },
     shed: { k: 'nopowers', n: 'win with your side\'s powers off' },
     lists: { k: 'margin', by: 3, n: 'win by three points or more' },
+    pitch: { k: 'margin', by: 2, n: 'win by two goals or more' },
   },
-  kinds: ['unadir_ball', 'unadirgf', 'unbox', 'unadirbk', 'unadirhk', 'unadirgl', 'unadirbl', 'unadircr', 'unadirjt'],
+  kinds: ['unadir_ball', 'unadirgf', 'unbox', 'unadirbk', 'unadirhk', 'unadirgl', 'unadirbl', 'unadircr', 'unadirjt', 'unadirsc'],
   // each piece's boon on the dark side: [held, won well]
   boons: {
     card: { n: 'Every card match on this side starts with Block', v: [4, 8], u: 'Block' },
@@ -52,6 +54,8 @@ const W_UMB8J = {
     hockey: { n: 'The shadows never hunt two steps at a time', v: [1, 1], u: '' },
     // (issue #117, phase 11: the cold on a dark ground takes its HP every so many steps, not every W_UMB4.cold.steps)
     jousting: { n: 'The cold on the dark grounds bites only every few steps', v: [3, 4], u: 'steps' },
+    // (issue #122, phase 11: a guard's card match starts with Strength)
+    soccer: { n: 'A guard\'s match starts with Strength', v: [1, 2], u: 'Strength' },
   },
   edgeBlock: 10,
   pend: null, nopowNext: 0, winHp: null,
@@ -167,6 +171,7 @@ onHook('fightStart', () => {
   const card = wUmbBoon('card'); if (card) { gainBlock(card, true); log(`The Cracked Card: ${card} Block.`, 'sys'); }
   if (W.kind === 'shadow') { const c = wUmbBoon('curling'); if (c) { gainBlock(c, true); log(`The Sunken Stone: ${c} Block against the shadows.`, 'sys'); } }
   if (W.kind === 'uguard') { const k = wUmbBoon('bowling'); if (k) { for (const e of B.enemies) { e.hp = Math.max(1, Math.round(e.hp * (1 - k / 100))); } log(`The Drowned Pin: the guards start ${k}% down.`, 'sys'); } }
+  if (W.kind === 'uguard') { const s = wUmbBoon('soccer'); if (s) { addSt(B.P, 'str', s); log(`The Frozen Whistle: your team starts with ${s} Strength against the guard.`, 'sys'); } }
   // the Seal's card round: a card piece won well starts it with Block
   if (W.kind === 'nadir' && W.ref && W.ref.id === 'finale' && wUmbWell('card') && W_NADIR.finale && !W_NADIR.finale.engine) { gainBlock(W_UMB8J.edgeBlock, true); log(`The Cracked Card, won well: ${W_UMB8J.edgeBlock} Block.`, 'sys'); }
 });

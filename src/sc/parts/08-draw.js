@@ -61,6 +61,7 @@ function scDraw(c) {
   scDrawHud(c);
   scDrawPowers(c);
   if (G.ground) scDrawSnow(c);
+  if (G.hex) scDrawHex(c);
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
@@ -154,7 +155,7 @@ function scDrawPitch(c) {
   c.fillStyle = '#5a4030'; c.fillRect(st.x - 46, st.y - 6, 34, 6);
   c.fillStyle = '#26201c'; rr(c, st.x - 8, st.y - 18, 16, 18, 3); c.fill(); c.fillRect(st.x - 2, st.y - 34, 4, 16);
   c.fillStyle = '#ff9a3a'; c.fillRect(st.x - 4, st.y - 10, 8, 5);
-  c.save(); c.font = `800 10px ${SC_FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(40,60,80,.65)'; try { c.letterSpacing = '3px'; } catch (e) {} c.fillText('THE HOARFROST PITCH', SC_X0, scScr(L0 / 2, hw).y + 22); c.restore();
+  c.save(); c.font = `800 10px ${SC_FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(40,60,80,.65)'; try { c.letterSpacing = '3px'; } catch (e) {} c.fillText(G.sign || 'THE HOARFROST PITCH', SC_X0, scScr(L0 / 2, hw).y + 22); c.restore();
 }
 // the stove's smoke, live
 function scDrawSmoke(c) {
@@ -194,7 +195,7 @@ function scDrawRuns(c) {
 // a slide or a fall: low, legs out
 const SC_DOWN = { drop: 4, lean: .9, legL: { a: 1.1, lift: .3 }, legR: { a: -.5, lift: 0 } };
 const SC_KICK = { lean: -.15, legR: { a: -1, lift: .35 }, legL: { a: .15, lift: 0 } }, SC_WIND = { lean: .1, legR: { a: .7, lift: .25 }, legL: { a: -.1, lift: 0 } };
-function scKeeperTeam(s) { const T = G.teams[s]; return { color: s ? '#4ab86a' : '#e0c23a', light: '#1c1612', short: T.short }; }
+function scKeeperTeam(s) { const T = G.teams[s]; return { color: s ? '#4ab86a' : '#e0c23a', light: '#1c1612', short: T.short, shade: !!T.shade }; }
 function scDrawPlayers(c) {
   const h = scHand(), me = scHandsOn() && (GD.ph === 'live' || GD.ph === 'take' || GD.ph === 'set') ? scMe() : -1, U = GD.ph === 'so' ? GD.so.cur : null;
   const list = L.pl.map((p, i) => ({ p, i })).filter(o => !o.p.off).sort((a, b) => a.p.y - b.p.y);

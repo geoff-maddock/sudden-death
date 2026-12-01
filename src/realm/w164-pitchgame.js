@@ -263,6 +263,8 @@ wPitchBarNote = function () {
   $('wPitchAutoL').hidden = !(WSC && !WSC.over && wSC.mode === 'manage'); $('wPitchAuto').checked = wSC.autoSubs;
   $('wPitchModes').querySelector('[data-pmode="manage"]').hidden = !real;
   if (real && !live && WSC.msg) $('wPitchNote').textContent = WSC.msg;
+  // (a real match is no exhibition: the line under the bar says so only for one; issue #122, phase 11)
+  if (live) $('wPitchNote').textContent = $('wPitchNote').textContent.replace(' An exhibition: nothing is won or lost.', '');
 };
 const wW164LeavePitch = wLeavePitch;
 wLeavePitch = function () { if (wPitchWorld()) return wPitchLeaveGame(); wPitchModeBack(); wW164LeavePitch(); if (WG) { wSave(); wDrain(); } };

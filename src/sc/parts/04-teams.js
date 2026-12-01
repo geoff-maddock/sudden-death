@@ -60,13 +60,16 @@ function scTeam(t) {
     const n = String(p.n || p.kind || 'Player');
     return { n, kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind), pw: p.pw !== undefined && scPwOk(p.pw) ? scPwNorm(p.pw) : scPwByName(n),
       // (a piece of gear: its name, and the effects the engine reads, 14-kit.js; the ratings above are the player's own)
-      ...(p.gear && typeof p.gear === 'object' ? { gear: String(p.gear.name || p.gear.id || ''), gid: String(p.gear.id || ''), gx: scGx(p.gear.fx) } : {}) };
+      ...(p.gear && typeof p.gear === 'object' ? { gear: String(p.gear.name || p.gear.id || ''), gid: String(p.gear.id || ''), gx: scGx(p.gear.fx) } : {}),
+      // (an ultimate of their own: 16-umbral.js)
+      ...(typeof p.ult === 'string' ? { ult: p.ult } : {}) };
   });
   const form = scOwn(SC_FORM, t.form) ? t.form : SC_FORM0;
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,
   // each spot the best fit left; the rest of the roster is the bench)
   let spot = scSpotOk(t.spot, roster.length) ? t.spot.slice() : scAutoSpots(roster, form);
-  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {});
+  // (shade: an Umbral side, drawn in shadow: 16-umbral.js)
+  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {}, t.shade ? { shade: 1 } : {});
 }
 // the coach's eleven for formation form from the first eleven of a roster: spot indexes in the formation's order
 function scAutoSpots(roster, form) {

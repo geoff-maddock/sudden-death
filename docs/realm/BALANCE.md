@@ -2471,6 +2471,41 @@ fours, with an unhorsing in most matches). Hollow Mounts takes the most, about 9
 run of 400 a row) the champion as played reads 25.3%, on the band's top edge (about 2.5 points of noise). `W_JTG.oppBonus[4]`, the hexes and
 the Lich's hands are kept.
 
+### Umbral: soccer (#122, phase 11)
+
+Measured in the page with the engine alone (`wSC.simMatch` on the options the Realm sends: your eleven from a journey's
+four at level 3 (werewolf, goblin, minotaur, dwarf) with call-ups filling the rest, playing as a Knight with no potions,
+as Simulate does; the Nadir eleven at level parity; the standard match, offside on, powers on, the ground off; their full
+bag). `Math.random` is seeded in the page, so every run draws the same squads, and row i of every column plays match i
+on the same seed (paired; still about ±3.5 points of noise on a difference at 500, since a different choice sends a
+match its own way). Phase 12's lab measures it again.
+
+**The Lich.** Decisions were worth nothing, or less: a sharper row of its own (less noise, a wider look, a readier shot)
+lost 4.7 points to the Archmage's (you won 40.7% against it, 36.0% against the Archmage, 300 a row), and the
+Archmage's row reading your side more often lost 3.7 (39.7%). With powers on, a CPU's choices matter little (an
+Archmage beats a Knight about 50 to 54% with powers on, 61% without). Kept: the Lich chooses as an Archmage does, and
+its side plays with surer feet and hands all match (`SC_LICH.fx`, raw in the effects: shots on target +0.06, its passes
+cut out 0.06 less, its keeper +0.05), as the Lists' Lich rides with surer hands.
+
+| your win, 500 a row | 1 point, hands .05 | **2 points, hands .05** | 1 point, hands .06 | **2 points, hands .06 (kept)** |
+|---|---|---|---|---|
+| tier 3, a rival as the world sets it | 43.0% | 43.0% | 43.0% | 43.0% |
+| the Nadir eleven, an Archmage, no hexes | 39.8% | 36.4% | 39.8% | 36.4% |
+| the Nadir eleven, the Lich, no hexes | 30.0% | 25.0% | 25.8% | 27.8% |
+| Grave Cold (you tire 1.3 times as fast) | 23.2% | 26.2% | 23.6% | 26.4% |
+| The Blind Referee (your tackles fouls 1.8 times as often) | 30.2% | 25.0% | 27.8% | 25.8% |
+| The Shrouded Goal (their keeper +0.06) | 26.0% | 24.2% | 24.2% | 25.8% |
+| The Grave Turf (your passes cut out 0.06 more) | 26.8% | 26.8% | 25.4% | 21.2% |
+| **the champion as played, one hex a try (each in turn)** | 27.0% | 25.2% | 20.6% | **21.8%** |
+| two hexes (the finale's round) | 20.8% | 22.8% | 20.6% | 20.4% |
+
+Kept: `W_SCG.oppBonus[4] = 2` and the stronger hands. The Lich is 8 to 14 points harder than the Archmage across the
+columns (the other engines' Lichs are 8 to 12), the champion as played about 22%, inside the 15 to 25% band, and the
+finale's two hexes about 20%. No hex takes more than about 6 points from the Lich's row; Grave Cold and The Grave Turf
+read the most, The Blind Referee the least (a whistled side gives away more free kicks, and a free kick is worth little
+to the bot). The Nadir eleven: a lich in goal (Old Lantern), the champion up front (Ingrid Hale, a gorgon, two points
+more, her own ultimate, The White-Out), in a 4-4-2 that presses.
+
 ### Umbral: bowling (#99, 4g)
 
 `python3 test/realm_lanes_lab.py N '' umbral` (the Umbral part of the bowling lab). Games as Simulate plays the Drowned

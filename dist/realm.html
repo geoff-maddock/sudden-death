@@ -51103,13 +51103,16 @@ function scTeam(t) {
     const n = String(p.n || p.kind || 'Player');
     return { n, kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind), pw: p.pw !== undefined && scPwOk(p.pw) ? scPwNorm(p.pw) : scPwByName(n),
       // (a piece of gear: its name, and the effects the engine reads, 14-kit.js; the ratings above are the player's own)
-      ...(p.gear && typeof p.gear === 'object' ? { gear: String(p.gear.name || p.gear.id || ''), gid: String(p.gear.id || ''), gx: scGx(p.gear.fx) } : {}) };
+      ...(p.gear && typeof p.gear === 'object' ? { gear: String(p.gear.name || p.gear.id || ''), gid: String(p.gear.id || ''), gx: scGx(p.gear.fx) } : {}),
+      // (an ultimate of their own: 16-umbral.js)
+      ...(typeof p.ult === 'string' ? { ult: p.ult } : {}) };
   });
   const form = scOwn(SC_FORM, t.form) ? t.form : SC_FORM0;
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,
   // each spot the best fit left; the rest of the roster is the bench)
   let spot = scSpotOk(t.spot, roster.length) ? t.spot.slice() : scAutoSpots(roster, form);
-  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {});
+  // (shade: an Umbral side, drawn in shadow: 16-umbral.js)
+  return Object.assign({ name: String(t.name || 'Club'), short: String(t.short || 'CLB'), color: t.color || '#888', light: t.light || '#eee', form, roster, spot }, typeof t.tac === 'string' ? { tac: t.tac } : {}, t.shade ? { shade: 1 } : {});
 }
 // the coach's eleven for formation form from the first eleven of a roster: spot indexes in the formation's order
 function scAutoSpots(roster, form) {
@@ -52323,6 +52326,7 @@ function scDraw(c) {
   scDrawHud(c);
   scDrawPowers(c);
   if (G.ground) scDrawSnow(c);
+  if (G.hex) scDrawHex(c);
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
@@ -52416,7 +52420,7 @@ function scDrawPitch(c) {
   c.fillStyle = '#5a4030'; c.fillRect(st.x - 46, st.y - 6, 34, 6);
   c.fillStyle = '#26201c'; rr(c, st.x - 8, st.y - 18, 16, 18, 3); c.fill(); c.fillRect(st.x - 2, st.y - 34, 4, 16);
   c.fillStyle = '#ff9a3a'; c.fillRect(st.x - 4, st.y - 10, 8, 5);
-  c.save(); c.font = `800 10px ${SC_FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(40,60,80,.65)'; try { c.letterSpacing = '3px'; } catch (e) {} c.fillText('THE HOARFROST PITCH', SC_X0, scScr(L0 / 2, hw).y + 22); c.restore();
+  c.save(); c.font = `800 10px ${SC_FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(40,60,80,.65)'; try { c.letterSpacing = '3px'; } catch (e) {} c.fillText(G.sign || 'THE HOARFROST PITCH', SC_X0, scScr(L0 / 2, hw).y + 22); c.restore();
 }
 // the stove's smoke, live
 function scDrawSmoke(c) {
@@ -52456,7 +52460,7 @@ function scDrawRuns(c) {
 // a slide or a fall: low, legs out
 const SC_DOWN = { drop: 4, lean: .9, legL: { a: 1.1, lift: .3 }, legR: { a: -.5, lift: 0 } };
 const SC_KICK = { lean: -.15, legR: { a: -1, lift: .35 }, legL: { a: .15, lift: 0 } }, SC_WIND = { lean: .1, legR: { a: .7, lift: .25 }, legL: { a: -.1, lift: 0 } };
-function scKeeperTeam(s) { const T = G.teams[s]; return { color: s ? '#4ab86a' : '#e0c23a', light: '#1c1612', short: T.short }; }
+function scKeeperTeam(s) { const T = G.teams[s]; return { color: s ? '#4ab86a' : '#e0c23a', light: '#1c1612', short: T.short, shade: !!T.shade }; }
 function scDrawPlayers(c) {
   const h = scHand(), me = scHandsOn() && (GD.ph === 'live' || GD.ph === 'take' || GD.ph === 'set') ? scMe() : -1, U = GD.ph === 'so' ? GD.so.cur : null;
   const list = L.pl.map((p, i) => ({ p, i })).filter(o => !o.p.off).sort((a, b) => a.p.y - b.p.y);
@@ -53357,6 +53361,8 @@ function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if 
 // is in that spot: a substitute brings none of it on)
 function scFxNow() {
   SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)]; SC_FXP = [];
+  // (the Umbral's hexes, whether or not the match has powers: 16-umbral.js)
+  if (G && (G.hex || G.lich)) scHexFx();
   if (!G || !G.powers || !G.fxs || !L) return;
   // (a player who leaves, subbed off or sent off, takes their curse with them, and a power only for its caster; a
   // power for the whole side stays its side's)
@@ -53417,7 +53423,8 @@ function scUltOpt(s, i) {
   if (!scPowOn(s) || !L) return null;
   const p = L.pl[i]; if (!p || p.side !== s || p.off) return null;
   const m = G.teams[s].roster[p.ri]; if (!m.pw) return null;
-  const U = scUltOf(p.kind);
+  // (a player's own ultimate, the Nadir champion's: 16-umbral.js)
+  const U = (typeof m.ult === 'string' && SC_ULT_OWN[m.ult]) || scUltOf(p.kind);
   const why = GD.ph !== 'live' ? 'Only in live play.' : G.ultUsed[s] ? 'One ultimate a match.' : G.song[s] < SC_SONG.ult ? 'The song isn\'t loud enough yet.' : '';
   return { i, ri: p.ri, n: p.n, id: U.id, name: U.n, desc: U.desc, ok: !why, why };
 }
@@ -53784,6 +53791,74 @@ function scGndPassV(h, d, tx, ty) {
 }
 // the snow in words, for the panel
 const scSnowWord = () => { const f = G.ground ? G.ground.fall : 0; return f < .08 ? 'no snow' : f < .35 ? 'light snow' : f < .65 ? 'snow' : 'heavy snow'; };
+/* The Hoarfrost Pitch in the Umbral (issue #122, phase 11), as the Lists' 15-umbral.js and the rink's 16-umbral.js: the
+   Lich, the hexes, and a player's own ultimate. Nothing here runs unless a match asks for it: with no hexes, no Lich and
+   no player's own ultimate, the engine plays exactly as before (same seed, same match).
+   The Lich (opts.skill 3 for a side). Its side's G.skill stays 2, an Archmage's, so every table read by skill keeps its
+   three rows; G.lich[s] = 1 marks it (plain JSON, kept with the match). It chooses as an Archmage does (SC_LICH, through
+   06-cpu.js's scCpu, is an Archmage's row: a sharper row of its own, and reading your side more often, both measured
+   worse than the Archmage's with powers on), and its side plays with surer feet and hands (SC_LICH.fx, merged into
+   the effects all match: shots on target more often, passes harder to cut out, its keeper a little surer), as the
+   Lists' Lich rides with surer hands.
+   Hexes (opts.hexes: ids in SC_HEX; G.hex = { ids, on }, plain JSON, so a kept match keeps them). Each works against one
+   side, G.hex.on (opts.hexOn, 0 by default: yours), merged into the effects every part reads (scFxNow: scHexFx), so
+   Play, Manage, the CPU and Simulate all play with them:
+     gravecold    Grave Cold: that side's players tire SC_HEX.gravecold.tire times as fast
+     blindref     The Blind Referee: that side's tackles are fouls SC_HEX.blindref.foul times as often
+     shroudgoal   The Shrouded Goal: that side's shots go in SC_HEX.shroudgoal.save less (the other side's keeper)
+     graveturf    The Grave Turf: that side's passes are cut out SC_HEX.graveturf.cut more
+   The hexes are named before the kick-off (the status line) and on the pitch all match, under the scoreboard.
+   A player's own ultimate (a roster member sent with { ult: id }, an id in SC_ULT_OWN): cast in place of their kind's.
+   The Rimed Pitch's champion brings one; so does the champion redeemed after the Seal.
+   An umbral form (a team sent with shade: 1, 04-teams.js keeps it): that side's players are drawn in shadow
+   (src/figures/figures.js), the keeper too. opts.sign names the ground on the board behind the far touchline (G.sign). */
+// (an Archmage's choices, and its side's surer feet and hands all match, as the Lists' Lich rides with surer hands: raw,
+// in the effects)
+const SC_LICH = Object.assign({}, SC_CPU[2], { fx: { aim: .06, safe: -.06, save: .05 } });
+const SC_HEX = {
+  gravecold: { n: 'Grave Cold', d: 'The cold of the dark pitch gets into your legs: your players tire 30% faster.', tire: 1.3 },
+  blindref: { n: 'The Blind Referee', d: 'The referee sees only what they want: your tackles are called as fouls nearly twice as often.', foul: 1.8 },
+  shroudgoal: { n: 'The Shrouded Goal', d: 'A shroud hangs in their goalmouth: your shots go in less.', save: .06 },
+  graveturf: { n: 'The Grave Turf', d: 'The ball dies on the dead grass: your passes are cut out more.', cut: .06 },
+};
+// a player's own ultimate (the Nadir champion's), apart from the kinds' SC_ULT
+const SC_ULT_OWN = {
+  whiteoutsc: scUl('whiteoutsc', 'The White-Out', 'A white-out comes down over their goal: their keeper can barely see, your shots are harder to keep out, and the striker who called it runs through anything.', { blind: .5, shot: .06 }, { guard: -1.2, spd: 1.1 }),
+};
+for (const id in SC_ULT_OWN) SC_ULT_BY[id] = SC_ULT_OWN[id];
+const SC_W16 = { start: scStart };
+scStart = function (opts) {
+  const o = opts || {}, sk = Array.isArray(o.skill) ? o.skill : [o.skill, o.skill], lich = [0, 1].map(s => +sk[s] === 3 ? 1 : 0);
+  const g = SC_W16.start(lich[0] || lich[1] ? Object.assign({}, o, { skill: sk.map(k => +k === 3 ? 2 : k) }) : o);
+  if (!G || G.yard) return g;
+  if (lich[0] || lich[1]) { G.lich = lich; scFxNow(); }
+  // (the ground's name on the board behind the far touchline: the Rimed Pitch's, not the Hoarfrost's)
+  if (typeof o.sign === 'string' && o.sign) G.sign = o.sign.toUpperCase().slice(0, 32);
+  const hx = (Array.isArray(o.hexes) ? o.hexes : []).filter((k, i, a) => scOwn(SC_HEX, k) && a.indexOf(k) === i);
+  if (hx.length) { G.hex = { ids: hx, on: o.hexOn === 1 ? 1 : 0 }; scFxNow(); GD.msg = `${GD.msg} Hexes on ${G.teams[G.hex.on].name}: ${scHexNames()}.`; }
+  return g;
+};
+const scHexHas = id => !!(G && G.hex && G.hex.ids.includes(id));
+const scHexNames = () => G && G.hex ? G.hex.ids.map(k => SC_HEX[k].n).join(', ') : '';
+const scHexLine = () => G && G.hex && G.teams ? `Hexes on ${G.teams[G.hex.on].short || G.teams[G.hex.on].name}: ${scHexNames()}` : '';
+// the Lich's sharper feet and hands, then the hexes, into the effects (raw, not a power's strength): a hex against
+// G.hex.on, or for the other side against it
+function scHexFx() {
+  if (G.lich) for (const s of [0, 1]) if (G.lich[s]) for (const k in SC_LICH.fx) SC_FXS[s][k] += SC_LICH.fx[k];
+  if (!G.hex) return;
+  const on = G.hex.on, F = SC_FXS[on], O = SC_FXS[1 - on], H = SC_HEX;
+  if (scHexHas('gravecold')) F.tire *= H.gravecold.tire;
+  if (scHexHas('blindref')) F.foul *= H.blindref.foul;
+  if (scHexHas('shroudgoal')) O.save += H.shroudgoal.save;
+  if (scHexHas('graveturf')) O.cut += H.graveturf.cut;
+}
+// the hexes on the pitch, under the scoreboard (08-draw.js calls it)
+function scDrawHex(c) {
+  if (!G.hex || GD.ph === 'over') return;
+  const w = scHexLine(); c.font = `700 12px ${SC_FONT}`; const tw = c.measureText(w).width + 16, y = G.ground ? 92 : 70;
+  c.save(); rr(c, 480 - tw / 2, y, tw, 18, 9); c.fillStyle = 'rgba(30,18,44,.85)'; c.fill(); c.strokeStyle = '#a080d0'; c.lineWidth = 1; c.stroke(); c.restore();
+  txt(c, w, 480, y + 13, `700 12px ${SC_FONT}`, '#d8c8ff', 'center');
+}
 /* The Hoarfrost Pitch's superstars (issue #122, phase 9), inside the wSC scope: each superstar's soccer ratings, size
    and nerve, and its powers, added to the engine's own tables after its parts load, as the Lists' are
    (lists/j0-stars.js). Plain assignments and one call each (scPowAdd), nothing declared. Ratings are [pace, touch,
@@ -54219,7 +54294,10 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    groundRules (SC_GND), ground (G.ground: the snow, the drifts, the ice, the tally), drift(x, y), onIce(x, y),
    snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
    on ice), passV(d); summary() adds ground (the tally).
-      Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
+   Phase 11 is the Umbral (16-umbral.js): start({ skill: 3 for a side (the Lich: G.skill 2, G.lich), hexes: [ids in
+   hexes], hexOn, sign }); hexes (SC_HEX), lich (SC_LICH), ultOwn (SC_ULT_OWN: a roster member's { ult }), hex(), hexLine(); a team
+   sent with shade: 1 is drawn in shadow.
+   Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
    tables (scPowAdd); figKnows(kind) (the figures draw that kind as itself).
    Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
@@ -54270,6 +54348,8 @@ return {
   potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
+  // the Umbral (phase 11: 16-umbral.js)
+  hexes: SC_HEX, lich: SC_LICH, ultOwn: SC_ULT_OWN, hex: () => G && G.hex ? JSON.parse(JSON.stringify(G.hex)) : null, hexLine: () => scHexLine(),
   // the superstars (phase 9: src/realm/pitch/f0-stars.js, their figures from src/realm/stars/s1-figures.js)
   figKnows: k => typeof KIND !== 'undefined' && !!KIND[k],
   // the Pitch's own ways (phase 8)
@@ -76097,7 +76177,7 @@ renderHelp = function () {
    now, the same rule. Baseball's Diamond view is left alone: Brimstone Diamond plays its own organ there (w20f).
 
    The Umbral has no music of its own: a match against the Nadir (its club 'nadir' or 'nadir:<id>', the finale's
-   rounds too), or the Lists' Lich or hexes, keeps the music it had, wherever you stand; a light-side match is the
+   rounds too), or the Lists' or the Pitch's Lich or hexes, keeps the music it had, wherever you stand; a light-side match is the
    ground's, even resumed on the dark side.
 
    W_GRD_MUSIC: the view, its ground's theme, whether a match is live on it (the Realm's own record of the match, WBX,
@@ -76117,7 +76197,9 @@ const W_GRD_MUSIC = {
     hype: () => wJT.inTilt(), umb: () => { const G = wJT.G; return !!(G && (G.lich || G.hex)); } },
   // (issue #122: the Hoarfrost Pitch; its big moments a penalty and the shoot-out; not the kick-about wall)
   pitch: { g: 'g_sheet', rec: 'scg', live: () => { const G = wSC.G; return !!(WSC && !WSC.over && !WSC.yard && G && G.teams && !G.over); },
-    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); } },
+    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); },
+    // (the Umbral's sign on the match itself, as the Lists': the Lich or the hexes, issue #122 phase 11)
+    umb: () => { const G = wSC.G; return !!(G && (G.lich || G.hex)); } },
 };
 // a match against the Nadir: its world record's club, wherever you stand (and a view's own sign, the Lists' Lich)
 function wGrdMusicUmb(V) {
@@ -77053,6 +77135,8 @@ wPitchBarNote = function () {
   $('wPitchAutoL').hidden = !(WSC && !WSC.over && wSC.mode === 'manage'); $('wPitchAuto').checked = wSC.autoSubs;
   $('wPitchModes').querySelector('[data-pmode="manage"]').hidden = !real;
   if (real && !live && WSC.msg) $('wPitchNote').textContent = WSC.msg;
+  // (a real match is no exhibition: the line under the bar says so only for one; issue #122, phase 11)
+  if (live) $('wPitchNote').textContent = $('wPitchNote').textContent.replace(' An exhibition: nothing is won or lost.', '');
 };
 const wW164LeavePitch = wLeavePitch;
 wLeavePitch = function () { if (wPitchWorld()) return wPitchLeaveGame(); wPitchModeBack(); wW164LeavePitch(); if (WG) { wSave(); wDrain(); } };
@@ -79268,7 +79352,7 @@ wStart = function (save) {
 
    W_UMB1, wUmbScene, wUmbBlight, wUmbEclipse
    Wraps: wNextPrompt (wWU1NextPrompt: the scene, once, after the Crown's ending), wSay (wWU1Say: an innkeeper's hello
-   names the DREAMS; the herald's SEAL and PIECES count an older Umbral's nine, wUmbHeraldCount; his GATE and Hollow Aurelia's
+   names the DREAMS; the herald's SEAL and PIECES count an older Umbral's nine or ten, wUmbHeraldCount; his GATE and Hollow Aurelia's
    PIECES too, #120), wStart (wWU1Start: the herald in or out of the Coliseum),
    wUmbralUnlock (wWU1UmbralUnlock: the herald, the flag topics wait on), wDarkness (wWU1Darkness: the eclipse),
    wNewDay (wWU1NewDay: the eclipse said at dawn), wEncounterHook (wWU1EncounterHook: the blight's hunters), wAudit (wWU1Audit: the herald is placed by the unlock), wAmbient (wWU1Ambient: the dreams), wLookText (wWU1LookText: the
@@ -79282,7 +79366,7 @@ const W_UMB1 = {
   speech: [
     'Champions. You won it fair, and that is the trouble.',
     'The Crown was half of a seal. The other half kept a door shut, at the end of a road nobody made.',
-    'When you lifted it, the Seal broke into ten pieces, one for every way there is to play. Ten champions on the other side took one each. They call themselves the Nadir.',
+    'When you lifted it, the Seal broke into eleven pieces, one for every way there is to play. Eleven champions on the other side took one each. They call themselves the Nadir.',
     'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, bring them to the portal, forge the Seal, and close it.',
     'The one at the Gate, just through the door, is the gentlest. Start there. I will be here, by the statue, if you need telling twice.',
   ],
@@ -79297,11 +79381,11 @@ DB.chars.uherald = { name: 'The Pale Herald', kind: 'lich', look: { coat: '#d8d4
   topics: {
     job: { t: 'I announce. Not games. Endings. Ask me about the SEAL.' },
     portal: { t: 'At the end of the Road to Nowhere, north of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
-    seal: { t: 'The Seal of the Crown. Ten pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
+    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
     nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost.' },
-    gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the ten. Start there.' },
+    gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the eleven. Start there.' },
     road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, north of the Roost. Walk to its end.' },
-    pieces: { t: 'Ten. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey and the jousting. Each one held by a Nadir champion, each in their own region.' },
+    pieces: { t: 'Eleven. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey, the jousting and the soccer. Each one held by a Nadir champion, each in their own region.' },
   } };
 // (the flag topics wait on, set by the unlock: the audit counts it as set)
 DB.engineFlags.push('umbral_open');
@@ -79331,7 +79415,7 @@ function wUmbHeraldCount(k) {
   const n = wUmbNum(need.length), N = n.charAt(0).toUpperCase() + n.slice(1), sp = need.map(p => W_UMB_PIECES[p].sport.replace(/^the /, '')), more = all.filter(p => !need.includes(p)).map(p => W_UMB_PIECES[p].sport);
   const list = 'the ' + sp.slice(0, -1).join(', the ') + ' and the ' + sp[sp.length - 1];
   if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.`;
-  return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before it came: win it if you like, the Seal doesn't need it.`;
+  return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before ${more.length > 1 ? 'they' : 'it'} came: win ${more.length > 1 ? 'them' : 'it'} if you like, the Seal doesn't need ${more.length > 1 ? 'them' : 'it'}.`;
 }
 
 /* ---------- the herald in the Coliseum ---------- */
@@ -79845,20 +79929,22 @@ wAudit = function () {
    (W_UMB3.card): the other side has more HP and Strength, and you draw as at the Hall of Fame (B.drawMod, one card
    fewer). Its players are their umbral forms: drawn in shadow (e.shade: drained colours, pale glowing eyes, in the
    fight and on the map) and each with its kind's dark trait (W_UMB3.traits, named on the match's log).
-   The Nadir champions hold the Seal's ten pieces (W_UMB_PIECES). Each waits somewhere on the dark side (W_NADIR) and
+   The Nadir champions hold the Seal's eleven pieces (W_UMB_PIECES). Each waits somewhere on the dark side (W_NADIR) and
    plays when asked (PLAY): a match that draws hexes (W_UMB3.hexes: one or two, announced on the match card and in the
    log), a piece to the winner. Lose, and the next try costs a toll. The first is the Gatekeeper, at the Gate on the
    dark road just through the portal: the card game, played straight, the gentlest of them. The others come with
    their sports (phase 4).
-   The pieces the Seal asks for (wUmbNeed): every piece, for an Umbral opened since jousting's champion joined (issue
-   #117, phase 11: WG.umbral.need, set at the unlock). An Umbral opened before then asks for the nine it opened with
-   (W_UMB_NINE, set on loading such a journey, u4j): its jousting piece can still be won, and sings like any other, but
-   the Seal never waits for it. wUmbGot() counts the pieces held that the Seal asks for; wUmbNum(n) says a count in
-   words.
+   The pieces the Seal asks for (wUmbNeed): the pieces there were when this journey's Umbral opened (WG.umbral.need, set
+   at the unlock since jousting's champion joined, issue #117, phase 11): all eleven for one opened now. One opened
+   after jousting's champion and before soccer's (issue #122, phase 11) has the ten on it already (W_UMB_TEN, the same
+   list): its soccer piece can still be won, and sings like any other, but its Seal never waits for it. One opened before
+   jousting's has no list, and asks for the nine it opened with (W_UMB_NINE, set on loading such a journey, u4j), its
+   jousting and soccer pieces likewise. wUmbGot() counts the pieces held that the Seal asks for; wUmbNum(n) says a count
+   in words; wUmbCount(s) puts this journey's count into words written for all eleven.
    A new curse: the Umbral Shade (u_shade), unplayable, 1 HP lost if it is in your hand at the end of your turn, and it
    fades at the end of the match like any match-only card.
 
-   W_UMB3, W_UMB_PIECES, W_UMB_NINE, W_NADIR, wNadirMatch, wUmbHexes, wUmbNeed, wUmbShort, wUmbCount, wUmbWays, wUmbGot, wUmbNum
+   W_UMB3, W_UMB_PIECES, W_UMB_NINE, W_UMB_TEN, W_NADIR, wNadirMatch, wUmbHexes, wUmbNeed, wUmbShort, wUmbCount, wUmbWays, wUmbGot, wUmbNum
    Wraps: wBuildEncounter (wWU3BuildEncounter: an Umbral match is tier 3 and carries its hexes), wPreGame (wWU3PreGame:
    the match card names tier U and the hexes), wRunAct (wWU3RunAct: PLAY), buildAllMaps (wWU3BuildAllMaps: the
    champions on their maps), wDrawActor (wWU3DrawActor: the dark side's people in shadow), wAudit (wWU3Audit: the
@@ -79901,25 +79987,29 @@ function wUmbHp(e, k) { e.max = Math.round(e.max * k); e.hp = Math.round(e.hp * 
 function wUmbSlip(id, n) { for (let i = 0; i < n; i++) B.draw.splice(ri(0, B.draw.length), 0, mkCard(id)); }
 K('u_shade', 'Umbral Shade', 'none', 'curse', -1, 'x', 'self', [], { endHurt: 1, fl: 'Unplayable. While in hand at the end of your turn, lose 1 HP. It fades when the match is over.' });
 
-// the ten pieces of the Seal of the Crown, one for every way to play (jousting's last: issue #117, phase 11)
+// the eleven pieces of the Seal of the Crown, one for every way to play (jousting's: issue #117, phase 11; soccer's last:
+// issue #122, phase 11)
 const W_UMB_PIECES = {
   card: { n: 'The Cracked Card', sport: 'the card game' }, baseball: { n: 'The Iron Stitch', sport: 'baseball' }, basketball: { n: 'The Black Net', sport: 'basketball' },
   golf: { n: 'The Hollow Flag', sport: 'golf' }, bowling: { n: 'The Drowned Pin', sport: 'bowling' }, curling: { n: 'The Sunken Stone', sport: 'curling' },
   football: { n: 'The Ash Ball', sport: 'football' }, boxing: { n: 'The Broken Bell', sport: 'boxing' }, hockey: { n: 'The Dead Puck', sport: 'hockey' },
-  jousting: { n: 'The Splintered Lance', sport: 'jousting' },
+  jousting: { n: 'The Splintered Lance', sport: 'jousting' }, soccer: { n: 'The Frozen Whistle', sport: 'soccer' },
 };
 // the nine an Umbral opened before jousting's champion asks for
 const W_UMB_NINE = ['card', 'baseball', 'basketball', 'golf', 'bowling', 'curling', 'football', 'boxing', 'hockey'];
+// the ten an Umbral opened after jousting's champion and before soccer's asks for (already on it: the unlock wrote them)
+const W_UMB_TEN = W_UMB_NINE.concat('jousting');
 // the pieces this journey's Seal asks for, in the pieces' own order
 function wUmbNeed() { const U = wUmb(), all = Object.keys(W_UMB_PIECES); return U && Array.isArray(U.need) ? all.filter(p => U.need.includes(p)) : all; }
-// words written for all ten pieces, in this journey's count: an Umbral opened before jousting's champion says nine (#120)
-// (only the count's own phrases: 'ten pieces', 'ten champions', 'of the ten'; any other ten is left as written)
+// words written for all eleven pieces, in this journey's count: an Umbral opened before jousting's champion says nine
+// (#120), one opened before soccer's ten (#122)
+// (only the count's own phrases: 'eleven pieces', 'eleven champions', 'of the eleven'; any other eleven is left as written)
 const wUmbShort = () => wUmbNeed().length < Object.keys(W_UMB_PIECES).length;
 function wUmbCount(s) {
   if (!wUmbShort()) return s;
   const w = wUmbNum(wUmbNeed().length);
   return String(s).replace(/one for every way there is to play/g, 'one for every way there was to play')
-    .replace(/\b([Tt])en (pieces|champions)\b/g, (m, t, x) => (t === 'T' ? wCap(w) : w) + ' ' + x).replace(/\bof the ten\b/g, 'of the ' + w);
+    .replace(/\b([Ee])leven (pieces|champions)\b/g, (m, t, x) => (t === 'E' ? wCap(w) : w) + ' ' + x).replace(/\bof the eleven\b/g, 'of the ' + w);
 }
 // how many ways to play the pieces are for: 'every way to play', or, for a short Seal, the ways there were when it broke
 const wUmbWays = () => wUmbShort() ? 'one for every way there was to play when it broke' : 'one for every way to play';
@@ -80012,7 +80102,7 @@ W_ON_END.nadir = function (r, ref) {
   if (r === 'win') {
     if (!U.pieces.includes(C.piece)) U.pieces.push(C.piece);
     U.beaten[ref.id] = WG.dayAbs; RUN.gold += C.gold;
-    // (a piece this journey's Seal doesn't ask for, the jousting piece of an Umbral opened before it: it only sings)
+    // (a piece this journey's Seal doesn't ask for, the jousting or soccer piece of an Umbral opened before it: it only sings)
     const need = wUmbNeed(), of = need.includes(C.piece) ? `${wUmbGot()} of ${need.length} pieces of the Seal` : `your Seal was cast without it, so it only sings for you (${wUmbGot()} of ${need.length} pieces)`;
     wLog(`You beat ${DB.chars[C.char].name}, and ${W_UMB_PIECES[C.piece].n} is yours: ${of}. ${C.gold} gold.`, 'g');
     wGainCard({ pick: 3, rarity: 'r' }, DB.chars[C.char].name);
@@ -80050,11 +80140,12 @@ wAudit = function () {
   return P;
 };
 /* u4: the dark grounds (issue #99, phase 4's frame). Loads after u3-monsters.js; changes earlier parts only by
-   reassignment (saved originals carry the wWU4 prefix). The sports' own parts (u4a to u4h, and u4j) load after it.
+   reassignment (saved originals carry the wWU4 prefix). The sports' own parts (u4a to u4h, u4j and u4k) load after it.
 
    Every sport with an engine has its ground on the dark world too (W_UMB4.grounds): the light ground through u0's
    transform, under its dark name. (The Tilting Lists joined as the Hollow Lists with jousting's champion, issue #117,
-   phase 11: u4j-jousting.js.) A Nadir champion waits at the far end of each, and the approach is guarded:
+   phase 11: u4j-jousting.js; the Hoarfrost Pitch as the Rimed Pitch with soccer's, issue #122, phase 11:
+   u4k-soccer.js.) A Nadir champion waits at the far end of each, and the approach is guarded:
      the cold     every W_UMB4.cold.steps steps on a dark ground costs your team 1 HP (never below 1)
      the guards   two of the Nadir, by the champion; each plays you an Umbral card match (an elite, tier U) and once
                   beaten stands aside for the rest of the journey (WG.umbral.guards)
@@ -80077,8 +80168,8 @@ wAudit = function () {
    ground has its guards, and its gate is a real item). */
 
 const W_UMB4 = {
-  grounds: { g_ballpark: 'baseball', g_court: 'basketball', g_links: 'golf', g_lanes: 'bowling', g_shed: 'curling', g_bowl: 'football', g_ring: 'boxing', g_rink: 'hockey', g_lists: 'jousting' },
-  names: { g_ballpark: 'The Bone Diamond', g_court: 'The Black Court', g_links: 'The Hollow Links', g_lanes: 'The Drowned Lanes', g_shed: 'The Sunken Shed', g_bowl: 'The Cinder Pit', g_ring: 'The Broken Ring', g_rink: 'The Dead Pond', g_lists: 'The Hollow Lists' },
+  grounds: { g_ballpark: 'baseball', g_court: 'basketball', g_links: 'golf', g_lanes: 'bowling', g_shed: 'curling', g_bowl: 'football', g_ring: 'boxing', g_rink: 'hockey', g_lists: 'jousting', g_sheet: 'soccer' },
+  names: { g_ballpark: 'The Bone Diamond', g_court: 'The Black Court', g_links: 'The Hollow Links', g_lanes: 'The Drowned Lanes', g_shed: 'The Sunken Shed', g_bowl: 'The Cinder Pit', g_ring: 'The Broken Ring', g_rink: 'The Dead Pond', g_lists: 'The Hollow Lists', g_sheet: 'The Rimed Pitch' },
   cold: { steps: 2, hp: 1 },
   gate: { plains: 'grain', bloom: 'mossberry', tide: 'brinekelp', ember: 'emberpepper', rime: 'frostmint' },
   guardNames: ['The Left Hand of the Nadir', 'The Right Hand of the Nadir'],
@@ -81474,7 +81565,8 @@ wShedResultCard = function () { if ((RUN && RUN.over) || UI.screen === 'end') re
    In LAB mode PLAY skips the card and plays W_UMB4J.labHow (Simulate) at once. A match left half-played
    (W_UMB4.live.lists) is picked up by PLAY where it was, with no card and no toll.
    The finale (u5) drives the same adapter with id 'finale' (no piece, no toll).
-   The Seal's count: a journey whose Umbral opened before this part (WG.umbral without need) asks for the nine pieces
+   The Seal's count (soccer's champion came later, u4k: a journey opened since asks for eleven, one opened between asks
+   for its ten, already on it): a journey whose Umbral opened before this part (WG.umbral without need) asks for the nine pieces
    it opened with (u3's W_UMB_NINE): set on loading it (wStart), so a save mid-Umbral, or mid-Seal, finishes as it
    would have. Its jousting champion still plays, and the piece still sings (u8j), but the Seal never waits for it.
 
@@ -81639,10 +81731,201 @@ wStart = function (save) {
   if (U && !Array.isArray(U.need)) { U.need = W_UMB_NINE.slice(); wSave(); }
   return r;
 };
-/* u4i: the champions' conditions (issue #99, "some champions also want a condition"). Loads after the sports'
-   parts (u4a..u4h); changes earlier parts only by reassignment (saved originals carry the wWU4I prefix).
+/* u4k: soccer in the Umbral (issue #122, phase 11), as u4j is jousting's and u4e hockey's. Loads after u4j-jousting.js;
+   changes earlier parts only by reassignment (saved originals carry the wWU4K prefix). The engine's side is
+   src/sc/parts/16-umbral.js: the Lich (CPU skill 3), the hexes (opts.hexes), a player's own ultimate and a side drawn in
+   shadow. The dark ground itself, the Rimed Pitch (u:g_sheet, the Hoarfrost Pitch on the dark Rimewatch), is u4's:
+   W_UMB4.grounds lists it, so u0's transform builds it, u4 sets its two guards and its gate (the Rimewatch's frostmint,
+   as the Dead Pond's) and places its champion, and u8d walls it.
 
-   Four of the sports' champions (not jousting's) want more than a win (W_UMB4I.conds, kept on each one's W_NADIR entry as C.cond):
+   Tier U at the Pitch is tier 4 in soccer's tables: W_SCG.oppBonus[4] rating points on each of their eleven and bench
+   (an umbral form changes only their ratings, never yours), the Lich coaching them (W_BALL.diff[4] = 3, the skill every
+   engine reads by tier, named in W_BALL_SKILL: an Archmage's choices, and its side's surer feet and hands, SC_LICH.fx) and a full bag (W_PITCH_KIT.opp[4]). Tiers 1 to 3 are as they
+   were.
+   The champion of the Rimed Pitch: Ingrid Hale, the White Captain, holds the Frozen Whistle. Past the two guards and the
+   gate (u4), PLAY opens the game card (wUmbScCard): tier U, the Nadir eleven (W_UMB4K.squad, at your team's level: Hale
+   up front with W_UMB4K.champ.more points more and her own ultimate, The White-Out), the hexes for this try, and Play,
+   Manage or Simulate. The match is the Realm's own soccer match (wStartPitch: Save and leave, Resume after a reload,
+   Concede, the result) against club 'nadir:pitch' (or 'nadir:pitch:finale', Nadir Athletic, for a round of the Seal) at
+   tier 4 with kind 'unadirsc': its end goes to wUmbNadirEnd (a soccer match never ends level: extra time, then
+   penalties). Always the standard match, two halves of the rules' minutes with offside on, whatever Settings says, and
+   the Pitch's own ways are off (ground: false: no snow falls on the Rimed Pitch and no ice forms; the Umbral's other
+   grounds turn their layers off too). Your eleven play as a Knight in Manage and Simulate, against the Lich, with the
+   same hexes, so Simulate is no way round them. The toll, on a retry, is paid at the kick-off (wUmbTollAtKickoff);
+   backing away from the card costs nothing.
+   Hexes: soccer's own (wSC.hexes, the engine's table: Grave Cold, The Blind Referee, The Shrouded Goal, The Grave Turf),
+   W_NADIR.pitch.hexes of them (a finale round its own count), drawn for each try by wUmbScHexes (fixed for the try: a
+   reload doesn't redraw them), named on the card, in the log, at the kick-off, on the pitch all match (under the
+   scoreboard) and on the bar.
+   In LAB mode PLAY skips the card and plays W_UMB4K.labHow (Simulate) at once. A soccer match left half-played
+   (W_UMB4.live.pitch) is picked up by PLAY where it was, with no card and no toll.
+   The finale (u5) drives the same adapter with id 'finale' (no piece, no toll).
+   The Seal's count: an Umbral opened before this part asks for the pieces it opened with (u3's wUmbNeed): one opened
+   after jousting's champion has its ten on it already (WG.umbral.need, written at the unlock: u3's W_UMB_TEN is that
+   list), one opened before has the nine u4j gives it on loading. Either way its soccer champion still plays, and the
+   piece still sings (u8j), but the Seal never waits for it. Nothing to set here.
+
+   W_UMB4K, wUmbScClub, wUmbScTeam, wUmbScHexes, wUmbScCard, wUmbScKick, wUmbScHelp (u6's How to play); W_NADIR.pitch,
+   DB.chars.nadir_pitch, W_UMB4.start.pitch, W_UMB4.live.pitch, W_ON_END.unadirsc
+   Wraps: wBallRegion (wWU4KBallRegion), wBallTeam (wWU4KBallTeam), wPitchOpp (wWU4KPitchOpp): the Nadir's clubs are the
+   Rimewatch's and the Nadir eleven; wSC.start and wSC.simMatch (wWU4KStart, wWU4KSimMatch: the hexes go in, and the
+   ground is off; a clubs' match kept apart, keep: true, never takes them); wPitchBarNote (wWU4KPitchBarNote: tier U and
+   the hexes on the bar; the ground's board reads the Rimed Pitch, opts.sign), wPitchResultCard (wWU4KPitchResultCard: never over the end screen of a journey the finale
+   ended). */
+
+const W_UMB4K = {
+  id: 'pitch', club: 'nadir:pitch', finaleClub: 'nadir:pitch:finale', kind: 'unadirsc', tier: 4, labHow: 'sim',
+  team: { name: 'Rimed Pitch Nadir', short: 'NDR', color: '#2a2c44', light: '#d0c8ff', shade: 1 },
+  finaleTeam: { name: 'Nadir Athletic', short: 'NDR', color: '#2a1e34', light: '#e4defa', shade: 1 },
+  form: '4-4-2', tac: 'press',
+  // the eleven, then the bench; the champion plays up front
+  squad: [
+    { n: 'Old Lantern', kind: 'lich', num: 1 }, { n: 'Barrow', kind: 'zombie', num: 2 }, { n: 'Gristle', kind: 'skeleton', num: 3 }, { n: 'Cairn', kind: 'troll', num: 4 },
+    { n: 'Thread', kind: 'spider', num: 5 }, { n: 'Wane', kind: 'wraith', num: 6 }, { n: 'Sable', kind: 'vampire', num: 7 }, { n: 'Mire', kind: 'witch', num: 8 },
+    { n: 'Ingrid Hale', kind: 'gorgon', num: 9, champ: true }, { n: 'Hollow Rook', kind: 'werewolf', num: 10 }, { n: 'Ashgrave', kind: 'minotaur', num: 11 },
+    { n: 'Bram', kind: 'skeleton', num: 12 }, { n: 'Wisp', kind: 'wraith', num: 14 }, { n: 'Tallow', kind: 'zombie', num: 15 },
+  ],
+  champ: { more: 2, ult: 'whiteoutsc' },
+};
+// tier U in soccer's tables (W_BALL.diff and W_BALL_SKILL are shared with the other sports' tier U: set once)
+W_SCG.oppBonus[4] = 2;
+W_PITCH_KIT.opp[4] = { draught: 2, sctonic: 1, sccider: 1, scgrease: 2 };
+if (W_BALL.diff[4] == null) W_BALL.diff[4] = 3;
+if (!W_BALL_SKILL[3]) W_BALL_SKILL[3] = 'Lich';
+
+W_NADIR.pitch = { piece: 'soccer', char: 'nadir_pitch', ground: 'g_sheet', map: 'u:g_sheet', region: 'rime', engine: 'pitch', hexes: 1, toll: 20, gold: 100 };
+DB.chars.nadir_pitch = { name: 'Ingrid Hale, the White Captain', kind: 'gorgon', look: { coat: '#2a2c44', acc: 'scarf', hair: '#e8ecf4' },
+  greet: 'Nobody sweeps the snow off this pitch. It never falls here. I captain the Nadir eleven, and I keep the WHISTLE. Say PLAY when you want to try for it. Ask about the RULES first. Our referee keeps his own.',
+  topics: {
+    job: { t: 'I scored the last goal ever scored on the Hoarfrost Pitch. Then the lights went out, and I kept playing. I have never been taken off.' },
+    whistle: { t: 'The Frozen Whistle. One piece of your Seal, and the last time it blew, it stopped the game for good. Beat my eleven at soccer and it is yours. Lose, and the next match costs a TOLL.' },
+    rules: { t: 'Real soccer, eleven a side, two halves, our pitch: offside on, and nobody leaves level. My eleven play at your level and a little better at everything, a Lich runs our touchline and steadies our feet and our keeper\'s hands, and our bench brings a full bag. No snow here, and no ice. Before the kick-off I draw the HEXES.' },
+    hexes: { t: 'A cold that gets into your legs. A referee who sees only what he wants. A shroud in our goalmouth. Dead grass, where your passes die. One of them, for you. You will hear which before the kick-off, and it stays up under the score.' },
+    whiteout: { t: 'Once a match I call the White-Out. It comes down over your goal: your keeper can barely see, my shots go in harder, and nobody can knock me off the ball while it lasts.' },
+    toll: { t: 'Twenty gold a match, after the first. Paid at the kick-off. Walking away from the card costs nothing.' },
+    play: { t: 'Then pick your eleven.', act: 'unadir:pitch' },
+  } };
+
+/* ---------- the Nadir eleven ---------- */
+// which of the Nadir's clubs this is: 'champ', 'finale', or ''
+const wUmbScClub = club => club === W_UMB4K.club ? 'champ' : club === W_UMB4K.finaleClub ? 'finale' : '';
+// at your team's level (level parity), tier U's points on each (spread as wPitchOpp spreads a tier's), the champion with
+// W_UMB4K.champ.more points more and her own ultimate; the coach's eleven, the champion up front
+function wUmbScTeam(lvl, finale) {
+  const L = lvl != null ? lvl : Math.max(1, Math.min(W_PARTY.maxLvl, wNineTier())), k = W_SCG.oppBonus[W_UMB4K.tier] || 0, X = W_UMB4K.champ, st = wSC.stats;
+  const roster = W_UMB4K.squad.map((f, j) => {
+    const p = wPitchPlayer(wMakePlayer({ kind: f.kind, lvl: L, n: f.n, num: f.num }, 'opp')), n = k + (f.champ ? X.more : 0);
+    p.n = f.n; p.num = f.num;
+    for (let i = 0; i < n; i++) { const s = st[(i * 4 + j) % st.length]; p.r[s] = Math.min(wSC.cap, p.r[s] + 1); }
+    if (f.champ) p.ult = X.ult;
+    delete p.gear; delete p.pw;
+    return p;
+  });
+  const spot = wSC.autoSpots(roster, W_UMB4K.form), F = wSC.forms[W_UMB4K.form], c = W_UMB4K.squad.findIndex(f => f.champ);
+  // (the champion up front: into the first forward's spot, whoever was there taking hers)
+  const fw = F.findIndex(x => x[1] === 'forward'), at = spot.indexOf(c);
+  if (fw >= 0 && at !== fw) { if (at >= 0) spot[at] = spot[fw]; spot[fw] = c; }
+  const T = finale ? W_UMB4K.finaleTeam : W_UMB4K.team;
+  return { name: T.name, short: T.short, color: T.color, light: T.light, shade: 1, form: W_UMB4K.form, tac: W_UMB4K.tac, roster, spot };
+}
+const wWU4KBallRegion = wBallRegion;
+wBallRegion = function (club) { return wUmbScClub(club) ? W_NADIR.pitch.region : wWU4KBallRegion.apply(this, arguments); };
+const wWU4KBallTeam = wBallTeam;
+wBallTeam = function (club) {
+  const f = wUmbScClub(club); if (!f) return wWU4KBallTeam.apply(this, arguments);
+  const T = f === 'finale' ? W_UMB4K.finaleTeam : W_UMB4K.team;
+  return { name: T.name, short: T.short, color: T.color, dark: tint(T.color, -.6), light: T.light, motto: '' };
+};
+const wWU4KPitchOpp = wPitchOpp;
+wPitchOpp = function (club, tier) { const f = wUmbScClub(club); return f ? wUmbScTeam(null, f === 'finale') : wWU4KPitchOpp.apply(this, arguments); };
+
+/* ---------- the hexes, and the ground off ---------- */
+const WU4K = { next: null };
+const wWU4KStart = wSC.start, wWU4KSimMatch = wSC.simMatch;
+const wUmbScOpts = o => WU4K.next && !(o && o.keep) ? Object.assign({}, o, { hexes: wUmbTakeHex(WU4K), hexOn: 0, ground: false, sign: W_UMB4.names.g_sheet }) : o;
+wSC.start = o => wWU4KStart(wUmbScOpts(o));
+wSC.simMatch = o => wWU4KSimMatch(wUmbScOpts(o));
+// n of soccer's hexes for this try of the champion (or this round of the finale): fixed for the try (the same draw
+// after a reload)
+function wUmbScHexes(id, n) {
+  const U = wUmb(), ks = Object.keys(wSC.hexes);
+  const r = mulberry(wUmbHash('sc:' + id) + 977 * ((U && U.tries[id]) || 0) + ((WG && WG.year) || 1) + (id === 'finale' && U ? 1013 * (U.finale || 0) : 0));
+  const out = []; while (out.length < Math.min(Math.max(0, n), ks.length)) { const k = ks[Math.floor(r() * ks.length)]; if (!out.includes(k)) out.push(k); }
+  return out;
+}
+const wUmbScHexWords = hx => hx.map(h => wSC.hexes[h]).filter(Boolean);
+
+/* ---------- PLAY: the card, then the kick-off ---------- */
+function wUmbScCard(C, id, hx) {
+  const ch = DB.chars[C.char], U = wUmb(), tries = (U && U.tries[id]) || 0, lvl = Math.max(1, Math.min(W_PARTY.maxLvl, wNineTier()));
+  const fin = id === 'finale' || !C.piece, T = fin ? W_UMB4K.finaleTeam : W_UMB4K.team, H = wUmbScHexWords(hx), uo = wSC.ultOwn[W_UMB4K.champ.ult], champ = W_UMB4K.squad.find(f => f.champ).n;
+  const k = W_SCG.oppBonus[W_UMB4K.tier] || 0;
+  // (a round of the Seal holds no piece and costs no toll)
+  const toll = !C.toll ? '' : tries > 0 ? ` This match costs the toll, ${C.toll} gold, at the kick-off.` : ` The first match is free; after a loss, each costs a toll of ${C.toll} gold.`;
+  const prize = fin ? 'Win, and the round is yours.' : `Win, and ${esc(W_UMB_PIECES[C.piece].n)} is yours, with ${C.gold} gold.${toll}`;
+  const close = modal(`<header><h3>${esc(ch.name)}</h3></header><div class="wmsg">
+    <p><b>${fin ? 'The Seal: soccer' : 'The Rimed Pitch'}: tier U.</b> Soccer against ${esc(T.name)}: level ${lvl}, in umbral form${k ? ` (${k} rating point${k === 1 ? '' : 's'} on each of their players)` : ''}, coached by a ${esc(W_BALL_SKILL[wPitchSkillOf(W_UMB4K.tier)[1]])}, who reads the game as an Archmage does and gives their players surer feet and hands than any Archmage can: more shots on target, passes harder to cut out, a surer keeper. A full bag (${esc(wPitchBagWords(W_PITCH_KIT.opp[W_UMB4K.tier]))}). ${esc(champ)} plays up front, and once a match calls ${esc(uo.n)}: ${esc(uo.desc)} No snow on the Rimed Pitch, and no ice.</p>
+    <p class="hint wumbpg" id="wUscHexes"><b>Hexes:</b> ${H.length ? H.map(h => `${esc(h.n)} (${esc(h.d)})`).join(' ') : 'none'}</p>
+    <p class="hint">${prize} Always two halves of ${wSC.rules.mins} minutes with offside on; nobody goes home level (extra time, then penalties). <b>Play</b>: you play your side by hand. <b>Manage</b>: your eleven play; the tactic and the changes are your calls. <b>Simulate</b>: the result now.</p></div>
+    <div class="row"><button class="btn" data-usc="play">Play</button><button class="ghost" data-usc="manage">Manage</button><button class="ghost" data-usc="sim">Simulate</button><button class="ghost" id="wUscNo">Not now</button></div>`, () => wDrain());
+  $('modalBox').querySelectorAll('[data-usc]').forEach(b => b.onclick = () => { close(); const why = wUmbScKick(C, id, hx, b.dataset.usc); if (why) wLog(why, 'b'); });
+  $('wUscNo').onclick = () => close();
+  const f = $('modalBox').querySelector('[data-usc="play"]'); if (f) f.focus();
+}
+// why your team can't play the champion now, or ''
+function wUmbScWhy() { const probs = wPitchProblems(); if (probs.length) return probs.join(' '); return wPitchLive() ? 'Finish the soccer match you started first.' : ''; }
+// the kick-off: the toll (on a retry), the hexes in the log, and the Realm's soccer match at tier U ('' when it started)
+function wUmbScKick(C, id, hx, how) {
+  const why = wUmbScWhy(); if (why) return why;
+  wUmbTollAtKickoff(id);
+  const H = wUmbScHexWords(hx);
+  if (H.length) wLog(`${DB.chars[C.char].name.split(',')[0]} draws the hexes: ${H.map(h => `${h.n} (${h.d})`).join(' ')}`, 'b');
+  WU4K.next = hx.slice();
+  // (the champion's match is the standard one, whatever Settings says: as the rules say and the lab measured)
+  const m0 = SET.pitchMins, o0 = SET.pitchOffside; SET.pitchMins = wSC.rules.mins; SET.pitchOffside = true;
+  try { return wStartPitch({ club: id === 'finale' ? W_UMB4K.finaleClub : W_UMB4K.club, how, tier: W_UMB4K.tier, kind: W_UMB4K.kind, ref: { id, hexes: hx.slice() }, cup: true }); }
+  finally {
+    WU4K.next = null;
+    if (m0 === undefined) delete SET.pitchMins; else SET.pitchMins = m0;
+    if (o0 === undefined) delete SET.pitchOffside; else SET.pitchOffside = o0;
+  }
+}
+W_UMB4.live.pitch = () => wPitchLive();
+W_UMB4.start.pitch = function (C, id) {
+  // (a match left half-played picks up where it was, here as anywhere, and nothing else opens)
+  if (wPitchLive()) { wResumePitch(); return ''; }
+  const why = wUmbScWhy(); if (why) return why;
+  // (a round of the Seal draws exactly its own count)
+  const hx = wUmbScHexes(id, C.hexes != null ? C.hexes : 1);
+  if (LAB) return wUmbScKick(C, id, hx, W_UMB4K.labHow);
+  wUmbScCard(C, id, hx);
+  return '';
+};
+// the end (wPitchSettle has paid the match's own XP, gold and fans): the piece (or the finale's round), or a try counted
+W_ON_END[W_UMB4K.kind] = function (r, ref) { if (ref && ref.id) wUmbNadirEnd(ref.id, r === 'win' ? 'win' : 'lose'); };
+
+/* ---------- on screen ---------- */
+// tier U and the hexes on the bar, while a Nadir match is on
+const wUmbScLive = () => { const L = WG && WG.scg && WG.scg.live; return !!(L && L.world && L.world.kind === W_UMB4K.kind && WSC && WSC.world && !WSC.over); };
+const wWU4KPitchBarNote = wPitchBarNote;
+wPitchBarNote = function () {
+  const r = wWU4KPitchBarNote.apply(this, arguments), el = $('wPitchNote');
+  if (el && wUmbScLive()) {
+    const hx = wSC.hex();
+    el.textContent = el.textContent.replace(/\s*From the next match: halves of \d+ minutes, offside (on|off)\./, '') + ` The Umbral, tier U: a ${W_BALL_SKILL[3]} coaches them. Hexes: ${hx ? wUmbScHexWords(hx.ids).map(h => h.n).join(', ') : 'none'}.`;
+  }
+  return r;
+};
+// after a Hardcore journey ends on the finale's lost round, the soccer result card stays off the end screen
+const wWU4KPitchResultCard = wPitchResultCard;
+wPitchResultCard = function () { if ((RUN && RUN.over) || UI.screen === 'end') return; return wWU4KPitchResultCard.apply(this, arguments); };
+
+/* ---------- How to play: a line in the Umbral's section (u6 writes the section, after this part: it calls this) ---------- */
+const wUmbScHelp = () => `<p class="hint" id="wHelpUmbPitch"><b>The Rimed Pitch.</b> The Hoarfrost Pitch's dark mirror, on the dark Rimewatch: Ingrid Hale, the White Captain, holds the Frozen Whistle. Her eleven play at your level with ${W_SCG.oppBonus[W_UMB4K.tier] === 1 ? 'a point' : `${W_SCG.oppBonus[W_UMB4K.tier]} points`} more on every player, a full bag, and a Lich on the touchline, who reads the game as an Archmage does and gives them surer feet and hands than an Archmage can (more shots on target, passes harder to cut out, a surer keeper). Always two halves of ${wSC.rules.mins} minutes with offside on; no snow falls, and no ice forms. She plays up front, and once a match calls the White-Out. Her hexes: ${Object.values(wSC.hexes).map(x => `<b>${esc(x.n)}</b> (${esc(x.d)})`).join(' ')} An Umbral opened before she came asks only for the pieces it opened with: her whistle can still be won, and sings like the rest.</p>`;
+/* u4i: the champions' conditions (issue #99, "some champions also want a condition"). Loads after the sports'
+   parts (u4a..u4h, u4j, u4k); changes earlier parts only by reassignment (saved originals carry the wWU4I prefix).
+
+   Four of the sports' champions (not jousting's or soccer's) want more than a win (W_UMB4I.conds, kept on each one's W_NADIR entry as C.cond):
      night   Vesper Gloam (basketball) and Sexton Vale (golf) play only after dark: by day, the game is turned away
              once everything else is in order (the guards beaten, the gate's item handed over, the toll affordable),
              so their other asks come first; a game left half-played resumes whatever the hour.
@@ -81729,7 +82012,8 @@ wRinkSettle = wUmbCondSettle(wWU4IRinkSettle);
    reassignment (saved originals carry the wWU5 prefix).
 
    Forging the Seal. Hollow Aurelia waits in the Hollow Coliseum (DB.chars.nadir_aurelia). With all the pieces the Seal
-   asks for (u3's wUmbNeed: all ten, or the nine an Umbral opened before jousting's champion asks for), PLAY
+   asks for (u3's wUmbNeed: all eleven, the ten an Umbral opened before soccer's champion asks for, or the nine one opened
+   before jousting's asks for), PLAY
    is the finale against Nadir Athletic: three rounds, each in a different way to play, the three where your Umbral
    record is weakest among the pieces it asks for (the champions that took you the most tries; chosen once,
    WG.umbral.finaleSports). Each round is
@@ -81749,7 +82033,7 @@ wRinkSettle = wUmbCondSettle(wWU4IRinkSettle);
 const W_UMB5 = {
   rounds: 3, hexes: 2,
   // a piece's way to play: an engine (W_ENGINES key), or the card game (null)
-  engine: { card: null, baseball: 'diamond', basketball: 'court', golf: 'links', bowling: 'lanes', curling: 'shed', football: 'gridiron', boxing: 'ring', hockey: 'rink', jousting: 'lists' },
+  engine: { card: null, baseball: 'diamond', basketball: 'court', golf: 'links', bowling: 'lanes', curling: 'shed', football: 'gridiron', boxing: 'ring', hockey: 'rink', jousting: 'lists', soccer: 'pitch' },
   card: { ids: ['u_aurelia', 'u_gatekeeper'], type: 'boss' },
 };
 EN('u_aurelia', 'Hollow Aurelia', 'wraith', [210, 220], {
@@ -81903,8 +82187,8 @@ Object.assign(RELICS.umbseal, TROPHY_FX.umbseal); // (core/hooks.js copied TROPH
 ACH.push({ id: 'w_umbral', n: 'The Door Shut', d: 'Win back the pieces of the Seal of the Crown, and forge it', stat: 'realmUmbral', at: [1, 4, 10] });
 
 // the medal's stat: pieces won, and gold for the Seal (it only ever goes up). Gold is the Seal itself: the pieces
-// count up to one under gold (a tenth piece, jousting's, issue #117 phase 11, mustn't reach it unsealed), and the Seal
-// is gold however many pieces it took (the nine of an Umbral opened before jousting's champion)
+// count up to one under gold (a tenth and an eleventh piece, jousting's and soccer's, issues #117 and #122, mustn't reach
+// it unsealed), and the Seal is gold however many pieces it took (the nine or ten of an older Umbral)
 function wUmbAch() {
   const U = wUmb(); if (!U || LAB) return;
   const gold = ACH.find(a => a.id === 'w_umbral').at[2], v = U.sealed ? gold : Math.min(U.pieces.length, gold - 1), cur = ACHS.stats.realmUmbral || 0;
@@ -81954,6 +82238,11 @@ wStart = function (save) {
 };
 
 /* ---------- How to play ---------- */
+// the dark ground whose champion came first after this journey's Umbral opened ('the Hollow Lists', 'the Rimed Pitch')
+function wUmbLateGround() {
+  const p = Object.keys(W_UMB_PIECES).find(x => !wUmbNeed().includes(x)), c = p && wUmbChampOf(p), g = c && W_NADIR[c].ground;
+  return g && W_UMB4.names[g] ? W_UMB4.names[g].replace(/^The /, 'the ') : 'its last champion';
+}
 const wWU6RenderHelp = renderHelp;
 renderHelp = function () {
   wWU6RenderHelp.apply(this, arguments);
@@ -81962,16 +82251,17 @@ renderHelp = function () {
   h.insertAdjacentHTML('beforeend', `<div id="wHelpUmbral"><h3>The Umbral Realm</h3>
     <p class="hint"><b>The door.</b> Winning the Crown broke the Seal of the Crown into ${wUmbNum(wUmbNeed().length)} pieces, ${wUmbWays()}, and opened a portal at the end of the Road to Nowhere, north of the Roost. Through it is the Umbral: the same Realm, wrong. Same roads, the towns mirrored and dark, the people their own doubles. Time runs on both sides, and the portal works both ways.</p>
     <p class="hint"><b>Harder everywhere.</b> Every match on the dark side is tier U: tier 3 and more (the other side has a quarter more HP and a point more Strength, and you draw a card fewer), and every player has its kind's dark trait. There are no inns: rest by a lantern, one in each region, and a match that goes badly wakes you by the last one you rested at. The dark shops sell for fans or a player's XP, never gold.</p>
-    <p class="hint"><b>The pieces.</b> ${wUmbShort() ? `Ten Nadir champions hold pieces, and your Seal asks for ${wUmbNum(wUmbNeed().length)} of them.` : 'Ten Nadir champions hold them.'} The Gatekeeper, just through the portal, plays the card game. The others wait at the far end of their sport's dark ground, past the cold, two guards (each a card match) and a gate: bring them something from the light side of their region. Their games are at tier U, with one or two hexes (dark twists, named before you start). Some want more than a win: two play only after dark, and two want it won by two or more (a narrower win pays as a win, but they keep the piece). Lose, and the next try costs a toll.</p>
+    <p class="hint"><b>The pieces.</b> ${wUmbShort() ? `Eleven Nadir champions hold pieces, and your Seal asks for ${wUmbNum(wUmbNeed().length)} of them.` : 'Eleven Nadir champions hold them.'} The Gatekeeper, just through the portal, plays the card game. The others wait at the far end of their sport's dark ground, past the cold, two guards (each a card match) and a gate: bring them something from the light side of their region. Their games are at tier U, with one or two hexes (dark twists, named before you start). Some want more than a win: two play only after dark, and two want it won by two or more (a narrower win pays as a win, but they keep the piece). Lose, and the next try costs a toll.</p>
     ${wUmbJtHelp()}
-    <p class="hint"><b>The Seal.</b> ${wUmbShort() ? `With all ${wUmbNum(wUmbNeed().length)} (your Umbral opened before the Hollow Lists had its champion, so its Seal asks for the ${wUmbNum(wUmbNeed().length)} it opened with)` : 'With all ten (an Umbral opened before the Hollow Lists had its champion asks only for the nine it opened with)'}, Hollow Aurelia plays you for the Seal in the Hollow Coliseum: three games, in your three weakest ways to play on that side. A piece you won at the first try takes a hex off its game. Lose a game and you try that one again. Win all three and the door shuts.</p>
+    ${wUmbScHelp()}
+    <p class="hint"><b>The Seal.</b> ${wUmbShort() ? `With all ${wUmbNum(wUmbNeed().length)} (your Umbral opened before ${wUmbLateGround()} had its champion, so its Seal asks for the ${wUmbNum(wUmbNeed().length)} it opened with)` : 'With all eleven (an Umbral opened before the Hollow Lists had its champion asks only for the nine it opened with, and one opened before the Rimed Pitch had its, the ten)'}, Hollow Aurelia plays you for the Seal in the Hollow Coliseum: three games, in your three weakest ways to play on that side. A piece you won at the first try takes a hex off its game. Lose a game and you try that one again. Win all three and the door shuts.</p>
     <p class="hint"><b>When it shuts.</b> Forge the Seal and you keep it, a trophy: every card match starts with 6 Block and a card more in your first hand. The Nadir captain you beat most cleanly asks to join you. Your team's portrait in the Hall of Legends says you sealed it, for every later journey to see, and your profile's medal (The Door Shut) fills: bronze for the first piece, silver for four, gold for the Seal.</p>
     <p class="hint"><b>On the light side.</b> While the portal stands open, the sun goes out at midday once a week, and more often the longer it stays open. The Pale Herald, by the statue in the Coliseum, will tell you anything twice.</p></div>`);
 };
 
 /* ---------- Quick start: the hexes, sport by sport (only once the Umbral is open) ---------- */
 const W_UMB6_SPORTS = [['diamond', 'Baseball', 'The Bone Diamond'], ['gridiron', 'Football', 'The Cinder Pit'], ['ring', 'Boxing', 'The Broken Ring'], ['court', 'Basketball', 'The Black Court'],
-  ['rink', 'Hockey', 'The Dead Pond'], ['links', 'Golf', 'The Hollow Links'], ['lanes', 'Bowling', 'The Drowned Lanes'], ['shed', 'Curling', 'The Sunken Shed'], ['lists', 'Jousting', 'The Hollow Lists']];
+  ['rink', 'Hockey', 'The Dead Pond'], ['links', 'Golf', 'The Hollow Links'], ['lanes', 'Bowling', 'The Drowned Lanes'], ['shed', 'Curling', 'The Sunken Shed'], ['lists', 'Jousting', 'The Hollow Lists'], ['pitch', 'Soccer', 'The Rimed Pitch']];
 function wUmbQuick() {
   const steps = W_UMB6_SPORTS.map(([e, n, g]) => {
     const E = W_ENGINES[e], h = E && E.api.hexes, t = (typeof h === 'function' ? h() : h) || {};
@@ -83172,6 +83462,7 @@ renderHelp = function () {
    wUmbQuick (wWU8EQuick: the traits on the Quick start's Umbral tab). */
 
 /* ---------- every Nadir side in shadow ---------- */
+// (jousting's and soccer's sides carry shade in their own tables: u4j, u4k)
 for (const T of [W_UMB4A, W_UMB4B, W_UMB4D, W_UMB4E, W_UMB4F, W_UMB4G, W_UMB4H]) for (const k of ['team', 'finaleTeam']) if (T[k]) T[k].shade = 1;
 const wWU8ENine = wUmb4aNine, wWU8EGfTeam = wUmbGfTeam, wWU8EBkTeam = wUmbBkTeam, wWU8EHkTeam = wUmbHkTeam, wWU8EGlFour = wUmbGlFour, wWU8EBlFive = wUmbBlFive, wWU8ECrFour = wUmbCrFour;
 const wU8EShade = f => function () { const T = f.apply(this, arguments); if (T && typeof T === 'object') T.shade = 1; return T; };
@@ -83297,7 +83588,7 @@ wUmbQuick = function () {
 
    W_UMB8H, wUmbHexCut, wUmbTradable, wUmbTrade
    Wraps: the hex draws wUmbHexes, wUmb4aHexes, wUmbGfHexes, wUmbRingHexes, wUmbBkHexes, wUmbHkHexes, wUmbGlHexes,
-   wUmbBlHexes, wUmbCrHexes and wUmbJtHexes (wWU8H<Name>: trimmed), wUmbTollAtKickoff (wWU8HTollAtKickoff: the ward bound to the game that
+   wUmbBlHexes, wUmbCrHexes, wUmbJtHexes and wUmbScHexes (wWU8H<Name>: trimmed), wUmbTollAtKickoff (wWU8HTollAtKickoff: the ward bound to the game that
    kicks off), W_ON_END.nadir (wWU8HOnNadir: the ward used up), wUseItem
    (wWU8HUseItem: the wares from the Bag), wCampBag (wWU8HCampBag: their buttons), wUmbShop (wWU8HUmbShop: the trophy
    list), wAudit (wWU8HAudit: the wares come from the dark shops), renderHelp (wWU8HRenderHelp). */
@@ -83307,7 +83598,7 @@ const W_UMB8H = {
   str: 2,
   noTrade: ['umbseal', 'belt'],
   // each sport's Nadir game kind (a champion's and the Seal's round), to tell its saved game from another of that sport
-  kindOf: { diamond: 'unadir_ball', gridiron: W_UMB4B.kind, ring: 'unbox', court: W_UMB4D.kind, rink: W_UMB4E.kind, links: W_UMB4F.kind, lanes: W_UMB4G.kind, shed: W_UMB4H.kind, lists: W_UMB4J.kind },   // (the Bandolier's tonic slot is added outside its gain, and would stay)
+  kindOf: { diamond: 'unadir_ball', gridiron: W_UMB4B.kind, ring: 'unbox', court: W_UMB4D.kind, rink: W_UMB4E.kind, links: W_UMB4F.kind, lanes: W_UMB4G.kind, shed: W_UMB4H.kind, lists: W_UMB4J.kind, pitch: W_UMB4K.kind },   // (the Bandolier's tonic slot is added outside its gain, and would stay)
 };
 DB.items.uward = { name: 'Hex Ward', desc: 'A knot of black thread. Ready it from the Bag: the next Nadir game you play draws one hex fewer.', use: 'Bag → Ready. Used up when that game ends.', price: 0 };
 DB.items.ulampoil = { name: 'Lantern Oil', desc: 'A flask of violet oil. On the dark side, rest where you stand, once, as by a lantern.', use: 'Bag → Rest, on the dark side.', price: 0 };
@@ -83367,6 +83658,7 @@ const wWU8HGlHexes = wUmbGlHexes; wUmbGlHexes = function (id) { return wUmbCutHe
 const wWU8HBlHexes = wUmbBlHexes; wUmbBlHexes = function (id) { return wUmbCutHexes(id, wWU8HBlHexes.apply(this, arguments)); };
 const wWU8HCrHexes = wUmbCrHexes; wUmbCrHexes = function (id) { return wUmbCutHexes(id, wWU8HCrHexes.apply(this, arguments)); };
 const wWU8HJtHexes = wUmbJtHexes; wUmbJtHexes = function (id) { return wUmbCutHexes(id, wWU8HJtHexes.apply(this, arguments)); };
+const wWU8HScHexes = wUmbScHexes; wUmbScHexes = function (id) { return wUmbCutHexes(id, wWU8HScHexes.apply(this, arguments)); };
 // the ward is used up by the game it was readied for, won or lost (a game backed away from never ends: it keeps)
 const wWU8HOnNadir = W_ON_END.nadir;
 W_ON_END.nadir = function () {
@@ -83937,7 +84229,8 @@ renderHelp = function () {
    Feats: every champion has one (W_UMB8J.feats), optional, never a wall. Meet it, or win at the first try, and the
    piece is won WELL (WG.umbral.well[piece]). The kinds:
      brink     the card game: win with your team on its last legs (a quarter of its HP or less, as the match is won)
-     margin    win by N or more (baseball by 4, hockey by 3: more than their condition asks)
+     margin    win by N or more (baseball by 4, hockey by 3: more than their condition asks; jousting by 3 points, soccer
+               by 2 goals)
      night     win after dark
      nopowers  win with your side's powers off (golf, bowling, curling: the champion's card has the choice; it reaches the
                engine as powers: [false, true], and the game remembers it in its ref)
@@ -83970,8 +84263,9 @@ const W_UMB8J = {
     lanes: { k: 'nopowers', n: 'win with your side\'s powers off' },
     shed: { k: 'nopowers', n: 'win with your side\'s powers off' },
     lists: { k: 'margin', by: 3, n: 'win by three points or more' },
+    pitch: { k: 'margin', by: 2, n: 'win by two goals or more' },
   },
-  kinds: ['unadir_ball', 'unadirgf', 'unbox', 'unadirbk', 'unadirhk', 'unadirgl', 'unadirbl', 'unadircr', 'unadirjt'],
+  kinds: ['unadir_ball', 'unadirgf', 'unbox', 'unadirbk', 'unadirhk', 'unadirgl', 'unadirbl', 'unadircr', 'unadirjt', 'unadirsc'],
   // each piece's boon on the dark side: [held, won well]
   boons: {
     card: { n: 'Every card match on this side starts with Block', v: [4, 8], u: 'Block' },
@@ -83985,6 +84279,8 @@ const W_UMB8J = {
     hockey: { n: 'The shadows never hunt two steps at a time', v: [1, 1], u: '' },
     // (issue #117, phase 11: the cold on a dark ground takes its HP every so many steps, not every W_UMB4.cold.steps)
     jousting: { n: 'The cold on the dark grounds bites only every few steps', v: [3, 4], u: 'steps' },
+    // (issue #122, phase 11: a guard's card match starts with Strength)
+    soccer: { n: 'A guard\'s match starts with Strength', v: [1, 2], u: 'Strength' },
   },
   edgeBlock: 10,
   pend: null, nopowNext: 0, winHp: null,
@@ -84100,6 +84396,7 @@ onHook('fightStart', () => {
   const card = wUmbBoon('card'); if (card) { gainBlock(card, true); log(`The Cracked Card: ${card} Block.`, 'sys'); }
   if (W.kind === 'shadow') { const c = wUmbBoon('curling'); if (c) { gainBlock(c, true); log(`The Sunken Stone: ${c} Block against the shadows.`, 'sys'); } }
   if (W.kind === 'uguard') { const k = wUmbBoon('bowling'); if (k) { for (const e of B.enemies) { e.hp = Math.max(1, Math.round(e.hp * (1 - k / 100))); } log(`The Drowned Pin: the guards start ${k}% down.`, 'sys'); } }
+  if (W.kind === 'uguard') { const s = wUmbBoon('soccer'); if (s) { addSt(B.P, 'str', s); log(`The Frozen Whistle: your team starts with ${s} Strength against the guard.`, 'sys'); } }
   // the Seal's card round: a card piece won well starts it with Block
   if (W.kind === 'nadir' && W.ref && W.ref.id === 'finale' && wUmbWell('card') && W_NADIR.finale && !W_NADIR.finale.engine) { gainBlock(W_UMB8J.edgeBlock, true); log(`The Cracked Card, won well: ${W_UMB8J.edgeBlock} Block.`, 'sys'); }
 });
@@ -84222,6 +84519,8 @@ wUmbQuick = function () {
      bowling    Ossery Brine: The Drowning Bell, drownbell (wLanesPlayer's ult)
      curling    Grisel Mourne: The Sunken Stone, sunkenstone (wShedPlayer's ult)
      jousting   Isolde Grave: The Pale Charge, palecharge (wListsPlayer's ult, cast when she rides: issue #117, phase 11)
+     soccer     Ingrid Hale: The White-Out, whiteoutsc (wPitchPlayer's ult, cast in place of the gorgon's Petrify: issue
+                #122, phase 11); in every other engine a gorgon with a gorgon's powers, as every redeemed captain is their kind
    A redeemed captain signed before this part (a plain player with the champion's name and kind) is made a star when
    the journey is next loaded, and given their card; one still waiting (in the prompt queue or at camp) too.
 
@@ -84229,7 +84528,7 @@ wUmbQuick = function () {
    Wraps: wStar (wWU9Star: the redeemed by id), wMakePlayer (wWU9MakePlayer: they stay the redeemed), wUmbSeal (wWU9Seal: the recruit is the star), wAddPlayer (wWU9AddPlayer:
    their own card), wShowRecruit (wWU9ShowRecruit: their card on the recruit card; passed over, they wait at camp),
    wCampRow (wWU9CampRow: the Superstar tag), wCampStars (wWU9CampStars: a line on the Stars tab), wSevenPlayer,
-   wCourtPlayer, wRinkPlayer, wLinksPlayer, wLanesPlayer, wShedPlayer, wListsPlayer, wBxFighter and wNineBdPlayer (wWU9<Name>: the
+   wCourtPlayer, wRinkPlayer, wLinksPlayer, wLanesPlayer, wShedPlayer, wListsPlayer, wPitchPlayer, wBxFighter and wNineBdPlayer (wWU9<Name>: the
    ultimate in their own sport), wRelease (wWU9Release: their card leaves with them), wGridPowNames, wSixRow,
    wBdCard, wLinksPowRow, wLanesRows and wShedRows (wWU9<Name>: the screens name their own ultimate: football's
    lineup, the Rink tab, the baseball stats card, and your Powers row in golf, bowling and curling; the court, the ring
@@ -84248,6 +84547,7 @@ const W_UMB9 = {
   lanes: { num: 10, sig: 'u9_bell', home: 'lanes', ult: { id: 'drownbell', n: 'The Drowning Bell', d: 'A bell under the floor: their balls skid long on heavy oil, and carry less.' }, flav: 'Set the pins in the Drowned Lanes. Knocks them down for you now.' },
   shed: { num: 8, sig: 'u9_stone', home: 'shed', ult: { id: 'sunkenstone', n: 'The Sunken Stone', d: 'The house goes under for them: their stones drag heavy and hardly curl.' }, flav: 'Skipped the Sunken Shed. Skips for you now.' },
   lists: { num: 6, sig: 'u9_charge', home: 'lists', ult: { id: 'palecharge', n: 'The Pale Charge', d: 'Your lance breaks on any fair touch, and their tip sways a quarter more, for a course.' }, flav: 'Rode the Hollow Lists until there was nobody left to unhorse. Rides for you now.' },
+  pitch: { num: 9, sig: 'u9_whiteout', home: 'pitch', ult: { id: 'whiteoutsc', n: 'The White-Out', d: 'A white-out over their goal: their keeper can barely see, your shots go in harder, and nobody can knock her off the ball.' }, flav: 'Captained the Rimed Pitch and was never taken off. Plays up front for you now.' },
 };
 // their signature cards: the kind's, but their own (rarity 's', so never offered as a reward)
 K('u9_deal', 'Deal from the Bottom', 'lich', 'atk', 1, 's', 'one', [['d', 6], ['draw', 1]], { fl: 'Never once from the top. Not for them.' });
@@ -84260,6 +84560,7 @@ K('u9_flag', 'The Hollow Flag', 'wraith', 'skl', 1, 's', 'one', [['b', 5], ['s',
 K('u9_bell', 'The Drowning Bell', 'zombie', 'atk', 1, 's', 'all', [['d', 3], ['s', 'psn', 2, 'all']], { fl: 'A bell rings under the floor.', sport: 'bowling' });
 K('u9_stone', 'The Sunken Stone', 'lich', 'atk', 1, 's', 'one', [['d', 5], ['s', 'psn', 3]], { fl: 'It goes under, and takes them with it.', sport: 'curling' });
 K('u9_charge', 'The Pale Charge', 'vampire', 'atk', 1, 's', 'one', [['d', 7], ['s', 'vuln', 1]], { fl: 'Death on a pale horse, and the lance breaks on whatever it touches.', sport: 'jousting' });
+K('u9_whiteout', 'The White-Out', 'gorgon', 'atk', 1, 's', 'one', [['d', 6], ['s', 'weak', 1], ['draw', 1]], { fl: 'It comes down over their goal, and she is through.', sport: 'soccer' });
 
 // the stars themselves, by id (the champion's character id), made once from the table and the characters (u3, u4*)
 const W_UMB9_STARS = {};
@@ -84359,6 +84660,9 @@ wShedPlayer = function (p) { const m = wWU9ShedPlayer.apply(this, arguments), u 
 // (jousting, issue #117 phase 11: the engine casts a rider's own ultimate when they ride, wJT.ultOf; the Powers row asks it)
 const wWU9ListsPlayer = wListsPlayer;
 wListsPlayer = function (p) { const m = wWU9ListsPlayer.apply(this, arguments), u = wUmbHomeUlt(p, 'lists'); if (u) m.ult = u; return m; };
+// (soccer, issue #122 phase 11: the engine casts a player's own ultimate, SC_ULT_OWN; the Powers strip asks it)
+const wWU9PitchPlayer = wPitchPlayer;
+wPitchPlayer = function (p) { const m = wWU9PitchPlayer.apply(this, arguments), u = wUmbHomeUlt(p, 'pitch'); if (u) m.ult = u; return m; };
 // boxing: the fighter's own powers (the engine's f.pw) are the minotaur's two specials and Brakka's ultimate (sp is the
 // special picked on the Ring tab, f.sp, so the tale of the tape, which reads f.pw.sp, names the one they bring)
 const wWU9BxFighter = wBxFighter;

@@ -19,7 +19,7 @@
 
    W_UMB1, wUmbScene, wUmbBlight, wUmbEclipse
    Wraps: wNextPrompt (wWU1NextPrompt: the scene, once, after the Crown's ending), wSay (wWU1Say: an innkeeper's hello
-   names the DREAMS; the herald's SEAL and PIECES count an older Umbral's nine, wUmbHeraldCount; his GATE and Hollow Aurelia's
+   names the DREAMS; the herald's SEAL and PIECES count an older Umbral's nine or ten, wUmbHeraldCount; his GATE and Hollow Aurelia's
    PIECES too, #120), wStart (wWU1Start: the herald in or out of the Coliseum),
    wUmbralUnlock (wWU1UmbralUnlock: the herald, the flag topics wait on), wDarkness (wWU1Darkness: the eclipse),
    wNewDay (wWU1NewDay: the eclipse said at dawn), wEncounterHook (wWU1EncounterHook: the blight's hunters), wAudit (wWU1Audit: the herald is placed by the unlock), wAmbient (wWU1Ambient: the dreams), wLookText (wWU1LookText: the
@@ -33,7 +33,7 @@ const W_UMB1 = {
   speech: [
     'Champions. You won it fair, and that is the trouble.',
     'The Crown was half of a seal. The other half kept a door shut, at the end of a road nobody made.',
-    'When you lifted it, the Seal broke into ten pieces, one for every way there is to play. Ten champions on the other side took one each. They call themselves the Nadir.',
+    'When you lifted it, the Seal broke into eleven pieces, one for every way there is to play. Eleven champions on the other side took one each. They call themselves the Nadir.',
     'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, bring them to the portal, forge the Seal, and close it.',
     'The one at the Gate, just through the door, is the gentlest. Start there. I will be here, by the statue, if you need telling twice.',
   ],
@@ -48,11 +48,11 @@ DB.chars.uherald = { name: 'The Pale Herald', kind: 'lich', look: { coat: '#d8d4
   topics: {
     job: { t: 'I announce. Not games. Endings. Ask me about the SEAL.' },
     portal: { t: 'At the end of the Road to Nowhere, north of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
-    seal: { t: 'The Seal of the Crown. Ten pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
+    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
     nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost.' },
-    gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the ten. Start there.' },
+    gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the eleven. Start there.' },
     road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, north of the Roost. Walk to its end.' },
-    pieces: { t: 'Ten. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey and the jousting. Each one held by a Nadir champion, each in their own region.' },
+    pieces: { t: 'Eleven. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey, the jousting and the soccer. Each one held by a Nadir champion, each in their own region.' },
   } };
 // (the flag topics wait on, set by the unlock: the audit counts it as set)
 DB.engineFlags.push('umbral_open');
@@ -82,7 +82,7 @@ function wUmbHeraldCount(k) {
   const n = wUmbNum(need.length), N = n.charAt(0).toUpperCase() + n.slice(1), sp = need.map(p => W_UMB_PIECES[p].sport.replace(/^the /, '')), more = all.filter(p => !need.includes(p)).map(p => W_UMB_PIECES[p].sport);
   const list = 'the ' + sp.slice(0, -1).join(', the ') + ' and the ' + sp[sp.length - 1];
   if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.`;
-  return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before it came: win it if you like, the Seal doesn't need it.`;
+  return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before ${more.length > 1 ? 'they' : 'it'} came: win ${more.length > 1 ? 'them' : 'it'} if you like, the Seal doesn't need ${more.length > 1 ? 'them' : 'it'}.`;
 }
 
 /* ---------- the herald in the Coliseum ---------- */

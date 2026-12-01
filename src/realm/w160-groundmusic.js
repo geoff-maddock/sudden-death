@@ -9,7 +9,7 @@
    now, the same rule. Baseball's Diamond view is left alone: Brimstone Diamond plays its own organ there (w20f).
 
    The Umbral has no music of its own: a match against the Nadir (its club 'nadir' or 'nadir:<id>', the finale's
-   rounds too), or the Lists' Lich or hexes, keeps the music it had, wherever you stand; a light-side match is the
+   rounds too), or the Lists' or the Pitch's Lich or hexes, keeps the music it had, wherever you stand; a light-side match is the
    ground's, even resumed on the dark side.
 
    W_GRD_MUSIC: the view, its ground's theme, whether a match is live on it (the Realm's own record of the match, WBX,
@@ -29,7 +29,9 @@ const W_GRD_MUSIC = {
     hype: () => wJT.inTilt(), umb: () => { const G = wJT.G; return !!(G && (G.lich || G.hex)); } },
   // (issue #122: the Hoarfrost Pitch; its big moments a penalty and the shoot-out; not the kick-about wall)
   pitch: { g: 'g_sheet', rec: 'scg', live: () => { const G = wSC.G; return !!(WSC && !WSC.over && !WSC.yard && G && G.teams && !G.over); },
-    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); } },
+    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); },
+    // (the Umbral's sign on the match itself, as the Lists': the Lich or the hexes, issue #122 phase 11)
+    umb: () => { const G = wSC.G; return !!(G && (G.lich || G.hex)); } },
 };
 // a match against the Nadir: its world record's club, wherever you stand (and a view's own sign, the Lists' Lich)
 function wGrdMusicUmb(V) {

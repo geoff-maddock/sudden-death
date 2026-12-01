@@ -2,7 +2,8 @@
    reassignment (saved originals carry the wWU5 prefix).
 
    Forging the Seal. Hollow Aurelia waits in the Hollow Coliseum (DB.chars.nadir_aurelia). With all the pieces the Seal
-   asks for (u3's wUmbNeed: all ten, or the nine an Umbral opened before jousting's champion asks for), PLAY
+   asks for (u3's wUmbNeed: all eleven, the ten an Umbral opened before soccer's champion asks for, or the nine one opened
+   before jousting's asks for), PLAY
    is the finale against Nadir Athletic: three rounds, each in a different way to play, the three where your Umbral
    record is weakest among the pieces it asks for (the champions that took you the most tries; chosen once,
    WG.umbral.finaleSports). Each round is
@@ -22,7 +23,7 @@
 const W_UMB5 = {
   rounds: 3, hexes: 2,
   // a piece's way to play: an engine (W_ENGINES key), or the card game (null)
-  engine: { card: null, baseball: 'diamond', basketball: 'court', golf: 'links', bowling: 'lanes', curling: 'shed', football: 'gridiron', boxing: 'ring', hockey: 'rink', jousting: 'lists' },
+  engine: { card: null, baseball: 'diamond', basketball: 'court', golf: 'links', bowling: 'lanes', curling: 'shed', football: 'gridiron', boxing: 'ring', hockey: 'rink', jousting: 'lists', soccer: 'pitch' },
   card: { ids: ['u_aurelia', 'u_gatekeeper'], type: 'boss' },
 };
 EN('u_aurelia', 'Hollow Aurelia', 'wraith', [210, 220], {

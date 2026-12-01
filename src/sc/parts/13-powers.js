@@ -163,6 +163,8 @@ function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if 
 // is in that spot: a substitute brings none of it on)
 function scFxNow() {
   SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)]; SC_FXP = [];
+  // (the Umbral's hexes, whether or not the match has powers: 16-umbral.js)
+  if (G && (G.hex || G.lich)) scHexFx();
   if (!G || !G.powers || !G.fxs || !L) return;
   // (a player who leaves, subbed off or sent off, takes their curse with them, and a power only for its caster; a
   // power for the whole side stays its side's)
@@ -223,7 +225,8 @@ function scUltOpt(s, i) {
   if (!scPowOn(s) || !L) return null;
   const p = L.pl[i]; if (!p || p.side !== s || p.off) return null;
   const m = G.teams[s].roster[p.ri]; if (!m.pw) return null;
-  const U = scUltOf(p.kind);
+  // (a player's own ultimate, the Nadir champion's: 16-umbral.js)
+  const U = (typeof m.ult === 'string' && SC_ULT_OWN[m.ult]) || scUltOf(p.kind);
   const why = GD.ph !== 'live' ? 'Only in live play.' : G.ultUsed[s] ? 'One ultimate a match.' : G.song[s] < SC_SONG.ult ? 'The song isn\'t loud enough yet.' : '';
   return { i, ri: p.ri, n: p.n, id: U.id, name: U.n, desc: U.desc, ok: !why, why };
 }

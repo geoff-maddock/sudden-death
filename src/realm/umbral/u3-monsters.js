@@ -5,20 +5,22 @@
    (W_UMB3.card): the other side has more HP and Strength, and you draw as at the Hall of Fame (B.drawMod, one card
    fewer). Its players are their umbral forms: drawn in shadow (e.shade: drained colours, pale glowing eyes, in the
    fight and on the map) and each with its kind's dark trait (W_UMB3.traits, named on the match's log).
-   The Nadir champions hold the Seal's ten pieces (W_UMB_PIECES). Each waits somewhere on the dark side (W_NADIR) and
+   The Nadir champions hold the Seal's eleven pieces (W_UMB_PIECES). Each waits somewhere on the dark side (W_NADIR) and
    plays when asked (PLAY): a match that draws hexes (W_UMB3.hexes: one or two, announced on the match card and in the
    log), a piece to the winner. Lose, and the next try costs a toll. The first is the Gatekeeper, at the Gate on the
    dark road just through the portal: the card game, played straight, the gentlest of them. The others come with
    their sports (phase 4).
-   The pieces the Seal asks for (wUmbNeed): every piece, for an Umbral opened since jousting's champion joined (issue
-   #117, phase 11: WG.umbral.need, set at the unlock). An Umbral opened before then asks for the nine it opened with
-   (W_UMB_NINE, set on loading such a journey, u4j): its jousting piece can still be won, and sings like any other, but
-   the Seal never waits for it. wUmbGot() counts the pieces held that the Seal asks for; wUmbNum(n) says a count in
-   words.
+   The pieces the Seal asks for (wUmbNeed): the pieces there were when this journey's Umbral opened (WG.umbral.need, set
+   at the unlock since jousting's champion joined, issue #117, phase 11): all eleven for one opened now. One opened
+   after jousting's champion and before soccer's (issue #122, phase 11) has the ten on it already (W_UMB_TEN, the same
+   list): its soccer piece can still be won, and sings like any other, but its Seal never waits for it. One opened before
+   jousting's has no list, and asks for the nine it opened with (W_UMB_NINE, set on loading such a journey, u4j), its
+   jousting and soccer pieces likewise. wUmbGot() counts the pieces held that the Seal asks for; wUmbNum(n) says a count
+   in words; wUmbCount(s) puts this journey's count into words written for all eleven.
    A new curse: the Umbral Shade (u_shade), unplayable, 1 HP lost if it is in your hand at the end of your turn, and it
    fades at the end of the match like any match-only card.
 
-   W_UMB3, W_UMB_PIECES, W_UMB_NINE, W_NADIR, wNadirMatch, wUmbHexes, wUmbNeed, wUmbShort, wUmbCount, wUmbWays, wUmbGot, wUmbNum
+   W_UMB3, W_UMB_PIECES, W_UMB_NINE, W_UMB_TEN, W_NADIR, wNadirMatch, wUmbHexes, wUmbNeed, wUmbShort, wUmbCount, wUmbWays, wUmbGot, wUmbNum
    Wraps: wBuildEncounter (wWU3BuildEncounter: an Umbral match is tier 3 and carries its hexes), wPreGame (wWU3PreGame:
    the match card names tier U and the hexes), wRunAct (wWU3RunAct: PLAY), buildAllMaps (wWU3BuildAllMaps: the
    champions on their maps), wDrawActor (wWU3DrawActor: the dark side's people in shadow), wAudit (wWU3Audit: the
@@ -61,25 +63,29 @@ function wUmbHp(e, k) { e.max = Math.round(e.max * k); e.hp = Math.round(e.hp * 
 function wUmbSlip(id, n) { for (let i = 0; i < n; i++) B.draw.splice(ri(0, B.draw.length), 0, mkCard(id)); }
 K('u_shade', 'Umbral Shade', 'none', 'curse', -1, 'x', 'self', [], { endHurt: 1, fl: 'Unplayable. While in hand at the end of your turn, lose 1 HP. It fades when the match is over.' });
 
-// the ten pieces of the Seal of the Crown, one for every way to play (jousting's last: issue #117, phase 11)
+// the eleven pieces of the Seal of the Crown, one for every way to play (jousting's: issue #117, phase 11; soccer's last:
+// issue #122, phase 11)
 const W_UMB_PIECES = {
   card: { n: 'The Cracked Card', sport: 'the card game' }, baseball: { n: 'The Iron Stitch', sport: 'baseball' }, basketball: { n: 'The Black Net', sport: 'basketball' },
   golf: { n: 'The Hollow Flag', sport: 'golf' }, bowling: { n: 'The Drowned Pin', sport: 'bowling' }, curling: { n: 'The Sunken Stone', sport: 'curling' },
   football: { n: 'The Ash Ball', sport: 'football' }, boxing: { n: 'The Broken Bell', sport: 'boxing' }, hockey: { n: 'The Dead Puck', sport: 'hockey' },
-  jousting: { n: 'The Splintered Lance', sport: 'jousting' },
+  jousting: { n: 'The Splintered Lance', sport: 'jousting' }, soccer: { n: 'The Frozen Whistle', sport: 'soccer' },
 };
 // the nine an Umbral opened before jousting's champion asks for
 const W_UMB_NINE = ['card', 'baseball', 'basketball', 'golf', 'bowling', 'curling', 'football', 'boxing', 'hockey'];
+// the ten an Umbral opened after jousting's champion and before soccer's asks for (already on it: the unlock wrote them)
+const W_UMB_TEN = W_UMB_NINE.concat('jousting');
 // the pieces this journey's Seal asks for, in the pieces' own order
 function wUmbNeed() { const U = wUmb(), all = Object.keys(W_UMB_PIECES); return U && Array.isArray(U.need) ? all.filter(p => U.need.includes(p)) : all; }
-// words written for all ten pieces, in this journey's count: an Umbral opened before jousting's champion says nine (#120)
-// (only the count's own phrases: 'ten pieces', 'ten champions', 'of the ten'; any other ten is left as written)
+// words written for all eleven pieces, in this journey's count: an Umbral opened before jousting's champion says nine
+// (#120), one opened before soccer's ten (#122)
+// (only the count's own phrases: 'eleven pieces', 'eleven champions', 'of the eleven'; any other eleven is left as written)
 const wUmbShort = () => wUmbNeed().length < Object.keys(W_UMB_PIECES).length;
 function wUmbCount(s) {
   if (!wUmbShort()) return s;
   const w = wUmbNum(wUmbNeed().length);
   return String(s).replace(/one for every way there is to play/g, 'one for every way there was to play')
-    .replace(/\b([Tt])en (pieces|champions)\b/g, (m, t, x) => (t === 'T' ? wCap(w) : w) + ' ' + x).replace(/\bof the ten\b/g, 'of the ' + w);
+    .replace(/\b([Ee])leven (pieces|champions)\b/g, (m, t, x) => (t === 'E' ? wCap(w) : w) + ' ' + x).replace(/\bof the eleven\b/g, 'of the ' + w);
 }
 // how many ways to play the pieces are for: 'every way to play', or, for a short Seal, the ways there were when it broke
 const wUmbWays = () => wUmbShort() ? 'one for every way there was to play when it broke' : 'one for every way to play';
@@ -172,7 +178,7 @@ W_ON_END.nadir = function (r, ref) {
   if (r === 'win') {
     if (!U.pieces.includes(C.piece)) U.pieces.push(C.piece);
     U.beaten[ref.id] = WG.dayAbs; RUN.gold += C.gold;
-    // (a piece this journey's Seal doesn't ask for, the jousting piece of an Umbral opened before it: it only sings)
+    // (a piece this journey's Seal doesn't ask for, the jousting or soccer piece of an Umbral opened before it: it only sings)
     const need = wUmbNeed(), of = need.includes(C.piece) ? `${wUmbGot()} of ${need.length} pieces of the Seal` : `your Seal was cast without it, so it only sings for you (${wUmbGot()} of ${need.length} pieces)`;
     wLog(`You beat ${DB.chars[C.char].name}, and ${W_UMB_PIECES[C.piece].n} is yours: ${of}. ${C.gold} gold.`, 'g');
     wGainCard({ pick: 3, rarity: 'r' }, DB.chars[C.char].name);

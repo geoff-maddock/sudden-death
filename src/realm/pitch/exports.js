@@ -60,7 +60,10 @@
    groundRules (SC_GND), ground (G.ground: the snow, the drifts, the ice, the tally), drift(x, y), onIce(x, y),
    snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
    on ice), passV(d); summary() adds ground (the tally).
-      Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
+   Phase 11 is the Umbral (16-umbral.js): start({ skill: 3 for a side (the Lich: G.skill 2, G.lich), hexes: [ids in
+   hexes], hexOn, sign }); hexes (SC_HEX), lich (SC_LICH), ultOwn (SC_ULT_OWN: a roster member's { ult }), hex(), hexLine(); a team
+   sent with shade: 1 is drawn in shadow.
+   Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
    tables (scPowAdd); figKnows(kind) (the figures draw that kind as itself).
    Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
@@ -111,6 +114,8 @@ return {
   potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
+  // the Umbral (phase 11: 16-umbral.js)
+  hexes: SC_HEX, lich: SC_LICH, ultOwn: SC_ULT_OWN, hex: () => G && G.hex ? JSON.parse(JSON.stringify(G.hex)) : null, hexLine: () => scHexLine(),
   // the superstars (phase 9: src/realm/pitch/f0-stars.js, their figures from src/realm/stars/s1-figures.js)
   figKnows: k => typeof KIND !== 'undefined' && !!KIND[k],
   // the Pitch's own ways (phase 8)

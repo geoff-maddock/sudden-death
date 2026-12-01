@@ -1,7 +1,7 @@
 # Realm: the redeemed captain as a superstar (issue #111, phase I1). Forging the Seal queues the cleanest-beaten Nadir
 # champion as a star (p.star = their character id, wStar finds them), with their own number and signature card; the
 # recruit card shows that card and says so; turned down, they wait at camp; the Team screen tags them Superstar and
-# the Stars tab names them. For each of the nine, forced as the redeemed one: the recruit is a star, has their card,
+# the Stars tab names them. For each of ten (the jousting captain has its own check, realm_umbral_jousting), forced as the redeemed one: the recruit is a star, has their card,
 # plays a card match and a whole game in every engine (Simulate) without errors, and carries their own ultimate in
 # their own sport only (and the minotaur's specials stay in the ring). An old save, with the redeemed captain signed
 # as a plain player before this part, loads and is made the star. How to play's 'When it shuts' line says so.
@@ -18,7 +18,7 @@ def check(ok, what, detail=None):
     if not ok: FAILS.append(what)
     return ok
 
-CHAMPS = ['gate', 'diamond', 'gridiron', 'ring', 'court', 'rink', 'links', 'lanes', 'shed']
+CHAMPS = ['gate', 'diamond', 'gridiron', 'ring', 'court', 'rink', 'links', 'lanes', 'shed', 'pitch']
 
 # a fresh LAB journey with n players: n - 1 of league kinds the champion isn't, then the champion, redeemed through the
 # Seal (the real path: u6 queues them, u9 makes them the star), first in the lineup
@@ -36,7 +36,7 @@ window.U9 = {
     const p = wAddPlayer(P.p);
     for (const q of wRoster()) { q.lvl = 3; q.xp = 0; }
     wMovePlayer(p.id, 0);
-    WG.captain = wStarters().find(q => q.id !== p.id).id; WG.seven = null; WG.nine = null; WG.court = null; WG.rink = null; WG.links = null; WG.lanes = null; WG.shed = null;
+    WG.captain = wStarters().find(q => q.id !== p.id).id; WG.seven = null; WG.nine = null; WG.court = null; WG.rink = null; WG.links = null; WG.lanes = null; WG.shed = null; WG.pitch = null;
     RUN.gold = 1000; RUN.hp = RUN.maxhp;
     return { p, queued: { star: P.p.star, from: P.p.from, n: P.p.n, num: P.p.num } };
   },
@@ -123,12 +123,23 @@ window.U9 = {
     const U = wCR.ultOf(0, wCR.G.teams[0].roster.findIndex(r => r.n === p.n));
     return { on, ult: U && wCR.ultOwn[U.id] ? U.id : null, game: g.win === 0 || g.win === 1 };
   },
+  // (soccer, issue #122 phase 11: in the eleven, up front if the coach benched them; the ultimate the engine offers)
+  sc(k) {
+    const { p } = U9.team(k, 6); WG.pitch = null; wElevenSync(); const C = WG.pitch, j = C.bench.indexOf(p.id);
+    if (j >= 0) { const out = C.xi[10]; C.xi[10] = p.id; C.bench[j] = out; } C.mine = true;
+    const club = Object.values(WG.rivals)[0]; wScg().opp = {};
+    const opp = wPitchOpp(club, 2), sq = wPitchSquad(opp), on = sq.team.roster.some(r => r.n === p.n);
+    const g = wSC.simMatch({ teams: [sq.team, opp], skill: wPitchSkillOf(2), powers: true, seed: 5 });
+    wSC.start({ teams: [sq.team, opp], skill: wPitchSkillOf(2), powers: true, mode: 'watch', seed: 5 }); wSC.hide(); wSC.G.song[0] = 100;
+    const i = wSC.L.pl.findIndex(q => q.side === 0 && wSC.G.teams[0].roster[q.ri].n === p.n), o = wSC.ultOpts(0).find(u => u.i === i);
+    return { on: on && i >= 0, ult: o && wSC.ultOwn[o.id] ? o.id : null, offered: !!o, game: g.win === 0 || g.win === 1 };
+  },
 };
 """
 
 # each engine, the champion whose sport it is, and their ultimate's id there
 HOME = {'gf': ('gridiron', 'nadirEclipse'), 'bd': ('diamond', 'deadball'), 'bx': ('ring', 'lastbell'), 'bk': ('court', 'lightsout'),
-        'hk': ('rink', 'longnight'), 'gl': ('links', 'hollowflag'), 'bl': ('lanes', 'drownbell'), 'cr': ('shed', 'sunkenstone')}
+        'hk': ('rink', 'longnight'), 'gl': ('links', 'hollowflag'), 'bl': ('lanes', 'drownbell'), 'cr': ('shed', 'sunkenstone'), 'sc': ('pitch', 'whiteoutsc')}
 
 
 async def main():
@@ -148,9 +159,9 @@ async def main():
         await pg.wait_for_function("UI.view === 'world' && !!WG && document.getElementById('modal').hidden")
         await pg.evaluate("wSetFlag('champion'); WG.umbral.seen = WG.dayAbs; wSave()")
 
-        # ---------- the registry: nine stars, each found by wStar, none of them in W_STARS ----------
+        # ---------- the registry: eleven stars, each found by wStar, none of them in W_STARS ----------
         rg = await pg.evaluate("""(() => Object.keys(W_UMB9).map(k => { const s = wStar(W_NADIR[k].char); return s && [k, s.id, s.kind, s.name, s.num, !!CARDS[s.sig], s.home, s.ult ? s.ult.id : null]; }))()""")
-        check(len(rg) == 10 and all(r and r[5] for r in rg), 'each of the ten champions has a superstar entry, found by wStar, with a signature card', rg)
+        check(len(rg) == 11 and all(r and r[5] for r in rg), 'each of the eleven champions has a superstar entry, found by wStar, with a signature card', rg)
         nw = await pg.evaluate("W_STARS.length === 6 && !W_STARS.some(s => s.redeemed) && !wCourtStarKind('lich') && !wRinkStarKind('wraith')")
         check(nw, 'the redeemed are not legend superstars: W_STARS and the engines\' star kinds are unchanged', nw)
         ids = await pg.evaluate("(() => { const out = {}; for (const k in W_UMB9) { const u = W_UMB9[k].ult; if (u) out[k] = u.id; } return { out, gf: !!wGF.ult('nadirEclipse'), bk: !!wBK.ultBook('lightsout'), gl: !!wGL.ultOwn.hollowflag, bl: !!wBL.ultOwn.drownbell, cr: !!wCR.ultOwn.sunkenstone }; })()")
@@ -203,7 +214,7 @@ async def main():
           const n = wUmbStarsFixAll(), during = !!p.star; RUN.battle = null; wNextPrompt(); return { n, during, after: p.star || null }; })()""")
         check(lm == {'n': 0, 'during': False, 'after': 'nadir_ring'}, 'with a match live the old-save fix-up waits, and the world\'s next free moment does it', lm)
 
-        # ---------- each of the nine, forced as the redeemed: a star with their card, in every engine ----------
+        # ---------- each of the ten, forced as the redeemed: a star with their card, in every engine ----------
         await pg.add_script_tag(content=LAB_JS)
         for k in CHAMPS:
             r = await pg.evaluate(f"(() => {{ try {{ return U9.card('{k}'); }} catch (e) {{ return {{ err: String(e.stack || e) }}; }} }})()")
@@ -214,7 +225,7 @@ async def main():
                 want = ult if k == home else None
                 ok = 'err' not in g and g['on'] and g['game'] and g['ult'] == want
                 if e == 'bx' and ok: ok = (g['sp'] == g['kindSp']) if k == 'ring' else (g['sp'] is None and g['engUlt'] == g['kindUlt'])
-                if e in ('bk', 'hk') and ok: ok = g['offered']
+                if e in ('bk', 'hk', 'sc') and ok: ok = g['offered']
                 if e == 'gf' and ok: ok = g['named']
                 if e == 'bd' and ok: ok = g['card'] == (k == 'diamond')
                 check(ok, f'{k} in {e}: plays a whole game in your lineup' + (f', with their own {ult}' if want else ', with their kind\'s powers and no ultimate of a champion'), g)
