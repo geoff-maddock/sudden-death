@@ -1869,6 +1869,149 @@ the Kraken 49%, the Behemoth 55.7%, the Djinn 50%, the Hydra 52.3%, the Frost Wy
 every match (the control in half). A superstar adds from nothing to about 4 points as one rider in four, a little
 under phase 9's 4 to 9 at 400 a row; the two runs overlap inside their noise.
 
+## Soccer at the Hoarfrost Pitch (issue #122, phase 12)
+
+`python3 test/realm_pitch_lab.py N` (parts: tiers, gaps, skills, powers, forms, tacs, subs, ground, kits, callups, cups,
+exhib, single, umbral; `smoke` plays two matches of a few parts). Every match is the engine played to a result, headless,
+as Simulate plays it: 4-minute halves, offside on, powers on, your side a Knight, theirs at the tier's skill. Your side
+is a fresh journey of eight players at level 3 (the party's most), call-ups filling the eleven and the bench as the
+Pitch fills them; theirs a rival's eleven and bench. Each match draws a fresh journey and a fresh rival, and a club's
+own kinds move a match more than most rows below do, so a row of 200 moves about 3.5 points between runs, and two rows of
+one run about 5 points apart may be the same.
+
+### The match
+
+Every match of the tiers, gaps and skills parts (2,400, after the changes below):
+
+| | goals | shots a side | on target | saved | yellows | a red | penalties | throw-ins | corners | free kicks | extra time | a shoot-out |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| all | 2.51 | 12.6 | 30% | 68% | 1.08 | 11.0% of matches | 0.09 | 3.8 | 1.5 | 7.2 | 29.4% | 15.2% |
+| tier 1 | 2.06 | 11.3 | 28% | 68% | 1.22 | 13.6% | 0.07 | 2.7 | 1.2 | 10.5 | 33.3% | 19.6% |
+| tier 3 | 2.99 | 14.0 | 32% | 67% | 0.99 | 10.4% | 0.10 | 4.9 | 1.7 | 4.8 | 27.0% | 11.9% |
+
+Inside the calibration bands (2 to 3 goals, 10 to 14 shots a side, about a third on target, about two in three saved,
+one or two yellows, a red in about one match in eight). Throw-ins and corners are few next to real football (the ball
+goes out rarely on this pitch); nothing reads them.
+
+**Extra time and the shoot-out.** About three matches in ten are level at full time. Extra time was a flat 2 minutes
+of golden goal, and one match in five went to penalties (18.4% over 1,800 seeded matches, the exhibition's sides, powers
+on). Extra time is now two-thirds of a half (`SC_RULES.etShare`: 30 minutes is two-thirds of 45), 2:40 at 4-minute
+halves (2 at 3, 4 at 6): 14.4% over the same 1,800, and 15.2% in the realm lab above. A tier 1 match, the lowest
+scoring, still goes to penalties about one time in five.
+
+**Reds.** A straight red came about one match in sixteen (6.2%); `SC_FOULS.red` .006 to .012: 12.0% over 1,800 seeded
+matches, 11% in the lab.
+
+### Their coach, tiers and levels
+
+**The skills.** With powers on, an Archmage's choices beat a Knight's no more than a Knight's did (58% and 58% for you,
+200 each). An Archmage's side now plays a little sharper all match (`SC_SKILL_FX[2]`: shots on target +0.02, its passes
+cut out 0.02 less, its keeper +0.02), the Lich's side too, under its own surer feet and hands. Your Knight's win, even
+level, tier 2 ratings (500 a row; .03 read 67/51/37/32, closing the Archmage on the Lich):
+
+| | Squire | Knight | Archmage | Lich |
+|---|---|---|---|---|
+| before | 68% (200) | 58% | 58% | 44% |
+| **after** | **62.4%** | **50.0%** | **43.2%** | **30.8%** |
+
+In the engine alone, the same sides each way (800 a row): a Knight beats a Squire 72%, an Archmage a Knight 62%, the
+Lich an Archmage 62%.
+
+**Tiers, as the world sets them** (their level yours plus the tier less one, `W_SCG.oppBonus` points on each of their
+players, their coach by tier):
+
+| `W_SCG.oppBonus` | tier 1 | tier 2 | tier 3 |
+|---|---|---|---|
+| 0, 1, 1 (phase 5's guess), before the Archmage's play | 68.0% | 56.5% | 53.0% |
+| 0, 1, 1, with it (300) | 72.3% | 55.7% | 38.0% |
+| 0, 3, 6 (300) | 68.7% | 49.3% | 34.7% |
+| 1, 4, 7 (300) | 69.3% | 45.7% | 37.0% |
+| **0, 4, 8 (kept; 300, then the final run at 200)** | **71.0%, 67.5%** | **49.3%, 48.5%** | **33.0%, 38.5%** |
+
+Beside golf's 66 to 79 / 46 to 54 / 20 to 24%, jousting's 80/46/30% and curling's 80/49/31%: tier 3 is the softest of
+them, and is the first number to look at if soccer feels easy by hand. A rating point moves a soccer match little (eight
+points on each of their players took about 5 points off tier 3), and so does a level: **the level gap** (tiers mixed,
+200 each) read 58% a level below yours, 52% even, 49% one up, 48% two up and 50% three up. Soccer's ratings grow
+slowly with level (`wScPlainAt`), so the tier's points and coach carry the difficulty.
+
+### Powers, formations, tactics, changes, the ground and the kit
+
+Even level, tier 2, both Knights (200 a row; final run):
+
+| | your win | goals |
+|---|---|---|
+| both sides' powers | 47.0% | 1.29-1.40 |
+| neither | 53.5% | 1.27-1.13 |
+| yours only | 57.0% | 1.44-1.22 |
+| theirs only | 47.0% | 1.20-1.43 |
+| formation held: 4-4-2 / 4-3-3 / 3-5-2 / 5-3-2 | 49.5 / 47.0 / 55.0 / 51.0% | |
+| tactic held (both held): Press high / Sit deep / Counter | 49.0 / 48.5 / 54.0% | |
+| a bench, your coach's changes (2.9 a match) / no bench | 47.0 / 52.0% | |
+| the Pitch's snow and ice off / on | 52.5 / 60.5% | |
+| eight of your own, call-ups fill / fourteen of your own | 56.5 / 58.0% | |
+
+No formation, tactic or setting is out of reach of the others: every row is within about 8 points of the rest, at the
+noise of a 200 row. Powers on for one side only is worth about 10 points to it. The snow and ice read a few points your
+way in both runs (64.5 and 60.5% against 58 and 52.5%): the Realm's lab plays with them off (`W_SCGND.lab`), as the
+other engines' labs do theirs. Call-ups cost a few points (10 in the first run, 1.5 in the final).
+
+**Gear and potions** (by tier at an even level; potions used, yours-theirs, about 1.5-1.4):
+
+| | plain | their bag only | both bags | both bags, you in gear |
+|---|---|---|---|---|
+| tier 1 | 72.5% | 70.5% | 73.0% | 70.5% |
+| tier 2 | 51.0% | 49.0% | 49.5% | 58.5% |
+| tier 3 | 36.5% | 31.0% | 40.0% | 35.0% |
+
+A bag is worth a few points to its side; gear a few more, and never more than about 8 in either run.
+
+### Each power alone
+
+`single`: your side's powers only; one carrier up front brings one power (each kind's two attacking, two defending and
+its ultimate, the superstars' too: the lab's `pw.only`), everyone else none, against the same match with the carrier
+bringing none (paired seeds; swing in your win and in goal difference a match). At 100 a row the noise on a goal swing
+is about ±0.2; rows flagged at +0.6 or more were run again at 300:
+
+| power (300 a row) | before | after |
+|---|---|---|
+| Wish Pass (the Djinn: safe -0.1, aim +0.04; now -0.06, +0.03) | +22.7 points, +1.02 goals | +15.3, +0.76 (at +0.04) |
+| Tentacle Pass (the Kraken: safe -0.12, touch -0.05; now -0.07, -0.03) | +25.3, +1.01 | +24.3, +0.83 |
+| Landslide (the Behemoth: slow 0.88; now 0.91) | +23.0, +0.89 | +15.0, +0.58 (at 0.93) |
+| Frost Wing (the Frost Wyrm: slow 0.9; now 0.94) | +21.3, +0.81 | +11.3, +0.49 |
+| Silk Pass (the spider: safe -0.12; now -0.09) | +14.3, +0.46 | +11.7, +0.50 |
+
+The safe pass is the strongest single thing a power can do on this pitch (a pass that isn't cut out keeps the move
+going), and it was the stars' strongest. Tentacle Pass stays the strongest power alone: the Kraken is the best keeper
+there is and the coach puts it in goal, where its passing power is nearly all it brings to the side's play, and cut to
+-0.07 alone its star fell to 3.6 points over the control in the stars lab. Two of its own keeper's powers grew instead
+(Eight Arms in Goal: save 0.25 to 0.32; From the Depths: cut 0.08 to 0.12). The league kinds' powers alone run from
+about -0.2 to +0.5 goals a match. Thrall (the vampire's curse) read -0.18 at 300, within about one noise of nothing.
+
+**The superstars** (`python3 test/realm_stars_lab.py 300 '' sc`, against the control's ordinary player; their tier 2
+rivals are harder now, so every row is lower than phase 9's):
+
+| | control | Phoenix | Kraken | Behemoth | Djinn | Hydra | Frost Wyrm |
+|---|---|---|---|---|---|---|---|
+| run 1 | 42.3% | 66.3% | 60.7% | 57.0% | 66.0% | 58.7% | 57.0% |
+| run 2 | 46.3% | 59.7% | 51.7% | 55.3% | 58.7% | 59.3% | 57.3% |
+| final | 43.0% | 58.3% | 46.7% | 54.7% | 59.3% | 61.0% | 53.3% |
+
+Every superstar is ahead of the control in every run; the Kraken by the least (about 9 points across the three).
+
+### The Frost Boot, the exhibition and the Umbral
+
+**Frost Boots** (200 cups, level 3, Simulate every round): the quarter-final (tier 1) won 68.0%, the semi-final (tier 2)
+43.4%, the final (tier 2) 39.0%; champion 11.5% of cups (17.5% on phase 5's bonus), a little gold ahead on the fee.
+
+**The exhibition** (`wPitchTeams`, both Knights, seeded): Rimewatch lost home and away with powers on (45 and 44%, 400
+each way in the engine). Its lich (the keeper's understudy, in midfield) is a gorgon now (`SC_CLUBS.home`,
+`W_PITCH.home`): 52 and 53%, then 49.8 and 50.2%, 53.4 and 49% on two more seed bases (500 each way); in the realm lab
+(600 each way, its own seeds), Rimewatch wins 52.8% at home and 50.7% away with powers on, 50.7 and 54.7% with them off.
+
+**The Rimed Pitch's champion** (unseeded, 500 a row, final run): an Archmage on the Nadir eleven 36.2%, the Lich 23.2%
+(13 points harder), each hex alone 17.8 to 23.8% (none more than 5.4 points), **the champion as played 21.4%**, two
+hexes (the finale's round) 18.2%. Phase 11's seeded 21.8% stands; inside the 15 to 25% band.
+
 ## Pets (issue #104, phase 8)
 
 The bot keeps a pet at its side from the start (`test/realm_lab.js`, `opts.pet`), feeds it when it goes hungry and

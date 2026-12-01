@@ -44,7 +44,7 @@ function scRate(kind) { const k = scOwn(SC_KIND, kind) ? SC_KIND[kind] : SC_KIND
 const scSize = kind => scOwn(SC_SIZE, kind) ? SC_SIZE[kind] : SC_SIZE._;
 // the two clubs a match uses when the Realm doesn't send its own
 const SC_CLUBS = {
-  home: { name: 'Rimewatch', short: 'RIM', color: '#3a6ab8', light: '#e2eeff', kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'lich', 'harpy', 'wraith', 'zombie', 'skeleton'] },
+  home: { name: 'Rimewatch', short: 'RIM', color: '#3a6ab8', light: '#e2eeff', kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'gorgon', 'harpy', 'wraith', 'zombie', 'skeleton'] },
   away: { name: 'Visitors', short: 'VIS', color: '#b8443a', light: '#ffe6e0', kinds: ['spider', 'gorgon', 'kobold', 'goblin', 'skeleton', 'elf', 'dwarf', 'troll', 'witch', 'harpy', 'vampire', 'werewolf', 'zombie'] },
 };
 // a spot list that names eleven different players of the roster

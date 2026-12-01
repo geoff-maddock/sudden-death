@@ -32,8 +32,8 @@
    #wHelpPitchGame). */
 
 const W_SCG = { xp: 14, gold: 18, fans: 3, lossShare: .25, benchShare: .5, mvpXp: 5, mySkill: 1,
-  // extra rating points for each of their eleven, by tier; first guesses until the lab measures them (phase 12)
-  oppBonus: { 1: 0, 2: 1, 3: 1 }, minutes: 120, keep: 10, saveMs: 12000 };
+  // extra rating points for each of their eleven, by tier (phase 12's lab: test/realm_pitch_lab.py, docs/realm/BALANCE.md)
+  oppBonus: { 1: 0, 2: 4, 3: 8 }, minutes: 120, keep: 10, saveMs: 12000 };
 const W_SCG_HOW = { play: 'Play', manage: 'Manage', sim: 'Simulate' };
 const W_SC_LINE_KEYS = ['g', 'a', 'sot', 'sv', 'tk', 'pa', 'yc', 'rc'];
 const WSCG = { saved: 0, asked: false, msg: '', keepMode: null, card: '' };

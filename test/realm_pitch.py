@@ -2,7 +2,7 @@
 # W_ENGINES (pitch, with an empty #v-pitch view the Realm's view switching shows and hides), and its rules are pure
 # functions on a plain-JSON match.
 # The clock: two halves (4 minutes on Play; 3, 4 or 6 by option) shown 0' to 90', the sides swapping ends at half time;
-# level at full time, one golden-goal period of extra time (2 minutes), shown 90' to 120'; still level, the shoot-out:
+# level at full time, one golden-goal period of extra time (two-thirds of a half: 2:40 at 4-minute halves), shown 90' to 120'; still level, the shoot-out:
 # five kicks each in turn, ended as soon as one side can't catch up, then sudden death in pairs, its goals kept apart
 # from the score. A foul is a free kick, or a penalty in the fouling side's own box. Two yellows are a red, a red is
 # off for good and the side plays one short. Offside at the pass: in the opponents' half, beyond the ball and beyond the
@@ -59,10 +59,10 @@ async def main():
         # ---------- a new match and its options ----------
         nm = await pg.evaluate("""(() => { const G = wSC.newMatch({}), d = [G.mins, G.plen, G.etLen, G.offside, G.half, G.clock, G.score, G.on, __r(G.restart), wSC.live(), wSC.minute(), wSC.periodName()];
           const opts = [3, 6, 5, 'x'].map(m => wSC.newMatch({ mins: m }).plen), off = wSC.newMatch({ offside: false }).offside, f1 = __r(wSC.newMatch({ first: 1 }).restart);
-          return { d, opts, off, f1, rules: [wSC.rules.mins, wSC.rules.minsAt, wSC.rules.etMins, wSC.rules.side, wSC.rules.so] }; })()""")
-        check(nm['d'] == [4, 240, 120, True, 1, 0, [0, 0], [11, 11], ['kickoff', 0, 50, 0], False, 0, '1st half'],
-              'a new match: 4-minute halves, 2 minutes of extra time, offside on, eleven a side, 0\' in the 1st half, side 0 to kick off from the centre spot', nm['d'])
-        check(nm['opts'] == [180, 360, 240, 240] and nm['off'] is False and nm['f1'] == ['kickoff', 1, 50, 0] and nm['rules'] == [4, [3, 4, 6], 2, 11, 5],
+          return { d, opts, off, f1, rules: [wSC.rules.mins, wSC.rules.minsAt, wSC.rules.etShare, wSC.rules.side, wSC.rules.so] }; })()""")
+        check(nm['d'] == [4, 240, 160, True, 1, 0, [0, 0], [11, 11], ['kickoff', 0, 50, 0], False, 0, '1st half'],
+              'a new match: 4-minute halves, 2:40 of extra time (two-thirds of a half), offside on, eleven a side, 0\' in the 1st half, side 0 to kick off from the centre spot', nm['d'])
+        check(nm['opts'] == [180, 360, 240, 240] and nm['off'] is False and nm['f1'] == ['kickoff', 1, 50, 0] and abs(nm['rules'][2] - 2 / 3) < 1e-9 and nm['rules'][:2] + nm['rules'][3:] == [4, [3, 4, 6], 11, 5],
               'a half is 3, 4 or 6 minutes by option (anything else is 4); offside switches off; the other side can kick off', nm)
 
         # ---------- a goal in each half ----------
@@ -92,7 +92,7 @@ async def main():
         gg = await pg.evaluate("""(() => { wSC.newMatch({ first: 1 }); const out = { ko1: __r(wSC.restart) }; __go(); wSC.goal(0); __go();
           out.ht = __end(); out.ko2 = __r(wSC.restart); __go(); wSC.goal(1); __go();
           out.ft = __end(); out.et = [wSC.G.half, wSC.minute(), wSC.periodName(), wSC.inEt(), __r(wSC.restart), wSC.dir(1), wSC.over, wSC.matchText(0)];
-          __go(); wSC.run(60); out.m105 = wSC.clockText();
+          __go(); wSC.run(wSC.G.etLen / 2); out.m105 = wSC.clockText();
           const g = wSC.goal(1, { ri: 10 }); out.g = [g.ok, g.golden, g.over, g.score, g.restart];
           out.over = wSC.over; out.text = [wSC.matchText(0), wSC.matchText(1)]; out.then = [wSC.periodEnd(), wSC.G.so];
           wSC.newMatch({}); __go(); wSC.run(30); out.notEt = wSC.goal(0).golden;

@@ -16,7 +16,7 @@
    by an observer on the modal, as w88's does. */
 
 const W_PITCH = {
-  home: { kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'lich', 'harpy', 'wraith', 'zombie', 'skeleton'], color: '#3a6ab8', light: '#e2eeff', short: 'HFP' },
+  home: { kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'gorgon', 'harpy', 'wraith', 'zombie', 'skeleton'], color: '#3a6ab8', light: '#e2eeff', short: 'HFP' },
   away: { city: 'saltmere', kinds: ['spider', 'gorgon', 'kobold', 'goblin', 'skeleton', 'elf', 'dwarf', 'troll', 'witch', 'harpy', 'vampire', 'werewolf', 'zombie'], color: '#c9862a', light: '#fff0d8', short: 'SAL' },
 };
 const W_PITCH_MODES = {

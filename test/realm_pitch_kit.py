@@ -135,7 +135,7 @@ async def main():
         check(wr['why'] == '' and wr['bags'][0] is None and wr['bags'][1] == wr['theirs'], 'a real match: their bag by tier goes in, and yours stays your own', wr)
         # Manage never opens your bag; their bench gives with reasons, in This match
         mg = await pg.evaluate("""(() => { wAddItem('draught', 2); wAddItem('sctonic', 1); const before = JSON.stringify(wMatchBag('pitch'));
-          for (let t = 0; t < 30 * 600 && wSC.phase !== 'over'; t++) { wSC.tick(1 / 30); }
+          for (let t = 0; t < 30 * 1200 && wSC.phase !== 'over'; t++) { wSC.tick(1 / 30); }
           const G = wSC.G, mine = (G.pots || []).filter(x => x.side === 0).length, theirs = (G.pots || []).filter(x => x.side === 1);
           const log = wPitchLogHTML(); document.querySelectorAll('#wPitchOk').forEach(x => x.click()); wLeavePitch();
           return { mine, theirs: theirs.length, why: theirs.every(x => x.why), same: JSON.stringify(wMatchBag('pitch')) === before, log: theirs.length ? log.includes('⚗') : true }; })()""")

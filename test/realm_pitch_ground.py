@@ -43,9 +43,10 @@ async def main():
         off = await pg.evaluate("""(() => { wSC.pause(true); const a = wSC.simMatch({ seed: 21, skill: [1, 1] }), b = wSC.simMatch({ seed: 21, skill: [1, 1], ground: false });
           wSC.start({ seed: 3 }); const bare = wSC.ground; wSC.startYard({}); const yard = wSC.ground;
           const g1 = (wSC.start({ seed: 7, ground: true }), wSC.ground), g2 = (wSC.start({ seed: 7, ground: true }), wSC.ground), g3 = (wSC.start({ seed: 8, ground: true }), wSC.ground);
-          // (off is the play before the ground came in: the fingerprint of three matches on the build before phase 8, cca6d97)
+          // (off is the play without the ground: the fingerprint of three matches, as phase 12 retuned the match (extra time,
+          // the exhibition's sides, an Archmage's play, straight reds); before that, the build before phase 8, cca6d97)
           const fp = [21, 22, 23].map(seed => { const m = wSC.simMatch({ seed, skill: [1, 1] }); return [seed, m.score.join('-'), m.shots.join('-'), m.passes.join('-')].join(':'); }).join(' ');
-          return { same: JSON.stringify([a.score, a.shots, a.passes, a.poss]) === JSON.stringify([b.score, b.shots, b.passes, b.poss]) && fp === '21:2-2:13-14:153-125 22:1-1:14-12:137-112 23:1-0:8-14:107-90', fp, bare, yard, seeded: JSON.stringify(g1) === JSON.stringify(g2) && JSON.stringify(g1) !== JSON.stringify(g3), drifts: g1.drift.length, ice: g1.ice.length, ground: a.ground }; })()""")
+          return { same: JSON.stringify([a.score, a.shots, a.passes, a.poss]) === JSON.stringify([b.score, b.shots, b.passes, b.poss]) && fp === '21:0-2:12-11:117-97 22:1-0:9-10:106-99 23:1-1:14-7:144-136', fp, bare, yard, seeded: JSON.stringify(g1) === JSON.stringify(g2) && JSON.stringify(g1) !== JSON.stringify(g3), drifts: g1.drift.length, ice: g1.ice.length, ground: a.ground }; })()""")
         check(off['same'] and off['bare'] is None and off['yard'] is None and off['ground'] is None, 'the ground is off in the bare engine and at the kick-about wall: a match plays exactly as it did before the ground came in', off)
         check(off['seeded'] and off['drifts'] >= 6 and off['ice'] >= 3, 'asked for, it is drawn from the seeded stream: drift places along the touchlines and in the goalmouths, and ice patches', off)
 

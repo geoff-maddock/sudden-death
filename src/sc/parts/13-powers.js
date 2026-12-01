@@ -80,7 +80,7 @@ const SC_POW = {
     def: [scPw('horde', 'Horde', 'Bodies everywhere: more tackles won, more passes cut out.', { fx: { tk: .06, cut: .04 } }), scPw('rot', 'Rot', 'The player they mark rots on their feet: tiring fast until half time.', { curse: { w: 'rotting legs', fx: { tire: 1.8 } } })] },
   gorgon: { att: [scPw('stare', 'Stare', 'A look at their keeper: frozen, hardly set for anything.', { fx: { blind: .4 } }), scPw('serpentshot', 'Serpent Shot', 'It finds the gap: truer, and harder to keep out.', { me: { shot: .07, aim: .07 } })],
     def: [scPw('stonelegs', 'Stone Legs', 'The player they mark has legs of stone until half time.', { curse: { w: 'stone legs', fx: { spd: .8 } } }), scPw('stoneglance', 'Stone Glance', 'A look that stiffens the shooter: their shots go in less.', { fx: { save: .06 } })] },
-  spider: { att: [scPw('silkpass', 'Silk Pass', 'A thread on every pass: almost none cut out.', { fx: { safe: -.12 } }), scPw('eightlegs', 'Eight Legs', 'A foot for every touch: the ball sticks, and tackles miss.', { me: { touch: -.1, guard: -.25 } })],
+  spider: { att: [scPw('silkpass', 'Silk Pass', 'A thread on every pass: far fewer cut out.', { fx: { safe: -.09 } }), scPw('eightlegs', 'Eight Legs', 'A foot for every touch: the ball sticks, and tackles miss.', { me: { touch: -.1, guard: -.25 } })],
     def: [scPw('web', 'Web', 'Threads across the grass: the other side is slower, and passes stick.', { fx: { slow: .92, cut: .04 } }), scPw('venombite', 'Venom Bite', 'The player they mark has numb legs until half time: slower, and the ball bounces off them.', { curse: { w: 'numb legs', fx: { spd: .88, touch: .06 } } })] },
   skeleton: { att: [scPw('rattleshot', 'Rattle Shot', 'It rattles in off anything: truer and a little harder to keep out.', { me: { shot: .06, aim: .07 } }), scPw('quickrelease', 'Quick Release', 'Gone before the keeper moves: set late.', { fx: { blind: .8 } })],
     def: [scPw('boneshins', 'Bone Shins', 'Rattling shins everywhere: tackles win more, and shots are kept out more.', { fx: { tk: .05, save: .03 } }), scPw('scatter', 'Scatter', 'Falls apart and gets up behind them: hardly tiring, and more passes cut out.', { fx: { tire: .7, cut: .03 } })] },
@@ -137,11 +137,12 @@ const scPowKind = kind => scOwn(SC_POW, kind) ? kind : 'skeleton';
 const scPowOf = (kind, role, alt) => SC_POW[scPowKind(kind)][role === 'def' ? 'def' : 'att'][alt === 1 ? 1 : 0];
 const scUltOf = kind => SC_ULT[scPowKind(kind)];
 // the power roster member m brings for role ('att' | 'def'), or null (a call-up brings none)
-const scPowFor = (m, role) => m && m.pw ? scPowOf(m.kind, role, m.pw[role]) : null;
+// (the lab's pw.only, 'att' | 'def' | 'ult': that one power alone, phase 12's each power alone)
+const scPowFor = (m, role) => m && m.pw && (!m.pw.only || m.pw.only === role) ? scPowOf(m.kind, role, m.pw[role]) : null;
 // a CPU club's player's pair, from the name: the same every time
 function scPwByName(n) { let h = 0; for (const c of String(n || '')) h = (h * 31 + c.charCodeAt(0)) | 0; h = Math.abs(h); return { att: h & 1, def: (h >> 1) & 1 }; }
 const scPwOk = v => v === null || (v && typeof v === 'object');
-const scPwNorm = v => v === null ? null : { att: v.att === 1 ? 1 : 0, def: v.def === 1 ? 1 : 0 };
+const scPwNorm = v => v === null ? null : Object.assign({ att: v.att === 1 ? 1 : 0, def: v.def === 1 ? 1 : 0 }, ['att', 'def', 'ult'].includes(v.only) ? { only: v.only } : {});
 
 let SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)], SC_FXP = [];
 // on: false for none; [yours, theirs] for one side only (the lab's powers on and off)
@@ -164,7 +165,7 @@ function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if 
 function scFxNow() {
   SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)]; SC_FXP = [];
   // (the Umbral's hexes, whether or not the match has powers: 16-umbral.js)
-  if (G && (G.hex || G.lich)) scHexFx();
+  if (G && G.skill) scHexFx();
   if (!G || !G.powers || !G.fxs || !L) return;
   // (a player who leaves, subbed off or sent off, takes their curse with them, and a power only for its caster; a
   // power for the whole side stays its side's)
@@ -224,7 +225,7 @@ const scPowOpts = s => !scPowOn(s) || !L ? [] : L.pl.map((p, i) => scPowOpt(s, i
 function scUltOpt(s, i) {
   if (!scPowOn(s) || !L) return null;
   const p = L.pl[i]; if (!p || p.side !== s || p.off) return null;
-  const m = G.teams[s].roster[p.ri]; if (!m.pw) return null;
+  const m = G.teams[s].roster[p.ri]; if (!m.pw || (m.pw.only && m.pw.only !== 'ult')) return null;
   // (a player's own ultimate, the Nadir champion's: 16-umbral.js)
   const U = (typeof m.ult === 'string' && SC_ULT_OWN[m.ult]) || scUltOf(p.kind);
   const why = GD.ph !== 'live' ? 'Only in live play.' : G.ultUsed[s] ? 'One ultimate a match.' : G.song[s] < SC_SONG.ult ? 'The song isn\'t loud enough yet.' : '';

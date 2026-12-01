@@ -6,7 +6,8 @@
    swap ends at half time, and extra time is played the first half's way.
    - The clock: two halves of G.plen seconds of play each (SC_RULES.mins minutes, 4 by default; 3, 4 or 6 by option),
      on a running clock (it runs through every stoppage), shown as 0' to 45' and 45' to 90'. Level at full time: extra
-     time, one period of G.etLen seconds (SC_RULES.etMins, 2 minutes), shown 90' to 120', and the first goal in it wins
+     time, one period of G.etLen seconds (SC_RULES.etShare of a half, two-thirds as 30 minutes is of 45: 2, 2:40 or 4
+     minutes; phase 12 lengthened it from a flat 2, which sent one match in five to penalties), shown 90' to 120', and the first goal in it wins
      (the golden goal). Still level: the penalty shoot-out. Time is added for a penalty: a period can't end while one
      waits (scPeriodEnd answers null); once it's taken a goal counts (at the end of extra time, a golden goal), and
      anything else ends the period. A free kick waiting when time is up is dropped.
@@ -38,7 +39,7 @@
    period), score: [2], on: [2 × players on the pitch], yellow: [2 × { roster index: yellows }], sent: [2 × [roster
    indexes]], restart, so: null | { first, kicks: [2 × [true | false, ...]] }, log: [{ k, ... }], over: null | { win,
    score, by: 'full' | 'golden' | 'so' | 'short', so?, played? } }. */
-const SC_RULES = { side: 11, minOn: 7, mins: 4, minsAt: [3, 4, 6], etMins: 2, halfShow: 45, etShow: 30, so: 5,
+const SC_RULES = { side: 11, minOn: 7, mins: 4, minsAt: [3, 4, 6], etShare: 2 / 3, halfShow: 45, etShow: 30, so: 5,
   len: 100, wid: 65, box: { d: 18, w: 44 }, six: { d: 6, w: 20 }, spot: 12, goal: 8, circle: 10 };
 // the restarts, in the referee's words
 const SC_RESTART = { kickoff: 'a kick-off', throw: 'a throw-in', goalkick: 'a goal kick', corner: 'a corner', free: 'a free kick', penalty: 'a penalty' };
@@ -61,7 +62,7 @@ const scNo = why => ({ ok: false, why });
 function scNewMatch(o) {
   o = o || {};
   const mins = SC_RULES.minsAt.includes(o.mins) ? o.mins : SC_RULES.mins, first = scIsSide(o.first) ? o.first : 0;
-  G = { mins, plen: mins * 60, etLen: SC_RULES.etMins * 60, offside: o.offside !== false, first, soFirst: scIsSide(o.soFirst) ? o.soFirst : 0,
+  G = { mins, plen: mins * 60, etLen: Math.round(mins * 60 * SC_RULES.etShare), offside: o.offside !== false, first, soFirst: scIsSide(o.soFirst) ? o.soFirst : 0,
     half: 1, clock: 0, score: [0, 0], on: [SC_RULES.side, SC_RULES.side], yellow: [{}, {}], sent: [[], []],
     restart: null, so: null, log: [], over: null };
   scKickOff(first, 'the start');

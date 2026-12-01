@@ -37,7 +37,8 @@ const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
 // the tackles: a standing one's odds and a slide's; how often each is a foul, and a card
 const SC_TACKLE = { stand: .3, slide: .5, k: .03, reach: 1.25, slideAt: 2.3, cd: .75 };
-const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .006, box: .15 };
+// (red: a straight red's chance on a foul, .012 since phase 12's lab, so about one match in eight sees a red; it was .006)
+const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .012, box: .15 };
 let L = null;
 
 // a point for side from [yards up from its own goal line, across (its left negative)]

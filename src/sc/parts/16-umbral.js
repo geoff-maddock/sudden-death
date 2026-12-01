@@ -6,7 +6,8 @@
    06-cpu.js's scCpu, is an Archmage's row: a sharper row of its own, and reading your side more often, both measured
    worse than the Archmage's with powers on), and its side plays with surer feet and hands (SC_LICH.fx, merged into
    the effects all match: shots on target more often, passes harder to cut out, its keeper a little surer), as the
-   Lists' Lich rides with surer hands.
+   Lists' Lich rides with surer hands; on top of an Archmage's own sharper play (SC_SKILL_FX[2], phase 12), which every
+   side of G.skill 2 has, the Lich's too.
    Hexes (opts.hexes: ids in SC_HEX; G.hex = { ids, on }, plain JSON, so a kept match keeps them). Each works against one
    side, G.hex.on (opts.hexOn, 0 by default: yours), merged into the effects every part reads (scFxNow: scHexFx), so
    Play, Manage, the CPU and Simulate all play with them:
@@ -22,6 +23,9 @@
 // (an Archmage's choices, and its side's surer feet and hands all match, as the Lists' Lich rides with surer hands: raw,
 // in the effects)
 const SC_LICH = Object.assign({}, SC_CPU[2], { fx: { aim: .06, safe: -.06, save: .05 } });
+// (an Archmage's side plays a little sharper than a Knight's, the Lich's included: phase 12, when with powers on an
+// Archmage's choices alone beat a Knight's no more than a Knight's did)
+const SC_SKILL_FX = { 2: { aim: .02, safe: -.02, save: .02 } };
 const SC_HEX = {
   gravecold: { n: 'Grave Cold', d: 'The cold of the dark pitch gets into your legs: your players tire 30% faster.', tire: 1.3 },
   blindref: { n: 'The Blind Referee', d: 'The referee sees only what they want: your tackles are called as fouls nearly twice as often.', foul: 1.8 },
@@ -51,6 +55,7 @@ const scHexLine = () => G && G.hex && G.teams ? `Hexes on ${G.teams[G.hex.on].sh
 // the Lich's sharper feet and hands, then the hexes, into the effects (raw, not a power's strength): a hex against
 // G.hex.on, or for the other side against it
 function scHexFx() {
+  for (const s of [0, 1]) { const X = SC_SKILL_FX[G.skill[s]]; if (X) for (const k in X) SC_FXS[s][k] += X[k]; }
   if (G.lich) for (const s of [0, 1]) if (G.lich[s]) for (const k in SC_LICH.fx) SC_FXS[s][k] += SC_LICH.fx[k];
   if (!G.hex) return;
   const on = G.hex.on, F = SC_FXS[on], O = SC_FXS[1 - on], H = SC_HEX;

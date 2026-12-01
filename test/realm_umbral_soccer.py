@@ -66,7 +66,7 @@ async def main():
         # ---------- tier U in the tables ----------
         tb = await pg.evaluate("""({ bonus: Object.assign({}, W_SCG.oppBonus), skill: [1, 2, 3, 4].map(t => wPitchSkillOf(t)), name: W_BALL_SKILL[wPitchSkillOf(4)[1]], skills: wSC.skills.length,
           bag: W_PITCH_KIT.opp[4], pots: Object.keys(wSC.potions), tiers: [1, 2, 3].map(t => JSON.stringify(W_PITCH_KIT.opp[t])), need: WG.umbral.need.length, all: Object.keys(W_UMB_PIECES).length })""")
-        check(tb['bonus']['1'] == 0 and tb['bonus']['2'] == 1 and tb['bonus']['3'] == 1 and '4' in tb['bonus'] and tb['skill'] == [[1, 0], [1, 1], [1, 2], [1, 3]] and tb['name'] == 'Lich' and tb['skills'] == 3,
+        check(tb['bonus']['1'] == 0 and tb['bonus']['2'] == 4 and tb['bonus']['3'] == 8 and '4' in tb['bonus'] and tb['skill'] == [[1, 0], [1, 1], [1, 2], [1, 3]] and tb['name'] == 'Lich' and tb['skills'] == 3,
               'tier U is a fourth row: its rating bonus, the Lich (skill 3; the exhibition still offers three skills); tiers 1 to 3 as they were', tb)
         check(sorted(tb['bag'].keys()) == sorted(tb['pots']) and all(v >= 1 for v in tb['bag'].values()), 'their bench brings a full bag at tier U', tb)
         check(tb['need'] == 11 and tb['all'] == 11, 'an Umbral opened now asks for all eleven pieces', tb)
@@ -76,7 +76,7 @@ async def main():
           wSC.start({ seed: 7, teams: [__A(), __B()], skill: [1, 3], mode: 'watch' }); wSC.hide(); out.g = { skill: wSC.G.skill.slice(), lich: wSC.G.lich };
           wSC.start({ seed: 7, teams: [__A(), __B()], skill: [1, 2], mode: 'watch' }); wSC.hide(); out.plain = wSC.G.lich === undefined;
           const L = wSC.lich, A = wSC.cpu[2]; out.row = Object.keys(A).every(k => J(L[k]) === J(A[k]));
-          wSC.start({ seed: 7, teams: [__A(), __B()], skill: [1, 3], mode: 'watch' }); wSC.hide(); out.fx = { lich: ['aim', 'safe', 'save'].map(k => wSC.fx(1, k)), mine: ['aim', 'safe', 'save'].map(k => wSC.fx(0, k)), want: ['aim', 'safe', 'save'].map(k => L.fx[k]) };
+          wSC.start({ seed: 7, teams: [__A(), __B()], skill: [1, 3], mode: 'watch' }); wSC.hide(); out.fx = { lich: ['aim', 'safe', 'save'].map(k => wSC.fx(1, k)), mine: ['aim', 'safe', 'save'].map(k => wSC.fx(0, k)), want: ['aim', 'safe', 'save'].map(k => L.fx[k] + (wSC.skillFx[2][k] || 0)) };
           out.differ = J(wSC.simMatch({ seed: 31, teams: [__A(), __B()], skill: [1, 3] })) !== J(wSC.simMatch({ seed: 31, teams: [__A(), __B()], skill: [1, 2] }));
           // the Lich's side against a Knight's beats an Archmage's, over the same seeds
           let gl = 0, ga = 0; for (let s = 0; s < 16; s++) { const a = wSC.simMatch({ seed: 500 + s, teams: [__A(), __A()], skill: [1, 3] }), b = wSC.simMatch({ seed: 500 + s, teams: [__A(), __A()], skill: [1, 2] }); gl += a.score[1] - a.score[0]; ga += b.score[1] - b.score[0]; }

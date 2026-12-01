@@ -50731,7 +50731,8 @@ function ell(c, x, y, rx, ry, col) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0
    swap ends at half time, and extra time is played the first half's way.
    - The clock: two halves of G.plen seconds of play each (SC_RULES.mins minutes, 4 by default; 3, 4 or 6 by option),
      on a running clock (it runs through every stoppage), shown as 0' to 45' and 45' to 90'. Level at full time: extra
-     time, one period of G.etLen seconds (SC_RULES.etMins, 2 minutes), shown 90' to 120', and the first goal in it wins
+     time, one period of G.etLen seconds (SC_RULES.etShare of a half, two-thirds as 30 minutes is of 45: 2, 2:40 or 4
+     minutes; phase 12 lengthened it from a flat 2, which sent one match in five to penalties), shown 90' to 120', and the first goal in it wins
      (the golden goal). Still level: the penalty shoot-out. Time is added for a penalty: a period can't end while one
      waits (scPeriodEnd answers null); once it's taken a goal counts (at the end of extra time, a golden goal), and
      anything else ends the period. A free kick waiting when time is up is dropped.
@@ -50763,7 +50764,7 @@ function ell(c, x, y, rx, ry, col) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0
    period), score: [2], on: [2 × players on the pitch], yellow: [2 × { roster index: yellows }], sent: [2 × [roster
    indexes]], restart, so: null | { first, kicks: [2 × [true | false, ...]] }, log: [{ k, ... }], over: null | { win,
    score, by: 'full' | 'golden' | 'so' | 'short', so?, played? } }. */
-const SC_RULES = { side: 11, minOn: 7, mins: 4, minsAt: [3, 4, 6], etMins: 2, halfShow: 45, etShow: 30, so: 5,
+const SC_RULES = { side: 11, minOn: 7, mins: 4, minsAt: [3, 4, 6], etShare: 2 / 3, halfShow: 45, etShow: 30, so: 5,
   len: 100, wid: 65, box: { d: 18, w: 44 }, six: { d: 6, w: 20 }, spot: 12, goal: 8, circle: 10 };
 // the restarts, in the referee's words
 const SC_RESTART = { kickoff: 'a kick-off', throw: 'a throw-in', goalkick: 'a goal kick', corner: 'a corner', free: 'a free kick', penalty: 'a penalty' };
@@ -50786,7 +50787,7 @@ const scNo = why => ({ ok: false, why });
 function scNewMatch(o) {
   o = o || {};
   const mins = SC_RULES.minsAt.includes(o.mins) ? o.mins : SC_RULES.mins, first = scIsSide(o.first) ? o.first : 0;
-  G = { mins, plen: mins * 60, etLen: SC_RULES.etMins * 60, offside: o.offside !== false, first, soFirst: scIsSide(o.soFirst) ? o.soFirst : 0,
+  G = { mins, plen: mins * 60, etLen: Math.round(mins * 60 * SC_RULES.etShare), offside: o.offside !== false, first, soFirst: scIsSide(o.soFirst) ? o.soFirst : 0,
     half: 1, clock: 0, score: [0, 0], on: [SC_RULES.side, SC_RULES.side], yellow: [{}, {}], sent: [[], []],
     restart: null, so: null, log: [], over: null };
   scKickOff(first, 'the start');
@@ -51087,7 +51088,7 @@ function scRate(kind) { const k = scOwn(SC_KIND, kind) ? SC_KIND[kind] : SC_KIND
 const scSize = kind => scOwn(SC_SIZE, kind) ? SC_SIZE[kind] : SC_SIZE._;
 // the two clubs a match uses when the Realm doesn't send its own
 const SC_CLUBS = {
-  home: { name: 'Rimewatch', short: 'RIM', color: '#3a6ab8', light: '#e2eeff', kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'lich', 'harpy', 'wraith', 'zombie', 'skeleton'] },
+  home: { name: 'Rimewatch', short: 'RIM', color: '#3a6ab8', light: '#e2eeff', kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'gorgon', 'harpy', 'wraith', 'zombie', 'skeleton'] },
   away: { name: 'Visitors', short: 'VIS', color: '#b8443a', light: '#ffe6e0', kinds: ['spider', 'gorgon', 'kobold', 'goblin', 'skeleton', 'elf', 'dwarf', 'troll', 'witch', 'harpy', 'vampire', 'werewolf', 'zombie'] },
 };
 // a spot list that names eleven different players of the roster
@@ -51159,7 +51160,8 @@ const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
 // the tackles: a standing one's odds and a slide's; how often each is a foul, and a card
 const SC_TACKLE = { stand: .3, slide: .5, k: .03, reach: 1.25, slideAt: 2.3, cd: .75 };
-const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .006, box: .15 };
+// (red: a straight red's chance on a foul, .012 since phase 12's lab, so about one match in eight sees a red; it was .006)
+const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .012, box: .15 };
 let L = null;
 
 // a point for side from [yards up from its own goal line, across (its left negative)]
@@ -53279,7 +53281,7 @@ const SC_POW = {
     def: [scPw('horde', 'Horde', 'Bodies everywhere: more tackles won, more passes cut out.', { fx: { tk: .06, cut: .04 } }), scPw('rot', 'Rot', 'The player they mark rots on their feet: tiring fast until half time.', { curse: { w: 'rotting legs', fx: { tire: 1.8 } } })] },
   gorgon: { att: [scPw('stare', 'Stare', 'A look at their keeper: frozen, hardly set for anything.', { fx: { blind: .4 } }), scPw('serpentshot', 'Serpent Shot', 'It finds the gap: truer, and harder to keep out.', { me: { shot: .07, aim: .07 } })],
     def: [scPw('stonelegs', 'Stone Legs', 'The player they mark has legs of stone until half time.', { curse: { w: 'stone legs', fx: { spd: .8 } } }), scPw('stoneglance', 'Stone Glance', 'A look that stiffens the shooter: their shots go in less.', { fx: { save: .06 } })] },
-  spider: { att: [scPw('silkpass', 'Silk Pass', 'A thread on every pass: almost none cut out.', { fx: { safe: -.12 } }), scPw('eightlegs', 'Eight Legs', 'A foot for every touch: the ball sticks, and tackles miss.', { me: { touch: -.1, guard: -.25 } })],
+  spider: { att: [scPw('silkpass', 'Silk Pass', 'A thread on every pass: far fewer cut out.', { fx: { safe: -.09 } }), scPw('eightlegs', 'Eight Legs', 'A foot for every touch: the ball sticks, and tackles miss.', { me: { touch: -.1, guard: -.25 } })],
     def: [scPw('web', 'Web', 'Threads across the grass: the other side is slower, and passes stick.', { fx: { slow: .92, cut: .04 } }), scPw('venombite', 'Venom Bite', 'The player they mark has numb legs until half time: slower, and the ball bounces off them.', { curse: { w: 'numb legs', fx: { spd: .88, touch: .06 } } })] },
   skeleton: { att: [scPw('rattleshot', 'Rattle Shot', 'It rattles in off anything: truer and a little harder to keep out.', { me: { shot: .06, aim: .07 } }), scPw('quickrelease', 'Quick Release', 'Gone before the keeper moves: set late.', { fx: { blind: .8 } })],
     def: [scPw('boneshins', 'Bone Shins', 'Rattling shins everywhere: tackles win more, and shots are kept out more.', { fx: { tk: .05, save: .03 } }), scPw('scatter', 'Scatter', 'Falls apart and gets up behind them: hardly tiring, and more passes cut out.', { fx: { tire: .7, cut: .03 } })] },
@@ -53336,11 +53338,12 @@ const scPowKind = kind => scOwn(SC_POW, kind) ? kind : 'skeleton';
 const scPowOf = (kind, role, alt) => SC_POW[scPowKind(kind)][role === 'def' ? 'def' : 'att'][alt === 1 ? 1 : 0];
 const scUltOf = kind => SC_ULT[scPowKind(kind)];
 // the power roster member m brings for role ('att' | 'def'), or null (a call-up brings none)
-const scPowFor = (m, role) => m && m.pw ? scPowOf(m.kind, role, m.pw[role]) : null;
+// (the lab's pw.only, 'att' | 'def' | 'ult': that one power alone, phase 12's each power alone)
+const scPowFor = (m, role) => m && m.pw && (!m.pw.only || m.pw.only === role) ? scPowOf(m.kind, role, m.pw[role]) : null;
 // a CPU club's player's pair, from the name: the same every time
 function scPwByName(n) { let h = 0; for (const c of String(n || '')) h = (h * 31 + c.charCodeAt(0)) | 0; h = Math.abs(h); return { att: h & 1, def: (h >> 1) & 1 }; }
 const scPwOk = v => v === null || (v && typeof v === 'object');
-const scPwNorm = v => v === null ? null : { att: v.att === 1 ? 1 : 0, def: v.def === 1 ? 1 : 0 };
+const scPwNorm = v => v === null ? null : Object.assign({ att: v.att === 1 ? 1 : 0, def: v.def === 1 ? 1 : 0 }, ['att', 'def', 'ult'].includes(v.only) ? { only: v.only } : {});
 
 let SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)], SC_FXP = [];
 // on: false for none; [yours, theirs] for one side only (the lab's powers on and off)
@@ -53363,7 +53366,7 @@ function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if 
 function scFxNow() {
   SC_FXS = [Object.assign({}, SC_FX0), Object.assign({}, SC_FX0)]; SC_FXP = [];
   // (the Umbral's hexes, whether or not the match has powers: 16-umbral.js)
-  if (G && (G.hex || G.lich)) scHexFx();
+  if (G && G.skill) scHexFx();
   if (!G || !G.powers || !G.fxs || !L) return;
   // (a player who leaves, subbed off or sent off, takes their curse with them, and a power only for its caster; a
   // power for the whole side stays its side's)
@@ -53423,7 +53426,7 @@ const scPowOpts = s => !scPowOn(s) || !L ? [] : L.pl.map((p, i) => scPowOpt(s, i
 function scUltOpt(s, i) {
   if (!scPowOn(s) || !L) return null;
   const p = L.pl[i]; if (!p || p.side !== s || p.off) return null;
-  const m = G.teams[s].roster[p.ri]; if (!m.pw) return null;
+  const m = G.teams[s].roster[p.ri]; if (!m.pw || (m.pw.only && m.pw.only !== 'ult')) return null;
   // (a player's own ultimate, the Nadir champion's: 16-umbral.js)
   const U = (typeof m.ult === 'string' && SC_ULT_OWN[m.ult]) || scUltOf(p.kind);
   const why = GD.ph !== 'live' ? 'Only in live play.' : G.ultUsed[s] ? 'One ultimate a match.' : G.song[s] < SC_SONG.ult ? 'The song isn\'t loud enough yet.' : '';
@@ -53800,7 +53803,8 @@ const scSnowWord = () => { const f = G.ground ? G.ground.fall : 0; return f < .0
    06-cpu.js's scCpu, is an Archmage's row: a sharper row of its own, and reading your side more often, both measured
    worse than the Archmage's with powers on), and its side plays with surer feet and hands (SC_LICH.fx, merged into
    the effects all match: shots on target more often, passes harder to cut out, its keeper a little surer), as the
-   Lists' Lich rides with surer hands.
+   Lists' Lich rides with surer hands; on top of an Archmage's own sharper play (SC_SKILL_FX[2], phase 12), which every
+   side of G.skill 2 has, the Lich's too.
    Hexes (opts.hexes: ids in SC_HEX; G.hex = { ids, on }, plain JSON, so a kept match keeps them). Each works against one
    side, G.hex.on (opts.hexOn, 0 by default: yours), merged into the effects every part reads (scFxNow: scHexFx), so
    Play, Manage, the CPU and Simulate all play with them:
@@ -53816,6 +53820,9 @@ const scSnowWord = () => { const f = G.ground ? G.ground.fall : 0; return f < .0
 // (an Archmage's choices, and its side's surer feet and hands all match, as the Lists' Lich rides with surer hands: raw,
 // in the effects)
 const SC_LICH = Object.assign({}, SC_CPU[2], { fx: { aim: .06, safe: -.06, save: .05 } });
+// (an Archmage's side plays a little sharper than a Knight's, the Lich's included: phase 12, when with powers on an
+// Archmage's choices alone beat a Knight's no more than a Knight's did)
+const SC_SKILL_FX = { 2: { aim: .02, safe: -.02, save: .02 } };
 const SC_HEX = {
   gravecold: { n: 'Grave Cold', d: 'The cold of the dark pitch gets into your legs: your players tire 30% faster.', tire: 1.3 },
   blindref: { n: 'The Blind Referee', d: 'The referee sees only what they want: your tackles are called as fouls nearly twice as often.', foul: 1.8 },
@@ -53845,6 +53852,7 @@ const scHexLine = () => G && G.hex && G.teams ? `Hexes on ${G.teams[G.hex.on].sh
 // the Lich's sharper feet and hands, then the hexes, into the effects (raw, not a power's strength): a hex against
 // G.hex.on, or for the other side against it
 function scHexFx() {
+  for (const s of [0, 1]) { const X = SC_SKILL_FX[G.skill[s]]; if (X) for (const k in X) SC_FXS[s][k] += X[k]; }
   if (G.lich) for (const s of [0, 1]) if (G.lich[s]) for (const k in SC_LICH.fx) SC_FXS[s][k] += SC_LICH.fx[k];
   if (!G.hex) return;
   const on = G.hex.on, F = SC_FXS[on], O = SC_FXS[1 - on], H = SC_HEX;
@@ -53883,18 +53891,18 @@ scPowAdd('phoenix',
 // tentacles fill your box.
 SC_KIND.kraken = [5, 9, 9, 8, 7, 10, 9, 12, 8]; SC_SIZE.kraken = 1.5; SC_NERVE.kraken = .8;
 scPowAdd('kraken',
-  [scPw('tentaclepasssc', 'Tentacle Pass', 'Eight arms for the ball: your passes are hardly ever cut out, and first touches stick.', { fx: { safe: -.12, touch: -.05 } }),
+  [scPw('tentaclepasssc', 'Tentacle Pass', 'Eight arms for the ball: your passes are hardly ever cut out, and first touches stick.', { fx: { safe: -.07, touch: -.03 } }),
     scPw('inkshotsc', 'Ink Shot', 'A cloud of ink in front of their keeper: set late for every shot.', { fx: { blind: .6 } })],
-  [scPw('eightarmsgoalsc', 'Eight Arms in Goal', 'An arm for every corner of your goal: hardly a shot of theirs goes in.', { fx: { save: .25 } }),
+  [scPw('eightarmsgoalsc', 'Eight Arms in Goal', 'An arm for every corner of your goal: hardly a shot of theirs goes in.', { fx: { save: .32 } }),
     scPw('inkcloudsc', 'Ink Cloud', 'A curse: ink in the eyes of the player they mark, every first touch fumbled and slower, until half time.', { curse: { w: 'ink in the eyes', fx: { touch: .12, spd: .92 } } })],
-  scUl('depthssc', 'From the Depths', 'Tentacles fill your goal: in open play nothing gets past your keeper, and their passes are cut out.', { wall: 1, cut: .08 }), SC_POWK.star);
+  scUl('depthssc', 'From the Depths', 'Tentacles fill your goal: in open play nothing gets past your keeper, and their passes are cut out.', { wall: 1, cut: .12 }), SC_POWK.star);
 
 // The Behemoth: a wall that moves, the biggest thing on the pitch, every header its own; no feet. It plays at the back,
 // so its powers are the side's: the ground slides under them, every ball in the air is yours, the wall in its lane.
 // Earthquake: the pitch heaves under the other side.
 SC_KIND.behemoth = [5, 6, 6, 6, 9, 12, 12, 8, 11]; SC_SIZE.behemoth = 1.7; SC_NERVE.behemoth = .9;
 scPowAdd('behemoth',
-  [scPw('landslidesc', 'Landslide', 'The pitch slides under the other side as yours goes forward: they are much slower.', { fx: { slow: .88 } }),
+  [scPw('landslidesc', 'Landslide', 'The pitch slides under the other side as yours goes forward: they are slower.', { fx: { slow: .91 } }),
     scPw('rockfallsc', 'Rockfall', 'Every ball in the air is your side\'s, and every shot comes down like rock: headers won far more, shots harder to keep out.', { fx: { head: 1.5, shot: .04 } })],
   [scPw('boulderwallsc', 'Boulder Wall', 'A wall that moves: a shot through its lane hits it, every time, and their shots go in far less.', { me: { block: .4 }, fx: { save: .15 } }),
     scPw('stompsc', 'Stomp', 'A curse: the ground shakes under the player they mark, heavy legs until half time.', { curse: { w: 'heavy ground', fx: { spd: .82 } } })],
@@ -53904,7 +53912,7 @@ scPowAdd('behemoth',
 // first power is the side's (every pass where it was wished). Three Wishes grants three at once.
 SC_KIND.djinn = [10, 12, 11, 11, 10, 6, 6, 6, 8]; SC_SIZE.djinn = .9; SC_NERVE.djinn = .7;
 scPowAdd('djinn',
-  [scPw('wishpasssc', 'Wish Pass', 'Every pass goes where it was wished: your side\'s passes are hardly ever cut out, and its shots truer.', { fx: { safe: -.1, aim: .04 } }),
+  [scPw('wishpasssc', 'Wish Pass', 'Every pass goes where it was wished: your side\'s passes are hardly ever cut out, and its shots truer.', { fx: { safe: -.06, aim: .03 } }),
     scPw('wishshotsc', 'Wish Shot', 'It goes where it was wished: their shots on target, and harder to keep out.', { me: { aim: .14, shot: .05 } })],
   [scPw('sleightsc', 'Sleight of Hand', 'Now you have it, now you don\'t: their tackles win the ball nearly every time, and passes are cut out.', { me: { tk: .3 }, fx: { cut: .04 } }),
     scPw('miragesc', 'Mirage', 'A curse: a mirage on the pitch, and the player they mark shoots wide and fumbles until half time.', { curse: { w: 'a mirage', fx: { aim: -.1, touch: .06 } } })],
@@ -53924,7 +53932,7 @@ scPowAdd('hydra',
 SC_KIND.frostwyrm = [9, 9, 9, 9, 10, 10, 10, 7, 10]; SC_SIZE.frostwyrm = 1.3; SC_NERVE.frostwyrm = .85;
 scPowAdd('frostwyrm',
   [scPw('iceshotsc', 'Ice Shot', 'A shot frozen hard: harder to keep out, and their keeper is set for where it was.', { me: { shot: .1 }, fx: { blind: .85 } }),
-    scPw('frostwingsc', 'Frost Wing', 'A wingbeat of cold air: the other side runs slower.', { fx: { slow: .9 } })],
+    scPw('frostwingsc', 'Frost Wing', 'A wingbeat of cold air: the other side runs slower.', { fx: { slow: .94 } })],
   [scPw('rimesc', 'Rime', 'A curse: rime on the legs of the player they mark, slower and tiring until half time.', { curse: { w: 'rime', fx: { spd: .85, tire: 1.3 } } }),
     scPw('coldbloodsc', 'Cold Blood', 'No nerves at all in front of your goal: their shots go in less, and your tackles foul less.', { fx: { save: .05, foul: .7 } })],
   scUl('blizzardsc', 'Blizzard', 'A blizzard on the other side: they are far slower, and their shots go astray.', { slow: .8, wild: .08 }), SC_POWK.star);
@@ -54296,7 +54304,7 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
    on ice), passV(d); summary() adds ground (the tally).
    Phase 11 is the Umbral (16-umbral.js): start({ skill: 3 for a side (the Lich: G.skill 2, G.lich), hexes: [ids in
-   hexes], hexOn, sign }); hexes (SC_HEX), lich (SC_LICH), ultOwn (SC_ULT_OWN: a roster member's { ult }), hex(), hexLine(); a team
+   hexes], hexOn, sign }); hexes (SC_HEX), lich (SC_LICH), skillFx (SC_SKILL_FX: an Archmage's side's sharper play, phase 12), ultOwn (SC_ULT_OWN: a roster member's { ult }), hex(), hexLine(); a team
    sent with shade: 1 is drawn in shadow.
    Phase 9 is the superstars (src/realm/pitch/f0-stars.js): their kinds, sizes, nerves, powers and ultimates join the
    tables (scPowAdd); figKnows(kind) (the figures draw that kind as itself).
@@ -54350,7 +54358,7 @@ return {
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
   // the Umbral (phase 11: 16-umbral.js)
-  hexes: SC_HEX, lich: SC_LICH, ultOwn: SC_ULT_OWN, hex: () => G && G.hex ? JSON.parse(JSON.stringify(G.hex)) : null, hexLine: () => scHexLine(),
+  hexes: SC_HEX, lich: SC_LICH, skillFx: SC_SKILL_FX, ultOwn: SC_ULT_OWN, hex: () => G && G.hex ? JSON.parse(JSON.stringify(G.hex)) : null, hexLine: () => scHexLine(),
   // the superstars (phase 9: src/realm/pitch/f0-stars.js, their figures from src/realm/stars/s1-figures.js)
   figKnows: k => typeof KIND !== 'undefined' && !!KIND[k],
   // the Pitch's own ways (phase 8)
@@ -76236,7 +76244,7 @@ musicWanted = function () {
    by an observer on the modal, as w88's does. */
 
 const W_PITCH = {
-  home: { kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'lich', 'harpy', 'wraith', 'zombie', 'skeleton'], color: '#3a6ab8', light: '#e2eeff', short: 'HFP' },
+  home: { kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'gorgon', 'harpy', 'wraith', 'zombie', 'skeleton'], color: '#3a6ab8', light: '#e2eeff', short: 'HFP' },
   away: { city: 'saltmere', kinds: ['spider', 'gorgon', 'kobold', 'goblin', 'skeleton', 'elf', 'dwarf', 'troll', 'witch', 'harpy', 'vampire', 'werewolf', 'zombie'], color: '#c9862a', light: '#fff0d8', short: 'SAL' },
 };
 const W_PITCH_MODES = {
@@ -76905,8 +76913,8 @@ renderHelp = function () {
    #wHelpPitchGame). */
 
 const W_SCG = { xp: 14, gold: 18, fans: 3, lossShare: .25, benchShare: .5, mvpXp: 5, mySkill: 1,
-  // extra rating points for each of their eleven, by tier; first guesses until the lab measures them (phase 12)
-  oppBonus: { 1: 0, 2: 1, 3: 1 }, minutes: 120, keep: 10, saveMs: 12000 };
+  // extra rating points for each of their eleven, by tier (phase 12's lab: test/realm_pitch_lab.py, docs/realm/BALANCE.md)
+  oppBonus: { 1: 0, 2: 4, 3: 8 }, minutes: 120, keep: 10, saveMs: 12000 };
 const W_SCG_HOW = { play: 'Play', manage: 'Manage', sim: 'Simulate' };
 const W_SC_LINE_KEYS = ['g', 'a', 'sot', 'sv', 'tk', 'pa', 'yc', 'rc'];
 const WSCG = { saved: 0, asked: false, msg: '', keepMode: null, card: '' };
