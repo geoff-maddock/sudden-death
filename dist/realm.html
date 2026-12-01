@@ -51251,8 +51251,9 @@ function scStep(dt) {
   L.t += dt;
   for (const p of L.pl) { if (p.stun > 0) p.stun -= dt; if (p.cd > 0) p.cd -= dt; if (p.actT > 0 && (p.actT -= dt) <= 0) p.act = ''; }
   const h = scHand();
+  if (G.yard) scYardStep();
   // (the CPU keeps its hands off a player you are playing)
-  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); if (G.yard) scYardThink(h); else scThink(h); if (GD.ph !== 'live') return; } }
   scHandsStep(dt);
   if ((L.chaseT -= dt) <= 0) { L.chaseT = .1; scChase(); }
   if ((L.markT -= dt) <= 0) { L.markT = .3; scLines(); scMarks(); scRuns(); }
@@ -51548,6 +51549,7 @@ function scReceive(i, loose) {
   const B = L.ball, p = L.pl[i], sp = hyp(B.vx, B.vy), [, nd] = scNearest(p.x, p.y, scOn(1 - p.side));
   const bad = clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (B.z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0), .02, .5);
   const pass = B.k === 'pass' && B.from >= 0 && L.pl[B.from].side === p.side ? B.from : -1;
+  if (G.yard && G.yard.cur && G.yard.cur.k === 'touch' && i === SC_YARD.me) scYardResult(R() >= bad, 'the first touch');
   if (R() < bad) { scEv('touch', p.n); L.last = p.side; Object.assign(B, { st: 'free', h: -1, z: 0, vz: 0, vx: B.vx * .3 + (R() - .5) * 8, vy: B.vy * .3 + (R() - .5) * 8, k: 'loose', from: -1, to: -1, go: 0, tried: [], skip: i, head: [] }); if (pass >= 0) scPassDone(pass, i); return true; }
   if (pass >= 0) scPassDone(pass, i);
   return scGain(i, pass >= 0 ? 'pass' : 'loose');
@@ -51555,6 +51557,7 @@ function scReceive(i, loose) {
 // a pass from a reached teammate b: the move grows, and a switch of play is counted
 function scPassDone(a, b) {
   const p = L.pl[a], q = L.pl[b];
+  if (G.yard && G.yard.cur && G.yard.cur.k === 'pass' && b === SC_YARD.mate) scYardResult(true, 'found the teammate');
   G.stat[p.side][p.ri].pa++; G.passes[p.side]++;
   if (L.move.side !== p.side) L.move = { side: p.side, n: 0, sw: 0 };
   L.move.n++; if (p.y * q.y < 0 && Math.abs(p.y - q.y) > 22) L.move.sw++;
@@ -51565,6 +51568,7 @@ function scGain(i, how) {
   const p = L.pl[i], B = L.ball;
   Object.assign(B, { st: 'feet', h: i, z: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] });
   L.carry = null; L.got = L.t; L.think = .1 + R() * .15; L.last = p.side;
+  if (G.yard && G.yard.cur && G.yard.cur.st === 'go' && p.side === 1) scYardResult(false, 'the keeper has it');
   if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; L.regain = L.t; scEv('change', how, p.n); if (G.tac && scTac(p.side).long) { scCounterRuns(p.side); if (!scIsGk(p)) { L.think = .03; L.counterNow = p.side; } } }
   if (how !== 'pass' && how !== 'loose' && how !== 'restart') L.move = { side: p.side, n: 0, sw: 0 };
   return true;
@@ -51705,6 +51709,7 @@ function scSaved(S) {
   const B = L.ball, gi = scGk(1 - S.side), g = L.pl[gi], p = L.pl[S.i];
   G.sot[S.side]++; G.stat[S.side][p.ri].sot++; G.saves[1 - S.side]++; G.stat[g.side][g.ri].sv++;
   g.act = 'save'; g.actT = .4; B.shot = null; B.z = 0; B.vz = 0;
+  if (G.yard) scYardResult(false, 'saved');
   if (S.res === 'hold') { scEv('save', g.n, p.n); return scGain(gi, 'save'); }
   if (S.res === 'parry') {
     // pushed round the post: out over the goal line off the keeper (a corner)
@@ -51927,14 +51932,15 @@ function scStart(opts) {
   G.lineup = G.teams.map(t => t.spot.slice());
   // (the tactic: the start option's, else the team's, else a Squire presses and the others pick one, seeded)
   G.tac = [0, 1].map(s => { const o0 = Array.isArray(o.tac) ? o.tac[s] : null, t0 = G.teams[s].tac; return scTacOk(o0) ? o0 : scTacOk(t0) ? t0 : G.skill[s] === 0 ? 'press' : SC_TACS[(R() * SC_TACS.length) | 0]; });
-  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0];
+  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
   G.stat = G.teams.map(t => t.roster.map(() => ({ g: 0, a: 0, sh: 0, sot: 0, sv: 0, tk: 0, pa: 0, pt: 0, int: 0, fo: 0, yc: 0, rc: 0 })));
   const two = () => [0, 0];
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
     passes: two(), passTry: two(), through: two(), crosses: two(), headers: two(), og: two(), possT: two(), subs: two(), subOff: [[], []], subLog: [], taken: { kickoff: 0, throw: 0, goalkick: 0, corner: 0, free: 0, penalty: 0 } });
   scNewPlay();
   GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
-    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null };
+    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null, autoSubs: o.autoSubs !== false };
+  if (o.mode === 'manage') GD.mode = 'manage';
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -51962,6 +51968,8 @@ const SC_SAY = {
 function scSayEv(e) { if (GD && SC_SAY[e.k]) GD.msg = SC_SAY[e.k](e); }
 // play stops: the rules have a restart waiting
 function scWhistle(msg, big) {
+  // (at the kick-about wall a stoppage is the rep's end)
+  if (G.yard) { G.restart = null; return scYardResult(false, { offside: 'offside', goalkick: 'off target', corner: 'pushed round the post' }[big] || 'out of play'); }
   const B = L.ball; scBallAt(clamp(B.x, 0, SC_RULES.len), clamp(B.y, -SC_RULES.wid / 2, SC_RULES.wid / 2));
   L.move = { side: G.poss, n: 0, sw: 0 }; L.runs = {};
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
@@ -51972,6 +51980,7 @@ function scWhistle(msg, big) {
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
+  if (G.yard) { G.restart = null; return scYardResult(true, 'scored'); }
   const s = r.side, p = S ? L.pl[S.i] : null, as = S && S.pass >= 0 && S.pass !== p.ri ? G.teams[s].roster[S.pass].n : '';
   scEv('goal', p ? p.n : '', S ? S.kind : 'own');
   // (the herald: a move of three passes or more is called as it goes in)
@@ -52151,6 +52160,7 @@ function scTick(dt) {
 }
 // the clock runs; when the period's time is up it ends, unless a penalty waits or a shot is on its way. True: it ended
 function scClock(dt) {
+  if (G.yard) return false;
   const r = scRun(dt); if (!r.end) return false;
   if (G.restart && G.restart.k === 'penalty') return false;
   if (GD.ph === 'live' && L.ball.st === 'free' && L.ball.k === 'shot') return false;
@@ -52184,7 +52194,9 @@ function scSummary() {
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
     subs: c(G.subs), tac: c(G.tac), tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
-    sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
+    sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
+    // (the box: everyone who played for each side, by roster index, on now or come off)
+    box: [0, 1].map(s => G.lineup[s].concat(G.subOff[s]).filter((ri, i, a) => a.indexOf(ri) === i).map(ri => Object.assign({ ri, n: G.teams[s].roster[ri].n }, G.stat[s][ri]))), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
     poss: G.possT.map(t => Math.round(t)), taken: Object.assign({}, G.taken), on: G.on.slice(), goals: G.log.filter(e => e.k === 'goal').map(e => Object.assign({}, e)),
     sta: [0, 1].map(s => Math.round(scOn(s).reduce((a, p) => a + p.sta, 0) / Math.max(1, scOn(s).length) * 100) / 100) };
 }
@@ -52415,7 +52427,8 @@ function scDrawCues(c) {
 const SC_BIG = { goal: ['GOAL!', '#ffd08a', 1.8], penalty: ['PENALTY', '#ff8a6a', 1.4], offside: ['OFFSIDE', '#ffd08a', 1.1], red: ['RED CARD', '#ff6a5a', 1.5], saved: ['SAVED', '#bfe0ff', 1], miss: ['MISSED', '#ff8a6a', 1] };
 function scDrawBig(c) {
   let word = null, col = '#ffd08a', sub = '', al = 1, sc = 1;
-  if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
+  if (GD.ph === 'over' && G.yard) { word = 'PRACTICE'; sub = scYardText(); }
+  else if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
   else if (GD.ph === 'break') { word = G.half === 2 ? 'HALF TIME' : 'EXTRA TIME'; if (G.half === 3) sub = 'The next goal wins.'; }
   else if (GD.ph === 'so' && !GD.so.cur && !G.so.kicks[0].length) { word = 'PENALTIES'; sub = 'Five each, then one each until it is settled.'; }
   else if (GD.big && SC_BIG[GD.big.k]) {
@@ -52495,6 +52508,8 @@ function scMe() {
   const h = scHand(), B = L.ball;
   if (scMine(h)) return h;
   if (B.st === 'free' && B.k === 'pass' && scMine(B.to) && B.from >= 0 && L.pl[B.from].side === GD.you) return B.to;
+  // (at the kick-about wall you're always your player)
+  if (G.yard) return SC_YARD.me;
   // (each time the ball changes feet, you're on whoever of yours is nearest it; E switches from there)
   if (!scMine(L.me == null ? -1 : L.me) || L.meAt !== L.got) { L.me = scNearMine(-1); L.meAt = L.got; }
   return L.me;
@@ -52691,13 +52706,13 @@ function scSoTick() {
   if (C.st === 'kick' && GD.t >= SC_PACE.so) { if (C.win != null) return scEndMatch(); GD.so.cur = null; GD.t = 0; }
 }
 function scSetMode(m) {
-  if (!GD || !['watch', 'play'].includes(m)) return GD ? GD.mode : null;
+  if (!GD || !['watch', 'play', 'manage'].includes(m)) return GD ? GD.mode : null;
   GD.mode = m; scInputClear();
-  // (a card waiting for you in Play is the CPU's in Watch, and the other way round from the next one)
-  if (m === 'watch' && GD.choice) { GD.choice = null; scTakeNow(); }
-  if (m === 'watch' && GD.so && GD.so.wait) GD.so.wait = null;
-  // (and the change card: in Watch your side's CPU makes the change)
-  if (m === 'watch' && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
+  // (a card waiting for you in Play is the CPU's in Watch and Manage, and the other way round from the next one)
+  if (m !== 'play' && GD.choice) { GD.choice = null; scTakeNow(); }
+  if (m !== 'play' && GD.so && GD.so.wait) GD.so.wait = null;
+  // (and the change card: in Watch, or Manage with Auto subs on, your side's CPU makes the change)
+  if (!scYourSubs() && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
   return m;
 }
 /* The Hoarfrost Pitch: the bench, stamina and pressure (issue #122, phase 3).
@@ -52775,7 +52790,7 @@ const scTired = (side, below) => L.pl.map((p, i) => [p, i]).filter(([p]) => p.si
 // the CPU's subs at a whistle, by skill (not your side in You play: those are yours)
 function scCpuSubs() {
   for (const s of [0, 1]) {
-    if (scHandsOn() && s === GD.you) continue;
+    if (scYourSubs() && s === GD.you) continue;
     const C = SC_SUB.cpu[G.skill[s]] || SC_SUB.cpu[1];
     if (scMinute() < C.from || G.subs[s] >= SC_SUB.max) continue;
     let n = 0;
@@ -52788,7 +52803,7 @@ function scCpuSubs() {
 }
 // in You play, at a whistle: the card offering your tired players and your bench (at most every few minutes)
 function scSubOffer() {
-  if (!scHandsOn() || G.over || G.so || G.subs[GD.you] >= SC_SUB.max || !scBench(GD.you).length) return;
+  if (!scYourSubs() || G.over || G.so || G.subs[GD.you] >= SC_SUB.max || !scBench(GD.you).length) return;
   const tired = scTired(GD.you, SC_SUB.tired); if (!tired.length) return;
   if (GD.subAt != null && scMinute() - GD.subAt < SC_SUB.offerEvery) return;
   GD.subAt = scMinute();
@@ -52871,11 +52886,11 @@ function scSetTacMine(t) {
 }
 // at each whistle: your queued change, then the CPU's reads by skill
 function scTacWhistle() {
-  if (GD.tacNext && scHandsOn()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
+  if (GD.tacNext && scYourCalls()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
   // (lab: tacLock keeps both sides on their start tactics)
   if (G.tacLock) return;
   for (const s of [0, 1]) {
-    if (scHandsOn() && s === GD.you) continue;
+    if (scYourCalls() && s === GD.you) continue;
     const sk = G.skill[s], m = scMinute(), lead = G.score[s] - G.score[1 - s];
     if (sk < 1) continue;
     // a Knight and up: behind late, press; ahead late, sit deep
@@ -52931,6 +52946,8 @@ function scSpShot(side) { for (const e of G.spLog) if (!e.done && e.side === sid
 // close its nearest player is to the carrier
 function scTmStep(dt) {
   if ((L.tmT = (L.tmT || 0) - dt) > 0) return; L.tmT = .5;
+  // (the habit: half-seconds of play on each tactic, both sides)
+  for (const s of [0, 1]) G.habit[s].tac[G.tac[s]]++;
   const h = scHand(); if (h < 0) return;
   const c = L.pl[h], d = 1 - c.side, back = L.pl.filter(p => p.side === d && !p.off && p.role === 'defender');
   if (back.length) { G.tm[d].line += back.reduce((a, p) => a + scUp(d, p.x), 0) / back.length; G.tm[d].ln++; }
@@ -52976,6 +52993,77 @@ function scSpTrial(o) {
     const e = G.spLog[n0] || {};
     return { goal: G.score[side] > sc0, shot: !!e.shot, kept: !!e.kept, pick: e.pick || '' };
   } finally { Object.assign(SC_HOOK, hooks); G = was.G; GD = was.GD; L = was.L; engRand = was.rand; }
+}
+/* The Hoarfrost Pitch: matches from the world (issue #122, phase 5).
+   - Manage (GD.mode 'manage'): your side plays on its own, at its skill, as the CPU would; the tactic is your call (the
+     bar), and the changes are its own unless you switch Auto subs off (GD.autoSubs), when the change card comes to you
+     as in You play. Set pieces are its own.
+   - A match kept and resumed: snapshot() is { G, L, GD } as plain JSON at any moment (the random stream with it, G.rng),
+     and restore() puts it back to play on exactly.
+   - Habits carried over: start({ habits: [yours, theirs] }) starts each side's habits from what was seen last time
+     against that club (the Realm keeps them), so an Archmage remembers your corners and your penalties.
+   - The kick-about wall (startYard): practice with nothing at stake. Your player and a teammate against a keeper, nine
+     reps: three passes to the teammate's feet, three lofted balls to bring down with a first touch, three shots at the
+     keeper. Each rep is a success or not; the clock doesn't run; at the end onOver hears the yard's summary. */
+const SC_YARD = { reps: ['pass', 'pass', 'pass', 'touch', 'touch', 'touch', 'shot', 'shot', 'shot'], secs: 6, gap: .9, me: 10, mate: 9 };
+const scManage = () => !!GD && GD.mode === 'manage';
+// your calls: the tactic in You play and Manage; the changes in You play, and in Manage with Auto subs off
+const scYourCalls = () => scHandsOn() || scManage();
+const scYourSubs = () => scHandsOn() || (scManage() && !GD.autoSubs);
+const scSnapshot = () => G && G.teams ? JSON.parse(JSON.stringify({ G, L, GD })) : null;
+// a side's habits from last time (counts only, plain JSON): added to the new match's
+function scHabitsFrom(H) {
+  if (!Array.isArray(H)) return;
+  for (const s of [0, 1]) { const h = H[s]; if (!h || typeof h !== 'object') continue; for (const g of ['corner', 'pen', 'tac']) { const c = h[g]; if (!c) continue; for (const k in G.habit[s][g]) if (Number.isFinite(c[k])) G.habit[s][g][k] += Math.max(0, Math.round(c[k])); } }
+}
+
+/* ---------- the kick-about wall ---------- */
+function scStartYard(o) {
+  o = o || {};
+  scStart({ teams: [o.team || SC_CLUBS.home, SC_CLUBS.away], seed: o.seed, mode: o.mode, skill: [1, 1] });
+  G.yard = { reps: [], n: 0, cur: null, done: false }; G.offside = false;
+  L.pl.forEach((p, i) => { if (i !== SC_YARD.me && i !== SC_YARD.mate && i !== scGk(1)) { p.off = true; p.x = SC_RULES.len / 2; p.y = -SC_RULES.wid / 2 - 6; } });
+  G.restart = null; GD.ph = 'live'; GD.msg = 'The kick-about wall: three passes, three first touches, three shots.';
+  scYardRep();
+  return G;
+}
+const scPut = (i, x, y) => { const p = L.pl[i]; p.x = x; p.y = y; p.vx = p.vy = 0; p.stun = 0; p.cd = 0; p.act = ''; p.sta = 1; return p; };
+function scYardRep() {
+  const Y = G.yard, k = SC_YARD.reps[Y.n], me = SC_YARD.me, mate = SC_YARD.mate;
+  if (!k) { Y.done = true; GD.ph = 'over'; GD.msg = `Done at the wall: ${scYardText()}.`; if (SC_HOOK.onOver) try { SC_HOOK.onOver(scYardSummary()); } catch (e) { console.error(e); } return; }
+  Y.cur = { k, t: L.t, st: 'go' };
+  scPut(scGk(1), SC_RULES.len - 1, 0); L.eye[1] = [SC_RULES.len - 1, 0];
+  G.restart = null; L.move = { side: 0, n: 0, sw: 0 }; L.runs = {};
+  if (k === 'pass') { scPut(me, 52, 0); scPut(mate, 74, (Y.n % 2 ? -1 : 1) * 12); scGain(me, 'restart'); }
+  else if (k === 'touch') { scPut(me, 58, 0); scPut(mate, 74, -14); scGain(mate, 'restart'); scPassTo(mate, me, 'air', 58, 0); }
+  else { scPut(me, 82, (Y.n % 2 ? -1 : 1) * 6); scPut(mate, 70, 20); scGain(me, 'restart'); }
+  GD.msg = k === 'pass' ? 'A pass to the teammate\'s feet (J).' : k === 'touch' ? 'A lofted ball: bring it down with a good first touch.' : 'A shot at the keeper (hold Space, steer for the corner).';
+}
+// a rep's end: success or not, a moment to see it, then the next
+function scYardResult(ok, why) {
+  const Y = G.yard, C = Y && Y.cur; if (!C || C.st !== 'go') return;
+  C.st = 'done'; C.ok = !!ok; C.why = why || ''; C.end = L.t;
+  Y.reps.push({ k: C.k, ok: !!ok, why: C.why });
+  scBallAt(clamp(L.ball.x, 0, SC_RULES.len), clamp(L.ball.y, -SC_RULES.wid / 2, SC_RULES.wid / 2));
+  GD.msg = `${ok ? 'Good' : 'Not that time'}: ${C.why}. ${scYardText()}.`;
+}
+// each step at the wall: a rep out of time is missed; a finished one waits a moment for the next
+function scYardStep() {
+  const Y = G.yard, C = Y.cur; if (!C) return;
+  if (C.st === 'go' && L.t - C.t > SC_YARD.secs) scYardResult(false, 'too slow');
+  if (C.st === 'done' && L.t - C.end > SC_YARD.gap) { Y.n++; scYardRep(); }
+}
+// the CPU at the wall (Watch, or your player left idle): the pass, or the shot
+function scYardThink(h) {
+  const C = G.yard.cur; if (!C || C.st !== 'go') return;
+  if (h !== SC_YARD.me) return;
+  if (C.k === 'pass' && L.t - C.t > .4) return scPassTo(h, SC_YARD.mate, 'feet');
+  if (C.k === 'shot' && L.t - C.t > .5) return scShoot(h, 'shot');
+}
+const scYardText = () => ['pass', 'touch', 'shot'].map(k => { const r = G.yard.reps.filter(x => x.k === k); return `${k === 'pass' ? 'passes' : k === 'touch' ? 'first touches' : 'shots'} ${r.filter(x => x.ok).length} of ${r.length}`; }).join(', ');
+function scYardSummary() {
+  const Y = G.yard, by = k => { const r = Y.reps.filter(x => x.k === k); return { ok: r.filter(x => x.ok).length, n: r.length }; };
+  return { yard: true, reps: Y.reps.map(r => Object.assign({}, r)), pass: by('pass'), touch: by('touch'), shot: by('shot'), text: scYardText() };
 }
 /* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
    that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
@@ -53131,6 +53219,9 @@ return {
   get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
   render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
   scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'), restore: sn => scRestore(sn),
+  // matches from the world (phase 5)
+  snapshot: () => scSnapshot(), startYard: o => scStartYard(o), get yard() { return G && G.yard ? JSON.parse(JSON.stringify(G.yard)) : null; }, yardRules: SC_YARD,
+  get autoSubs() { return !!(GD && GD.autoSubs); }, set autoSubs(v) { if (GD) { GD.autoSubs = !!v; if (GD.autoSubs && GD.sub && !scYourSubs()) GD.sub = null; } },
   // ratings, roles, formations, the bench and pressure (phase 3)
   sizes: JSON.parse(JSON.stringify(SC_SIZE)), nerves: JSON.parse(JSON.stringify(SC_NERVE)), roles: SC_ROLES.slice(), cap: SC_RCAP, fit: (r, role) => scFit(r, role), nerve: k => scNerve(k),
   autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),
@@ -74977,6 +75068,9 @@ const W_GRD_MUSIC = {
   shed: { g: 'g_shed', rec: 'shg', live: () => !!(WCR && !WCR.over && wCR.G && !wCR.G.over) },
   lists: { g: 'g_lists', rec: 'jtg', live: () => { const G = wJT.G; return !!(G && G.teams && !G.over && !G.yard && WJT && !WJT.over); },
     hype: () => wJT.inTilt(), umb: () => { const G = wJT.G; return !!(G && (G.lich || G.hex)); } },
+  // (issue #122: the Hoarfrost Pitch; its big moments a penalty and the shoot-out; not the kick-about wall)
+  pitch: { g: 'g_sheet', rec: 'scg', live: () => { const G = wSC.G; return !!(WSC && !WSC.over && !WSC.yard && G && G.teams && !G.over); },
+    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); } },
 };
 // a match against the Nadir: its world record's club, wherever you stand (and a view's own sign, the Lists' Lich)
 function wGrdMusicUmb(V) {
@@ -75144,7 +75238,7 @@ function wPitchGame(opts) {
   WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = typeof o.again === 'function' ? o.again : null;
   $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
   if (o.mode) W_PITCH_MODE = o.mode;
-  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill });
+  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill, habits: o.habits });
   showView('pitch');
   wPitchBarNote(); wPitchRows(); wPitchBox();
 }
@@ -75643,6 +75737,397 @@ renderHelp = function () {
   const how = $('wPitchHow'); if (how && !$('wPitchHowTac')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowTac"><b>Tactics.</b> ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} Press beats sitting deep, sitting deep beats the counter, and the counter beats the press, through the play itself; no tactic wins matches on its own.</p>
     <p class="hint"><b>What each set piece is good against.</b> A corner to the near post meets their tall players, who mark there: good against a small side. To the far post the keeper must come and claim it, and a short keeper reaches less of it: good against a tall side or a short keeper. Short, it's cut back along the ground to the edge of the box: no header to win, and more shots. A free kick near the box: shoot when it's central (best against a weak keeper), cross when it's wide; in your own half, long beats a side that presses high, and short works against a side that sits deep. A long throw goes into the box for a chance; a short one keeps it.</p>
     <p class="hint"><b>The read.</b> A Squire doesn't read you. A Knight reacts to the score and the clock: behind late, it presses; ahead late, it sits deep. An Archmage also reads your habits: it marks the post your corners keep going to, its keeper guesses the side your penalties keep going, and it switches to the tactic that beats yours. Mix it up.</p>`);
+};
+/* w164: soccer from the world (issue #122, phase 5), as w150 is jousting's and w91 hockey's. Your eleven play a rival
+   club, or the local side, at the Hoarfrost Pitch: Play (You play), Manage (your side plays on its own, at a Knight's
+   skill; the tactic on the bar is your call, and the changes are its own unless you switch Auto subs off) or Simulate
+   (the result at once). Sister Hogline's MATCH and the Pitch tab open the match card: the clubs at your tier, each once
+   a day, and the exhibition as before. A match needs W_PCU.minOwn players of your own; call-ups fill the eleven.
+   Their eleven: at your level plus the tier, with W_SCG.oppBonus points spread over each, their formation and tactic
+   their own (a rival keeps the same side until it would be a different level); their skill by tier (a Squire, a Knight,
+   an Archmage).
+   The result: a win pays XP to everyone in the eleven and on the bench who came on (half to the rest of the team), gold
+   and fans by tier (the following, RUN.fans, as every engine's win), and the player of the match a little more; a loss
+   a quarter of the XP and costs nothing else. A match never ends level. Every match adds your own players' box lines
+   to WG.scstats (call-ups are never recorded), goes in the head to head, the league table for a rival, the ground's
+   record (WG.grd.rec.g_sheet, beside the card matches there) and the last matches on the Pitch tab, and the result card
+   shows your side's box score.
+   Save and leave keeps the match, and it is waiting when you come back, after a reload too: the match is saved at every
+   whistle and every W_SCG.saveMs in play (the random stream with it, so it plays on exactly), and as its result settles.
+   A match kept already decided is settled as the page loads (w159's wKeptEnds). Concede counts as a loss.
+   Habits carried over (WG.scg.habit[club]): your corners, penalties and tactic as that club saw them, so its Archmage
+   remembers next time.
+   WG.scg   { live: null | { world, snap }, met: { club: dayAbs }, opp: { club: { lvl, team } }, games: [last
+            W_SCG.keep], w, l, habit: { club: your habits } }; world = { kind: 'scgame', ref, club, tier, how, day, name,
+            ids, cup }, plain data; the end dispatches W_ON_END[kind]. ids: the roster ids of your eleven and bench in the
+            engine's order (null for a call-up)
+   wPitchProblems(), wStartPitch({ club, how, tier?, kind?, ref?, cup? }), wResumePitch(), wPitchLeaveGame(),
+   wPitchConcede(), wOpenPitchCard(), wPitchKeptEnd(), W_ON_END.scgame
+   Wraps: wPitchBarNote (wW164PitchBarNote: Save and leave, Concede, Auto subs), wLeavePitch (wW164LeavePitch), wSC.onOver
+   and wSC.onPhase (a real match settles, and is kept at whistles), wRunAct (wW164RunAct: 'scmatch'), wNextPrompt
+   (wW164NextPrompt: a match waiting after a reload, a kept result's card), wCampPitch and wRenderCamp (wW164CampPitch,
+   wW164RenderCamp: Play a match, Resume and the last matches on the Pitch tab), renderHelp (wW164RenderHelp:
+   #wHelpPitchGame). */
+
+const W_SCG = { xp: 14, gold: 18, fans: 3, lossShare: .25, benchShare: .5, mvpXp: 5, mySkill: 1,
+  // extra rating points for each of their eleven, by tier; first guesses until the lab measures them (phase 12)
+  oppBonus: { 1: 0, 2: 1, 3: 1 }, minutes: 120, keep: 10, saveMs: 12000 };
+const W_SCG_HOW = { play: 'Play', manage: 'Manage', sim: 'Simulate' };
+const W_SC_LINE_KEYS = ['g', 'a', 'sot', 'sv', 'tk', 'pa', 'yc', 'rc'];
+const WSCG = { saved: 0, asked: false, msg: '', keepMode: null, card: '' };
+W_PITCH_MODES.manage = { n: 'Manage', title: 'Your side plays on its own. The tactic is your call; the changes are its own unless you switch Auto subs off. You play takes over.' };
+(() => { const play = $('wPitchModes').querySelector('[data-pmode="play"]'); play.insertAdjacentHTML('beforebegin', `<button class="ghost" data-pmode="manage" title="${esc(W_PITCH_MODES.manage.title)}">Manage</button>`); })();
+
+function wScg() {
+  const B = WG.scg = WG.scg || { live: null, met: {}, opp: {}, games: [], w: 0, l: 0, habit: {} };
+  B.met = B.met || {}; B.opp = B.opp || {}; B.games = B.games || []; B.habit = B.habit || {};
+  return B;
+}
+function wPitchLive() { return !!(WG && WG.scg && WG.scg.live); }
+function wPitchWorld() { return !!(WSC && WSC.world && wPitchLive()); }
+function wPitchProblems() {
+  const n = wRoster().length;
+  return n < W_PCU.minOwn ? [`Recruit ${W_PCU.minOwn - n} more player${W_PCU.minOwn - n === 1 ? '' : 's'}: a soccer match needs ${W_PCU.minOwn} of your own, and call-ups fill the rest of the eleven.`] : [];
+}
+const wPitchSkillOf = tier => [W_SCG.mySkill, W_BALL.diff[tier] != null ? W_BALL.diff[tier] : 1];
+// a club's own formation and tactic, the same each time (from its name)
+function wPitchClubStyle(club) { let h = 7; for (const ch of String(club)) h = (h * 31 + ch.charCodeAt(0)) % 100003; const F = Object.keys(wSC.forms), T = Object.keys(wSC.tacs); return { form: F[h % F.length], tac: T[(h >> 3) % T.length] }; }
+
+// a club's eleven and bench: its own kinds first, at your level plus the tier with the bonus; a rival keeps its side
+function wPitchOpp(club, tier) {
+  const B = wScg(), lvl = wBallOppLvl(tier), C = club === 'apex' ? Object.assign({}, W_CUP.apexTeam) : wBallTeam(club), k = W_SCG.oppBonus[tier] || 0;
+  const cached = club !== 'local' && B.opp[club];
+  let team;
+  if (cached && cached.lvl === lvl) team = JSON.parse(JSON.stringify(cached.team));
+  else {
+    const rg = wBallRegion(club), own = rg ? (DB.regions[rg] || {}).kinds || [] : (C.roster || []).map(r => r[1]);
+    const pool = own.filter(x => Object.prototype.hasOwnProperty.call(wSC.kinds, x) && x !== '_').concat(W_PCU.cuKinds, Object.keys(wSC.kinds).filter(x => x !== '_'));
+    const names = new Set(), mk = kind => {
+      const rn = (C.roster || []).find(r => r[1] === kind && !names.has(r[0])), free = (FA_NAMES[kind] || []).filter(x => !names.has(x));
+      const p = wMakePlayer({ kind, lvl, n: rn ? rn[0] : free.length ? pick(free) : undefined }, 'opp');
+      for (let i = 2; names.has(p.n); i++) p.n = `${p.n.replace(/ \d+$/, '')} ${i}`;
+      names.add(p.n);
+      return wPitchPlayer(p);
+    };
+    const kinds = []; for (let i = 0; kinds.length < 14; i++) kinds.push(pool[i % pool.length]);
+    const st = wPitchClubStyle(club);
+    team = { name: C.name, short: C.short, color: C.color, light: '#f3ead6', form: st.form, tac: st.tac, roster: kinds.map(mk) };
+    if (club !== 'local') B.opp[club] = { lvl, team: JSON.parse(JSON.stringify(team)) };
+  }
+  if (k) team.roster.forEach((p, j) => { const st = wSC.stats; for (let i = 0; i < k; i++) { const s = st[(i * 4 + j) % st.length]; p.r[s] = Math.min(wSC.cap, p.r[s] + 1); } });
+  return team;
+}
+// your eleven and bench for a match, named apart from theirs; ids: roster ids in the engine's order (null for a call-up)
+function wPitchSquad(vs) {
+  const team = wElevenMine(), ids = team.keys.map(k => typeof k === 'number' ? k : null), theirs = new Set(vs ? vs.roster.map(p => p.n) : []);
+  delete team.keys;
+  team.roster.forEach((p, i) => { if (ids[i] == null && theirs.has(p.n)) p.n += ' II'; });
+  return { team, ids };
+}
+
+/* ---------- starting, leaving, coming back ---------- */
+function wStartPitch(o) {
+  if (!WG || !RUN) return '';
+  const probs = wPitchProblems(); if (probs.length) return probs.join(' ');
+  const B = wScg(), club = o.club;
+  if (B.live) return 'Finish the soccer match you started first.';
+  if (!wBallRegion(club) && !CLUBS[club] && club !== 'apex') return '';
+  if (!o.cup && B.met[club] === WG.dayAbs) return `${wCap(wBallName(club))} have already played you today. Come back tomorrow.`;
+  const how = W_SCG_HOW[o.how] ? o.how : 'play', tier = o.tier || wBallTier(club);
+  const opp = wPitchOpp(club, tier), sq = wPitchSquad(opp), mine = sq.team;
+  const world = { kind: o.kind || 'scgame', ref: o.ref || null, club, tier, how, day: WG.dayAbs, name: opp.name, ids: sq.ids, cup: !!o.cup };
+  if (!o.cup) B.met[club] = WG.dayAbs;
+  B.live = { world, snap: null };
+  const seed = (Math.random() * 1e9) | 0;
+  const opts = { teams: [mine, opp], skill: wPitchSkillOf(tier), mins: wPitchMins(), offside: wPitchOffside(), habits: [B.habit[club] || null, null], seed };
+  if (how === 'sim') { const s = wSC.simMatch(opts); wPitchResultCard(wPitchSettle(s), s); return ''; }
+  if (WSCG.keepMode == null) WSCG.keepMode = W_PITCH_MODE;
+  W_PITCH_MODE = how;
+  wPitchGame(Object.assign({}, opts, { mode: how, title: `${mine.name} against ${opp.name}` }));
+  WSC.world = true;
+  B.live.snap = wSC.snapshot();
+  wPitchBarNote(); wPitchRows();
+  wSave();
+  return '';
+}
+function wResumePitch() {
+  const L = wPitchLive() && WG.scg.live; if (!L) return;
+  if (!L.snap) { wPitchCallOff('The match had not kicked off, so it is called off.'); return; }
+  if (L.snap.G && L.snap.G.over) { const msg = wPitchKeptEnd(); if (msg) wPitchResultCard(msg); return; }
+  WSC = { over: null, world: true }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = null;
+  if (WSCG.keepMode == null) WSCG.keepMode = W_PITCH_MODE;
+  const why = wSC.restore(JSON.parse(JSON.stringify(L.snap)));
+  if (why) { wPitchCallOff(`The saved match could not be picked up (${why}): it is called off.`); WSC = null; return; }
+  W_PITCH_MODE = wSC.mode || W_PITCH_MODE;
+  $('wPitchTitle').textContent = `${wSC.G.teams[0].name} against ${wSC.G.teams[1].name}`;
+  showView('pitch');
+  wPitchBarNote(); wPitchRows(); wPitchBox(); if (typeof wPitchSheet === 'function') wPitchSheet();
+}
+function wPitchLeaveGame() {
+  const L = wPitchLive() && WG.scg.live; if (!L) return wW164LeavePitch();
+  if (wPitchWorld() && wSC.G && !wSC.G.over) L.snap = wSC.snapshot();
+  const sn = L.snap;
+  WSCG.asked = true;
+  WSC = null; wPitchModeBack(); wW164LeavePitch();
+  if (!sn) return wPitchCallOff(`You leave before the kick-off, so the match against ${wBallName(L.world.club)} is called off.`);
+  wLog(`Your soccer match against ${wBallName(L.world.club)} is saved: ${wPitchScore(sn)}. Resume it from the Pitch tab on the Team screen.`, 'd');
+  wSave();
+}
+function wPitchModeBack() { if (WSCG.keepMode != null) { W_PITCH_MODE = WSCG.keepMode; WSCG.keepMode = null; } }
+function wPitchCallOff(why) {
+  const B = wScg(), L = B.live; if (!L) return;
+  B.live = null; if (!L.world.cup) delete B.met[L.world.club];
+  wLog(why || `The soccer match against ${wBallName(L.world.club)} is called off. No result.`, 'd');
+  wSave();
+}
+function wPitchConcede() {
+  if (!wPitchWorld()) return;
+  wSC.pause(true);
+  askConfirm('Concede this match?', 'It counts as a loss. A loss at the Pitch costs nothing, but you only get a quarter of the XP.', 'Concede', () => {
+    if (!wPitchLive()) return;
+    const s = wSC.summary() || {}; s.win = 1; s.text = 'conceded';
+    wPitchSettle(s);
+    WSC = null; wPitchModeBack(); wW164LeavePitch();
+  }, () => { if (WSC) wSC.pause(false); });
+  wAfterAsk(() => { if (WSC) wSC.pause(false); });
+}
+// the score in a snapshot, in words
+function wPitchScore(sn) {
+  const G = sn.G; if (G.over) return `finished: ${G.teams[G.over.win].name} won ${G.over.score[G.over.win]}-${G.over.score[1 - G.over.win]}`;
+  const m = G.so ? 'in the shoot-out' : G.half === 3 ? 'in extra time' : `in the ${G.half === 1 ? 'first' : 'second'} half`;
+  return `${G.score[0]}-${G.score[1]}, ${m}`;
+}
+
+/* ---------- kept at whistles, and settled at the end ---------- */
+const wW164OnPhase = wSC.onPhase;
+wSC.onPhase = ph => {
+  if (wW164OnPhase) wW164OnPhase(ph);
+  if (!wPitchWorld() || !wSC.G || wSC.G.over) return;
+  const L = WG.scg.live; L.snap = wSC.snapshot();
+  // (every whistle is saved at once, a goal's too: a reload never takes a result back; between whistles, every
+  // W_SCG.saveMs, below)
+  if (['dead', 'break', 'so', 'take', 'set'].includes(ph)) { WSCG.saved = Date.now(); wSave(); }
+};
+// in play: kept every W_SCG.saveMs too (a reload picks up where it was, and plays on exactly from there)
+setInterval(() => { if (wPitchWorld() && wSC.G && !wSC.G.over && wSC.phase === 'live' && Date.now() - WSCG.saved > W_SCG.saveMs) { WG.scg.live.snap = wSC.snapshot(); WSCG.saved = Date.now(); wSave(); } }, 1000);
+const wW164OnOver = wSC.onOver;
+wSC.onOver = s => {
+  if (WSC && WSC.world && wPitchLive()) { WSC.msg = wPitchSettle(s); WSC.endMode = wSC.mode; wPitchModeBack(); }
+  if (wW164OnOver) wW164OnOver(s);
+  wPitchBarNote();
+  if (WSC && WSC.world && WSC.msg && !LAB) wPitchResultCard(WSC.msg, s);
+};
+// a match kept after the whistle that decided it: settled now, never left waiting; its card waits for the world
+function wPitchKeptEnd() {
+  const L = wPitchLive() && WG.scg.live; if (!L || !L.snap || !L.snap.G || !L.snap.G.over) return '';
+  const keep = { WSC }; if (wSC.restore(JSON.parse(JSON.stringify(L.snap)))) return '';
+  const msg = wPitchSettle(wSC.summary()); WSC = keep.WSC;
+  WSCG.asked = true; if (!LAB) WSCG.card = msg;
+  return msg;
+}
+function wPitchSettle(sum) {
+  const B = wScg(), L = B.live, W = L.world, S0 = sum || {}, win = S0.win === 0;
+  B.live = null;
+  const r = win ? 'win' : 'lose', sc = S0.score || [0, 0], us = sc[0], them = sc[1];
+  const text = S0.text === 'conceded' ? 'conceded' : `${us}-${them}${S0.by === 'golden' ? ', a golden goal' : S0.by === 'so' && S0.so ? `, ${S0.so[0]}-${S0.so[1]} on penalties` : S0.by === 'short' ? ', awarded' : ''}`;
+  if (win) { B.w++; fire('matchWon', { engine: 'pitch' }); } else B.l++;
+  // lines for your own players who played (call-ups have no roster id, and are never recorded)
+  const S = WG.scstats = WG.scstats || {}, line = {}, played = new Set();
+  for (const row of (S0.box && S0.box[0]) || []) {
+    const id = W.ids[row.ri]; if (typeof id !== 'number' || !wPlayer(id)) continue;
+    played.add(id);
+    const T = S[id] = S[id] || { m: 0 }; T.m++; line[id] = {};
+    for (const k of W_SC_LINE_KEYS) { T[k] = (T[k] || 0) + (row[k] || 0); line[id][k] = row[k] || 0; }
+  }
+  const mvp = wPitchMvp(line);
+  const base = Math.round(W_SCG.xp * W.tier * (win ? 1 : W_SCG.lossShare));
+  for (const p of wRoster()) { const n = played.has(p.id) ? base + (win && mvp === p.id ? W_SCG.mvpXp : 0) : Math.round(base * W_SCG.benchShare); if (n > 0) wGiveXp(p, n); }
+  const bits = `XP +${base} for everyone who played${wRoster().some(p => !played.has(p.id)) ? `, +${Math.round(base * W_SCG.benchShare)} for those who didn't` : ''}`;
+  let pay = '';
+  if (win) { const g = W_SCG.gold * W.tier, f = W_SCG.fans * W.tier; RUN.gold += g; RUN.fans = (RUN.fans || 0) + f; pay = ` +${g} gold, +${f} fans.`; }
+  if (CLUBS[W.club]) {
+    const H = wH2h(), h = H[W.club] = H[W.club] || { w: 0, l: 0 };
+    if (win) h.w++; else h.l++;
+    h.last = { r, us, them, sport: 'soccer', day: WG.dayAbs, text };
+    try { if (wIsRival(W.club)) wLeagueMine(r); } catch (e) { console.error(e); }
+  }
+  // the ground's record, beside the card matches there
+  const GR = wGrdState(), gr = GR.rec.g_sheet = GR.rec.g_sheet || { w: 0, l: 0 };
+  if (win) gr.w++; else gr.l++; gr.last = { r, us, them, mode: 'soccer', day: WG.dayAbs };
+  // your habits as they saw them, for next time against this club
+  if (S0.habit && S0.habit[0]) B.habit[W.club] = JSON.parse(JSON.stringify(S0.habit[0]));
+  B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
+  B.games.length = Math.min(B.games.length, W_SCG.keep);
+  WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
+  W.us = us; W.them = them; W.text = text;
+  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wAdvance(W_SCG.minutes);
+  const who = mvp != null && wPlayer(mvp);
+  const msg = `Final: ${win ? 'you win' : 'you lose'} ${text} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_SCG.mvpXp} for ${who.n}, player of the match` : ''}.`;
+  wLog(msg, win ? 'g' : 'b');
+  wSave();
+  return msg;
+}
+// player of the match: goals and assists, shots on target, tackles and passes a little, a keeper's saves; cards cost
+function wPitchMvp(lines) {
+  let best = null, bs = 0;
+  for (const id in lines) { const s = lines[id], v = s.g * 3 + s.a * 2 + s.sot * .4 + s.tk * .3 + s.pa * .03 + s.sv * .5 - s.yc * .5 - s.rc * 2; if (v > bs + 1e-9) { bs = v; best = +id; } }
+  return best;
+}
+W_ON_END.scgame = function () { };
+// the result card: the words, and your side's box score (your own players and call-ups alike, as they played)
+function wPitchResultCard(msg, sum) {
+  if (LAB) return;
+  const rows = sum && sum.box && sum.box[0] ? sum.box[0] : [];
+  const box = rows.length ? `<table class="wrpow wcboxt"><tr><th>Player</th><th title="Goals">G</th><th title="Assists">A</th><th title="Shots on target">SoT</th><th title="Tackles won">Tk</th><th title="Passes">Pa</th><th title="Saves">Sv</th></tr>${rows.map(r => `<tr><td>${esc(r.n)}${r.rc ? ' <small>sent off</small>' : r.yc ? ' <small>booked</small>' : ''}</td><td>${r.g || ''}</td><td>${r.a || ''}</td><td>${r.sot || ''}</td><td>${r.tk || ''}</td><td>${r.pa || ''}</td><td>${r.sv || ''}</td></tr>`).join('')}</table>` : '';
+  const close = modal(`<header><h3>Full time</h3></header><div class="wmsg"><p>${esc(msg)}</p>${box ? `<div style="overflow-x:auto;max-width:100%">${box}</div>` : ''}</div><div class="row"><button class="btn" id="wPitchOk">Done</button></div>`, () => wDrain());
+  $('wPitchOk').focus(); $('wPitchOk').onclick = () => close();
+}
+
+/* ---------- the bar in a real match ---------- */
+$('wPitchBack').insertAdjacentHTML('beforebegin', '<label class="hint" id="wPitchAutoL" hidden title="In Manage, your side makes its own changes; switch it off and the change card comes to you"><input type="checkbox" id="wPitchAuto" checked> Auto subs</label><button class="ghost" id="wPitchSave" hidden>Save and leave</button><button class="ghost" id="wPitchGive" hidden>Concede</button>');
+$('wPitchSave').onclick = () => { $('wPitchSave').blur(); wPitchLeaveGame(); };
+$('wPitchGive').onclick = () => { $('wPitchGive').blur(); wPitchConcede(); };
+$('wPitchAuto').addEventListener('change', e => { wSC.autoSubs = e.target.checked; e.target.blur(); wPitchRows(true); });
+const wW164PitchBarNote = wPitchBarNote;
+wPitchBarNote = function () {
+  wW164PitchBarNote();
+  const real = !!(WSC && WSC.world), live = real && wPitchLive(), yard = !!(WSC && WSC.yard);
+  $('wPitchSave').hidden = $('wPitchGive').hidden = !live;
+  $('wPitchAgain').hidden = real || yard; $('wPitchBack').hidden = live;
+  $('wPitchMins').closest('label').hidden = real || yard; $('wPitchOff').closest('label').hidden = real || yard;
+  $('wPitchAutoL').hidden = !(WSC && !WSC.over && wSC.mode === 'manage'); $('wPitchAuto').checked = wSC.autoSubs;
+  $('wPitchModes').querySelector('[data-pmode="manage"]').hidden = !real;
+  if (real && !live && WSC.msg) $('wPitchNote').textContent = WSC.msg;
+};
+const wW164LeavePitch = wLeavePitch;
+wLeavePitch = function () { if (wPitchWorld()) return wPitchLeaveGame(); wPitchModeBack(); wW164LeavePitch(); if (WG) { wSave(); wDrain(); } };
+
+/* ---------- picking a match ---------- */
+function wPitchH2h(club) { const L = ((WG.h2h || {})[club] || {}).last; return L && L.sport === 'soccer' ? L : null; }
+function wOpenPitchCard() {
+  const probs = wPitchProblems(), B = wScg(), live = wPitchLive();
+  const rows = wBallClubs().map(c => {
+    const T = wBallTeam(c), tier = wBallTier(c), met = B.met[c] === WG.dayAbs, last = wPitchH2h(c), st = wPitchClubStyle(c);
+    const btns = Object.keys(W_SCG_HOW).map(how => `<button class="${how === 'play' ? 'btn' : 'ghost'}" data-scclub="${c}" data-schow="${how}" ${probs.length || met || live ? 'disabled' : ''}>${W_SCG_HOW[how]}</button>`).join('');
+    return `<li class="wbcl"><span class="wbsw" style="background:${T.color}"></span><div><b>${esc(T.name)}</b>
+      <small>Tier ${tier}: their players are level ${wBallOppLvl(tier)}, and play like a ${W_BALL_SKILL[wPitchSkillOf(tier)[1]]}, ${esc(st.form)}, ${esc(wSC.tacs[st.tac].n.toLowerCase())}.${last ? ` Last soccer match: ${last.r === 'win' ? 'won' : 'lost'} ${esc(last.text || `${last.us}-${last.them}`)}.` : ''}${met ? ' <b>Played you today.</b>' : ''}</small></div>
+      <div class="row">${btns}</div></li>`;
+  }).join('');
+  const close = modal(`<header><h3>Play a match</h3><button class="ghost" data-close>Done</button></header>
+    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WSCG.msg ? `<p class="wbad">${esc(WSCG.msg)}</p>` : ''}
+    ${live ? `<p class="wbad">You have a soccer match waiting. <button class="btn" id="wScResume">Resume it</button></p>` : ''}
+    <p class="hint">Eleven a side on the snow with your eleven (the Pitch tab sets the formation, the spots, the bench and the tactic): two halves of ${wPitchMins()} minutes, extra time and penalties if level. <b>Play</b>: you play your side. <b>Manage</b>: your side plays on its own; the tactic is your call, and the changes too if you switch Auto subs off. <b>Simulate</b>: the result now. A win pays ${W_SCG.xp} XP to everyone who played, ${W_SCG.gold} gold and ${W_SCG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club plays you once a day, and a match takes a couple of hours.</p>
+    <ul class="wbclubs">${rows}</ul>
+    <p class="hint">Or watch an exhibition: <button class="ghost" id="wScExhib">Rimewatch against Saltmere</button></p>`);
+  WSCG.msg = '';
+  $('modalBox').querySelectorAll('[data-scclub]').forEach(b => b.onclick = () => {
+    close();
+    const r = wStartPitch({ club: b.dataset.scclub, how: b.dataset.schow });
+    if (r) { WSCG.msg = r; wOpenPitchCard(); }
+  });
+  const ex = $('wScExhib'); if (ex) ex.onclick = () => { close(); wPitchGame(); };
+  const rs = $('wScResume'); if (rs) rs.onclick = () => { close(); wResumePitch(); };
+}
+(() => {
+  const K = DB.chars.gk_sheet; if (!K) return;
+  K.topics.job.t += ' Bring your eleven for a MATCH and I will find you a club to play for real.';
+  K.topics.match = { t: 'Real soccer, your eleven against a club at your tier, on the snow. I referee, and the abbey bell rings for full time. Five of your own at least; I will find you call-ups for the rest.', act: 'scmatch' };
+})();
+const wW164RunAct = wRunAct;
+wRunAct = function (act, id) { if (act === 'scmatch') return wOpenPitchCard(); return wW164RunAct.apply(this, arguments); };
+
+const wW164NextPrompt = wNextPrompt;
+wNextPrompt = function () {
+  // (a match kept already decided was settled at the load: its result card shows when the world is free)
+  if (!LAB && WSCG.card && !WSC && !WD && !WG.cardOffer && !WG.event && wActive()) { const m = WSCG.card; WSCG.card = ''; wPitchResultCard(m); if (!$('modal').hidden) return true; }
+  if (!LAB && wPitchLive() && !WSCG.asked && !WSC && !WD && !WG.cardOffer && !WG.event && wActive()) {
+    WSCG.asked = true;
+    if (WKEPT && !WKEPT.loading && wPitchKeptEnd()) { const m = WSCG.card; WSCG.card = ''; wPitchResultCard(m); return true; }
+    const L = WG.scg.live, sn = L.snap;
+    const close = modal(`<header><h3>A soccer match is waiting</h3></header><div class="wmsg"><p>Your match against ${esc(wBallName(L.world.club))} is where you left it${sn ? `: ${esc(wPitchScore(sn))}` : ''}.</p><p class="hint">You can also pick it up later from the Pitch tab on the Team screen.</p></div>
+      <div class="row"><button class="btn" id="wScRes">Resume</button><button class="ghost" id="wScLater">Later</button></div>`, () => wDrain());
+    $('wScRes').focus();
+    $('wScRes').onclick = () => { close(); wResumePitch(); };
+    $('wScLater').onclick = () => close();
+    return true;
+  }
+  return wW164NextPrompt();
+};
+
+/* ---------- the Pitch tab: Play a match, Resume, and the last matches ---------- */
+const wW164CampPitch = wCampPitch;
+wCampPitch = function (C) {
+  const html = wW164CampPitch(C), probs = wPitchProblems(), live = wPitchLive();
+  const play = live ? '<button class="btn" data-scresume>Resume the match</button>' : `<button class="btn" data-scplay ${probs.length ? 'disabled' : ''}>Play a match</button>`;
+  const gate = !live && probs.length ? `<p class="hint wball">${esc(probs[0])}</p>` : '';
+  return html.replace('<button class="btn" data-fpractice', `${play}<button class="ghost" data-fpractice`).replace(/<\/div>\s*$/, `</div>${gate}${wPitchRecent()}`);
+};
+function wPitchRecent() {
+  const B = WG.scg; if (!B || !B.games.length) return '';
+  return `<h5 class="wbrh">Last soccer matches: ${B.w}&ndash;${B.l}</h5><ol class="wstlog">${B.games.slice(0, 5).map(g => `<li><b class="${g.r === 'win' ? 'wgood' : 'wbad'}">${g.r === 'win' ? 'Won' : 'Lost'}</b> ${esc(g.text)} against ${esc(g.name)}<small>day ${g.day}${g.mvp != null && wPlayer(g.mvp) ? `, player of the match ${esc(wPlayer(g.mvp).n)}` : ''}</small></li>`).join('')}</ol>`;
+}
+const wW164RenderCamp = wRenderCamp;
+wRenderCamp = function () {
+  wW164RenderCamp();
+  const body = $('wCampBody'); if (!body || WCAMP.tab !== 'pitch') return;
+  const p = body.querySelector('[data-scplay]'); if (p) p.onclick = () => { WCAMP.close(); wOpenPitchCard(); };
+  const r = body.querySelector('[data-scresume]'); if (r) r.onclick = () => { WCAMP.close(); wResumePitch(); };
+};
+
+/* ---------- the kick-about wall: practice, nothing at stake ---------- */
+const W_SCYARD = { spot: 'sp_maker' };
+function wPitchPractice() {
+  if (!WG) return '';
+  WSC = { over: null, yard: true }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = () => wPitchPractice();
+  $('wPitchTitle').textContent = 'The kick-about wall: practice';
+  const mine = wElevenMine(); delete mine.keys;
+  wSC.startYard({ team: mine, mode: W_PITCH_MODE === 'manage' ? 'play' : W_PITCH_MODE });
+  showView('pitch');
+  wPitchBarNote(); wPitchRows(); wPitchBox();
+  return '';
+}
+const wW164OpenSpot = wOpenSpot;
+wOpenSpot = function (id, msg) {
+  wW164OpenSpot(id, msg);
+  if (id !== W_SCYARD.spot || !WG) return;
+  const list = document.querySelector('#modalBox .wbclubs'); if (!list) return;
+  list.insertAdjacentHTML('beforeend', `<li class="wbcl"><span class="wbsw" style="background:${W_GRD_COL.soccer}"></span><div><b>Practice at the wall</b><small>Your forward against a keeper: three passes to a teammate's feet, three lofted balls to bring down with a first touch, and three shots. Nothing at stake: no rewards, as often as you like.</small></div>
+    <div class="row"><button class="ghost" id="wSpotPitch">Practise</button></div></li>`);
+  $('wSpotPitch').onclick = () => { $('modalBox').querySelector('[data-close]').click(); wPitchPractice(); };
+};
+
+/* ---------- Halla Frost on the bank ---------- */
+const W_HALLA = {
+  goal: ['There! In! I could hear it from the bank, through all this snow.', 'A goal! The snow came off the crossbar in one piece. Beautiful.', 'In the net! I may never feel my hands again, and I do not care.', 'Goal! The stove can keep its warmth. I have this.'],
+  won: 'You won! I stayed for every minute. The sun never found me once.', lost: 'You lost. It happens on snow. The ball does what it likes. Come back and beat them.',
+};
+$('wPitchCard').insertAdjacentHTML('beforebegin', '<p id="wPitchBank" class="hint wjtrail" hidden></p>');
+const wW164OnPhase2 = wSC.onPhase;
+wSC.onPhase = ph => {
+  if (wW164OnPhase2) wW164OnPhase2(ph);
+  if (ph !== 'dead' || !WSC || WSC.yard || !wSC.G || !wSC.G.log) return;
+  const last = wSC.G.log.filter(e => e.k === 'goal').slice(-1)[0], n = wSC.G.log.filter(e => e.k === 'goal').length;
+  if (!last || last.side !== 0 || WSC.hallaN === n) return;
+  WSC.hallaN = n; const said = pick(W_HALLA.goal); WSC.halla = (WSC.halla || []).concat(said);
+  const el = $('wPitchBank'); el.innerHTML = `<b>Halla Frost</b>, on the bank: "${esc(said)}"`; el.hidden = false;
+};
+(() => {
+  const H = DB.chars.gf_sheet; if (!H) return;
+  H.topics.match = { t: 'I watch every match from the bank. Ask me about the last one.' };
+  H.topics.snow = { t: 'The snow slows a ball rolled along it, and a ball in the air flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.' };
+})();
+// her word on the last match (her MATCH topic), from the last soccer result
+function wHallaLast() { const g = WG && WG.scg && WG.scg.games[0]; return g ? `${g.r === 'win' ? W_HALLA.won : W_HALLA.lost} ${g.text} against ${g.name}.` : 'No match yet. When you play here, I will be on the bank.'; }
+(() => { const H = DB.chars.gf_sheet; if (H && H.topics.match) Object.defineProperty(H.topics.match, 't', { get: () => wHallaLast(), configurable: true }); })();
+const wW164PitchGame = wPitchGame;
+wPitchGame = function (o) { const r = wW164PitchGame(o); if (WSC) { WSC.halla = []; WSC.hallaN = 0; } $('wPitchBank').hidden = true; return r; };
+
+const wW164RenderHelp = renderHelp;
+renderHelp = function () {
+  wW164RenderHelp();
+  const after = $('wHelpPitchTac') || $('wHelpPitchTab') || $('wHelpPitch'); if (!after || $('wHelpPitchGame')) return;
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchGame"><b>Soccer matches.</b> Sister Hogline's MATCH, or Play a match on the Pitch tab: your eleven against a club at your tier, once a day each, in Play, Manage (your side plays on its own; the tactic is your call, and the changes if you switch Auto subs off) or Simulate. A win pays XP, gold and fans by the tier; a loss pays a quarter of the XP and costs nothing else. The Stats tab's Soccer view keeps every player's goals, assists, shots on target, saves, tackles, passes and cards (call-ups aren't recorded). Save and leave keeps the match for later, even after a reload. A club remembers your habits from last time: its clever ones read your corners and penalties. The kick-about wall in Rimewatch is practice: passes, first touches and shots, with nothing at stake. Halla Frost watches every match from the bank.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.
@@ -82310,13 +82795,13 @@ renderHelp = function () {
    didn't decide the match leaves it waiting, the stone at rest.
 
    WKEPT: { loading } while a journey loads. wKeptOne(f): one part's settle, guarded. wKeptEnds(): each part's
-   wLinksKeptEnd, wLanesKeptEnd and wShedKeptEnd, once.
+   wLinksKeptEnd, wLanesKeptEnd and wShedKeptEnd, once (and the Hoarfrost Pitch's wPitchKeptEnd, issue #122).
    Wraps: wStart (wW159Start: a journey loaded settles a decided match it kept). */
 
 const WKEPT = { loading: false };
 function wKeptOne(f) { try { f(); return true; } catch (e) { console.error(e); return false; } }
 function wKeptEnds() {
-  for (const f of [wLinksKeptEnd, wLanesKeptEnd, wShedKeptEnd]) {
+  for (const f of [wLinksKeptEnd, wLanesKeptEnd, wShedKeptEnd].concat(typeof wPitchKeptEnd === 'function' ? [wPitchKeptEnd] : [])) {
     if (!RUN || RUN.over) return;
     wKeptOne(f);
   }

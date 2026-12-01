@@ -56,11 +56,11 @@ function scSetTacMine(t) {
 }
 // at each whistle: your queued change, then the CPU's reads by skill
 function scTacWhistle() {
-  if (GD.tacNext && scHandsOn()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
+  if (GD.tacNext && scYourCalls()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
   // (lab: tacLock keeps both sides on their start tactics)
   if (G.tacLock) return;
   for (const s of [0, 1]) {
-    if (scHandsOn() && s === GD.you) continue;
+    if (scYourCalls() && s === GD.you) continue;
     const sk = G.skill[s], m = scMinute(), lead = G.score[s] - G.score[1 - s];
     if (sk < 1) continue;
     // a Knight and up: behind late, press; ahead late, sit deep
@@ -116,6 +116,8 @@ function scSpShot(side) { for (const e of G.spLog) if (!e.done && e.side === sid
 // close its nearest player is to the carrier
 function scTmStep(dt) {
   if ((L.tmT = (L.tmT || 0) - dt) > 0) return; L.tmT = .5;
+  // (the habit: half-seconds of play on each tactic, both sides)
+  for (const s of [0, 1]) G.habit[s].tac[G.tac[s]]++;
   const h = scHand(); if (h < 0) return;
   const c = L.pl[h], d = 1 - c.side, back = L.pl.filter(p => p.side === d && !p.off && p.role === 'defender');
   if (back.length) { G.tm[d].line += back.reduce((a, p) => a + scUp(d, p.x), 0) / back.length; G.tm[d].ln++; }

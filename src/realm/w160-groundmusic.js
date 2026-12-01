@@ -27,6 +27,9 @@ const W_GRD_MUSIC = {
   shed: { g: 'g_shed', rec: 'shg', live: () => !!(WCR && !WCR.over && wCR.G && !wCR.G.over) },
   lists: { g: 'g_lists', rec: 'jtg', live: () => { const G = wJT.G; return !!(G && G.teams && !G.over && !G.yard && WJT && !WJT.over); },
     hype: () => wJT.inTilt(), umb: () => { const G = wJT.G; return !!(G && (G.lich || G.hex)); } },
+  // (issue #122: the Hoarfrost Pitch; its big moments a penalty and the shoot-out; not the kick-about wall)
+  pitch: { g: 'g_sheet', rec: 'scg', live: () => { const G = wSC.G; return !!(WSC && !WSC.over && !WSC.yard && G && G.teams && !G.over); },
+    hype: () => { const G = wSC.G; return wSC.phase === 'so' || !!(G && G.restart && G.restart.k === 'penalty'); } },
 };
 // a match against the Nadir: its world record's club, wherever you stand (and a view's own sign, the Lists' Lich)
 function wGrdMusicUmb(V) {

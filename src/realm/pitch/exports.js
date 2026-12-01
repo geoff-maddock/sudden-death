@@ -70,6 +70,9 @@ return {
   get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
   render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
   scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'), restore: sn => scRestore(sn),
+  // matches from the world (phase 5)
+  snapshot: () => scSnapshot(), startYard: o => scStartYard(o), get yard() { return G && G.yard ? JSON.parse(JSON.stringify(G.yard)) : null; }, yardRules: SC_YARD,
+  get autoSubs() { return !!(GD && GD.autoSubs); }, set autoSubs(v) { if (GD) { GD.autoSubs = !!v; if (GD.autoSubs && GD.sub && !scYourSubs()) GD.sub = null; } },
   // ratings, roles, formations, the bench and pressure (phase 3)
   sizes: JSON.parse(JSON.stringify(SC_SIZE)), nerves: JSON.parse(JSON.stringify(SC_NERVE)), roles: SC_ROLES.slice(), cap: SC_RCAP, fit: (r, role) => scFit(r, role), nerve: k => scNerve(k),
   autoSpots: (roster, form) => scAutoSpots((roster || []).map(m => Object.assign({ r: Object.assign(scRate(m.kind), m.r || {}) }, m)), form), subRules: JSON.parse(JSON.stringify(SC_SUB)), formEdge: SC_FORM_EDGE, edge: s => scFormEdge(s), pressRules: JSON.parse(JSON.stringify(SC_PRESS)),

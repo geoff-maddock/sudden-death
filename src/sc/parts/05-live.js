@@ -136,8 +136,9 @@ function scStep(dt) {
   L.t += dt;
   for (const p of L.pl) { if (p.stun > 0) p.stun -= dt; if (p.cd > 0) p.cd -= dt; if (p.actT > 0 && (p.actT -= dt) <= 0) p.act = ''; }
   const h = scHand();
+  if (G.yard) scYardStep();
   // (the CPU keeps its hands off a player you are playing)
-  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); if (G.yard) scYardThink(h); else scThink(h); if (GD.ph !== 'live') return; } }
   scHandsStep(dt);
   if ((L.chaseT -= dt) <= 0) { L.chaseT = .1; scChase(); }
   if ((L.markT -= dt) <= 0) { L.markT = .3; scLines(); scMarks(); scRuns(); }
@@ -433,6 +434,7 @@ function scReceive(i, loose) {
   const B = L.ball, p = L.pl[i], sp = hyp(B.vx, B.vy), [, nd] = scNearest(p.x, p.y, scOn(1 - p.side));
   const bad = clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (B.z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0), .02, .5);
   const pass = B.k === 'pass' && B.from >= 0 && L.pl[B.from].side === p.side ? B.from : -1;
+  if (G.yard && G.yard.cur && G.yard.cur.k === 'touch' && i === SC_YARD.me) scYardResult(R() >= bad, 'the first touch');
   if (R() < bad) { scEv('touch', p.n); L.last = p.side; Object.assign(B, { st: 'free', h: -1, z: 0, vz: 0, vx: B.vx * .3 + (R() - .5) * 8, vy: B.vy * .3 + (R() - .5) * 8, k: 'loose', from: -1, to: -1, go: 0, tried: [], skip: i, head: [] }); if (pass >= 0) scPassDone(pass, i); return true; }
   if (pass >= 0) scPassDone(pass, i);
   return scGain(i, pass >= 0 ? 'pass' : 'loose');
@@ -440,6 +442,7 @@ function scReceive(i, loose) {
 // a pass from a reached teammate b: the move grows, and a switch of play is counted
 function scPassDone(a, b) {
   const p = L.pl[a], q = L.pl[b];
+  if (G.yard && G.yard.cur && G.yard.cur.k === 'pass' && b === SC_YARD.mate) scYardResult(true, 'found the teammate');
   G.stat[p.side][p.ri].pa++; G.passes[p.side]++;
   if (L.move.side !== p.side) L.move = { side: p.side, n: 0, sw: 0 };
   L.move.n++; if (p.y * q.y < 0 && Math.abs(p.y - q.y) > 22) L.move.sw++;
@@ -450,6 +453,7 @@ function scGain(i, how) {
   const p = L.pl[i], B = L.ball;
   Object.assign(B, { st: 'feet', h: i, z: 0, vz: 0, k: '', from: -1, to: -1, go: 0, tried: [], shot: null, skip: -1, head: [] });
   L.carry = null; L.got = L.t; L.think = .1 + R() * .15; L.last = p.side;
+  if (G.yard && G.yard.cur && G.yard.cur.st === 'go' && p.side === 1) scYardResult(false, 'the keeper has it');
   if (p.side !== G.poss) { G.poss = p.side; scMoveEnd(); L.lastPass = null; L.regain = L.t; scEv('change', how, p.n); if (G.tac && scTac(p.side).long) { scCounterRuns(p.side); if (!scIsGk(p)) { L.think = .03; L.counterNow = p.side; } } }
   if (how !== 'pass' && how !== 'loose' && how !== 'restart') L.move = { side: p.side, n: 0, sw: 0 };
   return true;
@@ -590,6 +594,7 @@ function scSaved(S) {
   const B = L.ball, gi = scGk(1 - S.side), g = L.pl[gi], p = L.pl[S.i];
   G.sot[S.side]++; G.stat[S.side][p.ri].sot++; G.saves[1 - S.side]++; G.stat[g.side][g.ri].sv++;
   g.act = 'save'; g.actT = .4; B.shot = null; B.z = 0; B.vz = 0;
+  if (G.yard) scYardResult(false, 'saved');
   if (S.res === 'hold') { scEv('save', g.n, p.n); return scGain(gi, 'save'); }
   if (S.res === 'parry') {
     // pushed round the post: out over the goal line off the keeper (a corner)

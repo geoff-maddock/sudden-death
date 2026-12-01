@@ -38,6 +38,8 @@ function scMe() {
   const h = scHand(), B = L.ball;
   if (scMine(h)) return h;
   if (B.st === 'free' && B.k === 'pass' && scMine(B.to) && B.from >= 0 && L.pl[B.from].side === GD.you) return B.to;
+  // (at the kick-about wall you're always your player)
+  if (G.yard) return SC_YARD.me;
   // (each time the ball changes feet, you're on whoever of yours is nearest it; E switches from there)
   if (!scMine(L.me == null ? -1 : L.me) || L.meAt !== L.got) { L.me = scNearMine(-1); L.meAt = L.got; }
   return L.me;
@@ -234,12 +236,12 @@ function scSoTick() {
   if (C.st === 'kick' && GD.t >= SC_PACE.so) { if (C.win != null) return scEndMatch(); GD.so.cur = null; GD.t = 0; }
 }
 function scSetMode(m) {
-  if (!GD || !['watch', 'play'].includes(m)) return GD ? GD.mode : null;
+  if (!GD || !['watch', 'play', 'manage'].includes(m)) return GD ? GD.mode : null;
   GD.mode = m; scInputClear();
-  // (a card waiting for you in Play is the CPU's in Watch, and the other way round from the next one)
-  if (m === 'watch' && GD.choice) { GD.choice = null; scTakeNow(); }
-  if (m === 'watch' && GD.so && GD.so.wait) GD.so.wait = null;
-  // (and the change card: in Watch your side's CPU makes the change)
-  if (m === 'watch' && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
+  // (a card waiting for you in Play is the CPU's in Watch and Manage, and the other way round from the next one)
+  if (m !== 'play' && GD.choice) { GD.choice = null; scTakeNow(); }
+  if (m !== 'play' && GD.so && GD.so.wait) GD.so.wait = null;
+  // (and the change card: in Watch, or Manage with Auto subs on, your side's CPU makes the change)
+  if (!scYourSubs() && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
   return m;
 }

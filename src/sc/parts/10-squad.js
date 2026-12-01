@@ -73,7 +73,7 @@ const scTired = (side, below) => L.pl.map((p, i) => [p, i]).filter(([p]) => p.si
 // the CPU's subs at a whistle, by skill (not your side in You play: those are yours)
 function scCpuSubs() {
   for (const s of [0, 1]) {
-    if (scHandsOn() && s === GD.you) continue;
+    if (scYourSubs() && s === GD.you) continue;
     const C = SC_SUB.cpu[G.skill[s]] || SC_SUB.cpu[1];
     if (scMinute() < C.from || G.subs[s] >= SC_SUB.max) continue;
     let n = 0;
@@ -86,7 +86,7 @@ function scCpuSubs() {
 }
 // in You play, at a whistle: the card offering your tired players and your bench (at most every few minutes)
 function scSubOffer() {
-  if (!scHandsOn() || G.over || G.so || G.subs[GD.you] >= SC_SUB.max || !scBench(GD.you).length) return;
+  if (!scYourSubs() || G.over || G.so || G.subs[GD.you] >= SC_SUB.max || !scBench(GD.you).length) return;
   const tired = scTired(GD.you, SC_SUB.tired); if (!tired.length) return;
   if (GD.subAt != null && scMinute() - GD.subAt < SC_SUB.offerEvery) return;
   GD.subAt = scMinute();

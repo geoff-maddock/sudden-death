@@ -214,6 +214,8 @@ src/realm/w161-pitch.js
 src/realm/w162-pitcheleven.js
 # tactics, set pieces and the read, the team sheet (issue #122, phase 4)
 src/realm/w163-pitchtactics.js
+# soccer from the world: matches, Manage, save and resume, the kick-about wall, Halla Frost (issue #122, phase 5)
+src/realm/w164-pitchgame.js
 src/realm/w132-pets.js
 src/realm/w133-petegg.js
 src/realm/w134-petshop.js

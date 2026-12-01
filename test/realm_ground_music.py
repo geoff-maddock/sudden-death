@@ -15,7 +15,7 @@ def check(ok, what, detail=None):
     return ok
 
 VIEWS = [('ring', 'g_ring', 'wRingBout'), ('gridiron', 'g_bowl', 'wGridironGame'), ('court', 'g_court', 'wCourtGame'),
-         ('rink', 'g_rink', 'wRinkGame'), ('links', 'g_links', 'wLinksGame'), ('lanes', 'g_lanes', 'wLanesGame'), ('shed', 'g_shed', 'wShedGame')]
+         ('rink', 'g_rink', 'wRinkGame'), ('links', 'g_links', 'wLinksGame'), ('lanes', 'g_lanes', 'wLanesGame'), ('shed', 'g_shed', 'wShedGame'), ('pitch', 'g_sheet', 'wPitchGame')]
 
 async def main():
     async with async_playwright() as p:
@@ -42,7 +42,7 @@ async def main():
               const V = W_GRD_MUSIC[view], R = WG[V.rec] = WG[V.rec] || {}, L0 = R.live;
               R.live = { world: { club: 'nadir:' + view } }; out.nadir = musicWanted().slice(); R.live = { world: { club: 'nadir' } }; out.finale = musicWanted().slice(); R.live = L0;
               // the match over, its result on screen: calm on the ground's tune
-              const X = { ring: 'WBX', gridiron: 'WGF', court: 'WBK', rink: 'WHK', links: 'WGL', lanes: 'WBL', shed: 'WCR' }[view], rec = eval(X);
+              const X = { ring: 'WBX', gridiron: 'WGF', court: 'WBK', rink: 'WHK', links: 'WGL', lanes: 'WBL', shed: 'WCR', pitch: 'WSC' }[view], rec = eval(X);
               out.rec = !!rec; if (rec) { const o0 = rec.over; rec.over = { win: 0 }; out.over = musicWanted().slice(); rec.over = o0; }
               return out; }""", [view, start])
             check(r['idle'] == ['wg_' + g, 'calm'], f'the {view} view with no match: its ground\'s theme, calm', r)
@@ -50,7 +50,7 @@ async def main():
             check(r['darkMap'] == ['wg_' + g, 'fight'], f'a light match on the {view} view is its ground\'s, even with you standing on the dark side', r)
             check(r['nadir'][0] != 'wg_' + g and r['finale'][0] != 'wg_' + g, f'a match against the Nadir on the {view} view (a champion or the finale) keeps the music it had, wherever you stand', r)
             check(r['rec'] and r['over'] == ['wg_' + g, 'calm'], f'the {view} match over, its result on screen: calm', r)
-            await pg.evaluate("(() => { try { for (const k of ['wBX', 'wGF', 'wBK', 'wHK', 'wGL', 'wBL', 'wCR']) { const a = window[k]; if (a && a.pause) a.pause(true); } } catch (e) {} showView('world'); })()")
+            await pg.evaluate("(() => { try { for (const k of ['wBX', 'wGF', 'wBK', 'wHK', 'wGL', 'wBL', 'wCR', 'wSC']) { const a = window[k]; if (a && a.pause) a.pause(true); } } catch (e) {} showView('world'); })()")
         # a boxing card: between its bouts it is still live; at its result, calm
         cd = await pg.evaluate("""(() => { const keepW = WBX, cardD = Object.getOwnPropertyDescriptor(wBX, 'card'), liveD = Object.getOwnPropertyDescriptor(wBX, 'live'); showView('ring');
           let res = null; Object.defineProperty(wBX, 'card', { get: () => ({ result: res }), configurable: true }); Object.defineProperty(wBX, 'live', { get: () => false, configurable: true });

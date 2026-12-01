@@ -34,14 +34,15 @@ function scStart(opts) {
   G.lineup = G.teams.map(t => t.spot.slice());
   // (the tactic: the start option's, else the team's, else a Squire presses and the others pick one, seeded)
   G.tac = [0, 1].map(s => { const o0 = Array.isArray(o.tac) ? o.tac[s] : null, t0 = G.teams[s].tac; return scTacOk(o0) ? o0 : scTacOk(t0) ? t0 : G.skill[s] === 0 ? 'press' : SC_TACS[(R() * SC_TACS.length) | 0]; });
-  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0];
+  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
   G.stat = G.teams.map(t => t.roster.map(() => ({ g: 0, a: 0, sh: 0, sot: 0, sv: 0, tk: 0, pa: 0, pt: 0, int: 0, fo: 0, yc: 0, rc: 0 })));
   const two = () => [0, 0];
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
     passes: two(), passTry: two(), through: two(), crosses: two(), headers: two(), og: two(), possT: two(), subs: two(), subOff: [[], []], subLog: [], taken: { kickoff: 0, throw: 0, goalkick: 0, corner: 0, free: 0, penalty: 0 } });
   scNewPlay();
   GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
-    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null };
+    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null, autoSubs: o.autoSubs !== false };
+  if (o.mode === 'manage') GD.mode = 'manage';
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -69,6 +70,8 @@ const SC_SAY = {
 function scSayEv(e) { if (GD && SC_SAY[e.k]) GD.msg = SC_SAY[e.k](e); }
 // play stops: the rules have a restart waiting
 function scWhistle(msg, big) {
+  // (at the kick-about wall a stoppage is the rep's end)
+  if (G.yard) { G.restart = null; return scYardResult(false, { offside: 'offside', goalkick: 'off target', corner: 'pushed round the post' }[big] || 'out of play'); }
   const B = L.ball; scBallAt(clamp(B.x, 0, SC_RULES.len), clamp(B.y, -SC_RULES.wid / 2, SC_RULES.wid / 2));
   L.move = { side: G.poss, n: 0, sw: 0 }; L.runs = {};
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
@@ -79,6 +82,7 @@ function scWhistle(msg, big) {
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
+  if (G.yard) { G.restart = null; return scYardResult(true, 'scored'); }
   const s = r.side, p = S ? L.pl[S.i] : null, as = S && S.pass >= 0 && S.pass !== p.ri ? G.teams[s].roster[S.pass].n : '';
   scEv('goal', p ? p.n : '', S ? S.kind : 'own');
   // (the herald: a move of three passes or more is called as it goes in)
@@ -258,6 +262,7 @@ function scTick(dt) {
 }
 // the clock runs; when the period's time is up it ends, unless a penalty waits or a shot is on its way. True: it ended
 function scClock(dt) {
+  if (G.yard) return false;
   const r = scRun(dt); if (!r.end) return false;
   if (G.restart && G.restart.k === 'penalty') return false;
   if (GD.ph === 'live' && L.ball.st === 'free' && L.ball.k === 'shot') return false;
@@ -291,7 +296,9 @@ function scSummary() {
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
     subs: c(G.subs), tac: c(G.tac), tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
-    sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
+    sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
+    // (the box: everyone who played for each side, by roster index, on now or come off)
+    box: [0, 1].map(s => G.lineup[s].concat(G.subOff[s]).filter((ri, i, a) => a.indexOf(ri) === i).map(ri => Object.assign({ ri, n: G.teams[s].roster[ri].n }, G.stat[s][ri]))), corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
     poss: G.possT.map(t => Math.round(t)), taken: Object.assign({}, G.taken), on: G.on.slice(), goals: G.log.filter(e => e.k === 'goal').map(e => Object.assign({}, e)),
     sta: [0, 1].map(s => Math.round(scOn(s).reduce((a, p) => a + p.sta, 0) / Math.max(1, scOn(s).length) * 100) / 100) };
 }

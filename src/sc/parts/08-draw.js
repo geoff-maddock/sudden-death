@@ -211,7 +211,8 @@ function scDrawCues(c) {
 const SC_BIG = { goal: ['GOAL!', '#ffd08a', 1.8], penalty: ['PENALTY', '#ff8a6a', 1.4], offside: ['OFFSIDE', '#ffd08a', 1.1], red: ['RED CARD', '#ff6a5a', 1.5], saved: ['SAVED', '#bfe0ff', 1], miss: ['MISSED', '#ff8a6a', 1] };
 function scDrawBig(c) {
   let word = null, col = '#ffd08a', sub = '', al = 1, sc = 1;
-  if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
+  if (GD.ph === 'over' && G.yard) { word = 'PRACTICE'; sub = scYardText(); }
+  else if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
   else if (GD.ph === 'break') { word = G.half === 2 ? 'HALF TIME' : 'EXTRA TIME'; if (G.half === 3) sub = 'The next goal wins.'; }
   else if (GD.ph === 'so' && !GD.so.cur && !G.so.kicks[0].length) { word = 'PENALTIES'; sub = 'Five each, then one each until it is settled.'; }
   else if (GD.big && SC_BIG[GD.big.k]) {
