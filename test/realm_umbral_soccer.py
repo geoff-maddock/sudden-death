@@ -111,6 +111,13 @@ async def main():
         check('Hexes on' in hx['g']['msg'] and 'Grave Cold' in hx['g']['msg'] and hx['g']['hex'] == {'ids': ['gravecold'], 'on': 0} and 'Grave Cold' in hx['g']['line'], 'they are named at the kick-off and kept on the match', hx['g'])
         check(hx['differ'], 'a match with hexes is a different match', hx)
 
+        # ---------- the board behind the far touchline: each match's own name, drawn, in one page (phase 11's review) ----------
+        bd = await pg.evaluate("""(() => { const seen = [], spy = P => { if (!P) return; const f = P.fillText; P.fillText = function (t) { if (typeof t === 'string' && / PITCH$/.test(t)) seen.push(t); return f.apply(this, arguments); }; };
+          spy(CanvasRenderingContext2D.prototype); if (typeof OffscreenCanvasRenderingContext2D !== 'undefined') spy(OffscreenCanvasRenderingContext2D.prototype);
+          const draw = o => { seen.length = 0; wSC.start(Object.assign({ seed: 2, mode: 'watch', teams: [__A(), __B()] }, o)); wSC.show(); wSC.render(); wSC.hide(); return seen.slice(-1)[0] || null; };
+          return [draw({}), draw({ sign: 'The Rimed Pitch' }), draw({})]; })()""")
+        check(bd == ['THE HOARFROST PITCH', 'THE RIMED PITCH', 'THE HOARFROST PITCH'], 'each match draws its own ground on the board: a light match, a Nadir match, then a light one again, in one page', bd)
+
         # ---------- a player's own ultimate, and a side in shadow ----------
         uo = await pg.evaluate("""(() => { const B = __B(); B.roster[8].ult = 'whiteoutsc'; B.shade = 1; wSC.start({ seed: 3, mode: 'watch', powers: true, teams: [__A(), B] }); wSC.hide(); const G = wSC.G, L = wSC.L;
           const i = L.pl.findIndex(p => p.side === 1 && p.ri === 8), j = L.pl.findIndex(p => p.side === 1 && p.ri !== 8 && !p.off); G.song[1] = 100; G.poss = 1;
@@ -129,7 +136,9 @@ async def main():
           const champ = T.roster.findIndex(x => x.ult), k = T.spot.indexOf(champ);
           return { C, greet: ch.greet, play: ch.topics.play.act, map: !!m && m.npcs.some(n => n.id === C.char), mapName: m && m.name, grounds: Object.keys(W_UMB4.grounds).length, inMaps: W_UMB.maps.includes('g_sheet'),
             guards: [0, 1].map(i => !!m && m.npcs.some(n => n.id === wUmbGuardOf('g_sheet', i))), gate: W_UMB4.gate[C.region], wall: !!(m && m.gauntlet), team: T.name, shade: T.shade,
-            champ: T.roster.filter(x => x.ult).map(x => [x.n, x.ult]), role: k >= 0 ? F[k][1] : null, n: T.roster.length, gear: T.roster.some(x => x.gear), lvl6: T.roster[0].r, plain: wPitchPlayer(wMakePlayer({ kind: 'lich', lvl: 6 }, 'opp')).r,
+            champ: T.roster.filter(x => x.ult).map(x => [x.n, x.ult]), role: k >= 0 ? F[k][1] : null, n: T.roster.length, gear: T.roster.some(x => x.gear), pts: (() => { const keepR = Math.random, k0 = W_SCG.oppBonus[4], seeded = () => { let a = 777; Math.random = () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; };
+              try { seeded(); const A = wUmbScTeam(6); seeded(); W_SCG.oppBonus[4] = 0; const B = wUmbScTeam(6); const sum = r => Object.values(r).reduce((x, y) => x + y, 0);
+                return A.roster.map((p, i) => [sum(p.r) - sum(B.roster[i].r), k0, Object.values(p.r).some(v => v >= wSC.cap) ? 1 : 0]); } finally { Math.random = keepR; W_SCG.oppBonus[4] = k0; } })(),
             h1: wUmbScHexes('pitch', 1), h2: wUmbScHexes('pitch', 1), piece: W_UMB_PIECES.soccer, five: W_UMB5.engine.soccer, audit: wAudit(),
             kraken: (ENEMIES.u_kraken || Object.values(ENEMIES).find(e => e.sport === 'soccer' && e.boss) || {}).sport || null, music: W_GRD_MUSIC.pitch.umb ? 1 : 0 }; })()""")
         C = ch['C']
@@ -139,7 +148,8 @@ async def main():
               'the Hoarfrost Pitch has its dark mirror, the Rimed Pitch: built by the transform, with its two guards, the Rimewatch\'s gate and the bone wall', ch)
         check('PLAY' in ch['greet'] and 'RULES' in ch['greet'] and ch['play'] == 'unadir:pitch' and ch['n'] == 14 and ch['champ'] == [['Ingrid Hale', 'whiteoutsc']] and ch['role'] == 'forward' and ch['shade'] and not ch['gear'],
               'she says PLAY and RULES, and fields the Nadir eleven and a bench in shadow, herself up front with her own ultimate', ch)
-        check(sum(ch['lvl6'].values()) >= sum(ch['plain'].values()), 'their players are at your level, with tier U\'s points on top', [ch['lvl6'], ch['plain']])
+        # (the same player with and without tier U's points, under the same seeded random: phase 11's review)
+        check(all(d == want or (cap and d < want) for d, want, cap in ch['pts']) and ch['pts'][0][1] >= 1, 'their players are at your level, with tier U\'s points on top', ch['pts'])
         check(ch['piece']['n'] == 'The Frozen Whistle' and ch['h1'] == ch['h2'] and len(ch['h1']) == C['hexes'], 'the piece, and the hexes for a try are fixed (a reload draws the same)', ch)
         check(ch['audit'] == [], 'the audit is clean', ch['audit'])
         check(ch['kraken'] == 'soccer' and ch['music'] == 1, 'the soccer legend of the card game is still there, apart; the ground\'s music knows a Nadir match by the match itself too', ch)

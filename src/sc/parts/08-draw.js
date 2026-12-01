@@ -65,8 +65,9 @@ function scDraw(c) {
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
+// (built again for another pixel density, or another match's board: G.sign, the one thing of a match's drawn into it)
 function scDrawBack(c, dens) {
-  const k = Math.min(3, dens * 1.6), key = `${k}`;
+  const k = Math.min(3, dens * 1.6), key = `${k}|${(G && G.sign) || ''}`;
   if (SCT.bgKey !== key) {
     const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(Math.round(960 * k), Math.round(600 * k)) : Object.assign(document.createElement('canvas'), { width: Math.round(960 * k), height: Math.round(600 * k) });
     const b = cv.getContext('2d'); b.setTransform(k, 0, 0, k, 0, 0); scDrawBank(b); scDrawPitch(b);
