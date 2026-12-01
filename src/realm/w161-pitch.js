@@ -33,7 +33,7 @@ const W_PITCH_PAD = {
 };
 const W_PITCH_PICK = { near: ['Near post', 'Cross it to the near post'], far: ['Far post', 'Cross it to the far post'], short: ['Short', 'Play it short to the nearest teammate'], shoot: ['Shoot', 'Shoot at goal'], cross: ['Cross', 'Cross it into the box'], long: ['Long', 'A long ball up the pitch (a long throw up the line)'], left: ['Left', 'The left side of the goal, as you look at it'], centre: ['Centre', 'Down the middle'], right: ['Right', 'The right side of the goal, as you look at it'] };
 // the match on the pitch: plain data, never saved
-let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false;
+let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false, W_PITCH_AGAIN = null;
 
 $('v-pitch').insertAdjacentHTML('beforebegin', `<div id="wPitchBar" class="wdbar" hidden>
   <b id="wPitchTitle">An exhibition at the Hoarfrost Pitch</b><span id="wPitchNote" class="hint wsnote"></span>
@@ -48,7 +48,8 @@ $('wPitchBar').addEventListener('click', e => {
   // (the focus doesn't stay on a bar button, where a game key could press it)
   b.blur();
   if (b.dataset.pmode) { W_PITCH_MODE = b.dataset.pmode; if (WSC && !WSC.over) wSC.setMode(W_PITCH_MODE); wPitchBarNote(); wPitchRows(); }
-  else if (b.id === 'wPitchAgain') wPitchGame();
+  // (the same kind of match again: a practice replays your eleven)
+  else if (b.id === 'wPitchAgain') { if (typeof W_PITCH_AGAIN === 'function') W_PITCH_AGAIN(); else wPitchGame(); }
   else if (b.id === 'wPitchBack') wLeavePitch();
 });
 function wPitchSpeedSet() { const play = wSC.mode === 'play'; wSC.speed = play ? 1 : W_PITCH_SPEED; $('wPitchSpeedL').hidden = play || !WSC || !!WSC.over; $('wPitchSpeed').value = String(W_PITCH_SPEED); }
@@ -144,7 +145,7 @@ function wPitchTeams() {
    mode on the bar when not given) */
 function wPitchGame(opts) {
   const o = opts || {};
-  WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = '';
+  WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = typeof o.again === 'function' ? o.again : null;
   $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
   if (o.mode) W_PITCH_MODE = o.mode;
   wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill });
@@ -168,10 +169,13 @@ function wPitchBox() {
   const G = wSC.G; if (!G || !G.teams || !G.stat) { $('wPitchBox').innerHTML = ''; $('wPitchLog').innerHTML = ''; return; }
   const keys = [['g', 'G', 'Goals'], ['a', 'A', 'Assists'], ['sh', 'Sh', 'Shots'], ['sot', 'SoT', 'Shots on target'], ['pa', 'Pa', 'Passes completed'], ['tk', 'Tk', 'Tackles won'], ['int', 'Int', 'Passes cut out'], ['fo', 'Fo', 'Fouls'], ['sv', 'Sv', 'Saves']];
   $('wPitchBox').innerHTML = G.teams.map((T, s) => {
-    const rows = G.lineup[s].map((ri, k) => ({ ri, pos: wSC.forms[T.form][k][0], m: T.roster[ri], b: G.stat[s][ri] }));
+    // (everyone who played: the eleven on now, and those who came off, marked)
+    const F = wSC.forms[T.form], log = G.subLog || [], offK = ri => { const e = log.find(e => e.side === s && e.off === ri); return e ? e.k : -1; };
+    const rows = G.lineup[s].map((ri, k) => ({ ri, pos: F[k][0], m: T.roster[ri], b: G.stat[s][ri], tag: (log.find(e => e.side === s && e.on === ri) || {}).min }))
+      .concat((G.subOff ? G.subOff[s] : []).map(ri => ({ ri, pos: offK(ri) >= 0 ? F[offK(ri)][0] : '', m: T.roster[ri], b: G.stat[s][ri], off: (log.find(e => e.side === s && e.off === ri) || {}).min })));
     const tot = {}; for (const [k] of keys) tot[k] = rows.reduce((a, r) => a + r.b[k], 0);
     const card = b => b.rc ? ' · sent off' : b.yc ? ' · booked' : '';
-    return `<div style="overflow-x:auto;max-width:100%"><table class="wrpow wcboxt"><caption>${esc(T.name)}</caption><tr><th>Player</th>${keys.map(([, h, t]) => `<th title="${t}">${h}</th>`).join('')}</tr>${rows.map(r => `<tr><td>${esc(r.m.n)} <small>${esc(r.pos)} · ${esc(wKindName(r.m.kind))}${card(r.b)}</small></td>${keys.map(([k]) => `<td>${r.b[k] || ''}</td>`).join('')}</tr>`).join('')}<tr><td><b>Team</b></td>${keys.map(([k]) => `<td><b>${tot[k]}</b></td>`).join('')}</tr></table></div>`;
+    return `<div style="overflow-x:auto;max-width:100%"><table class="wrpow wcboxt"><caption>${esc(T.name)}</caption><tr><th>Player</th>${keys.map(([, h, t]) => `<th title="${t}">${h}</th>`).join('')}</tr>${rows.map(r => `<tr><td>${esc(r.m.n)} <small>${esc(r.pos)} · ${esc(wKindName(r.m.kind))}${card(r.b)}${r.off != null ? ` · off ${r.off}'` : r.tag != null ? ` · on ${r.tag}'` : ''}</small></td>${keys.map(([k]) => `<td>${r.b[k] || ''}</td>`).join('')}</tr>`).join('')}<tr><td><b>Team</b></td>${keys.map(([k]) => `<td><b>${tot[k]}</b></td>`).join('')}</tr></table></div>`;
   }).join('');
   $('wPitchLog').innerHTML = wPitchLogHTML();
 }

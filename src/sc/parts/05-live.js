@@ -35,7 +35,7 @@ const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
 // the tackles: a standing one's odds and a slide's; how often each is a foul, and a card
 const SC_TACKLE = { stand: .3, slide: .5, k: .03, reach: 1.25, slideAt: 2.3, cd: .75 };
-const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .004, box: .15 };
+const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .006, box: .15 };
 let L = null;
 
 // a point for side from [yards up from its own goal line, across (its left negative)]
@@ -86,8 +86,10 @@ function scGlide(p, dt) {
   p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * dt);
-  else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * dt);
+  // (by the match minute: scStaPace, 10-squad.js)
+  const pace = scStaPace();
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * dt);
+  else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
 function scSeparate() {

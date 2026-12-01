@@ -112,10 +112,12 @@ function wElevenSync() {
   C.cu = C.cu.filter(c => used.has(c.cid));
   const tier = wNineTier();
   for (const c of C.cu) if (c.lvl !== tier) { c.lvl = tier; wScOf(c); }
-  // anyone of yours missing: a call-up's spot in the eleven if there is one, else the end of your own bench
+  // anyone of yours missing: the outfield call-up's spot that suits them best (never the keeper's: that's your call),
+  // else the end of your own bench
   for (const p of wRoster()) {
     if (C.xi.includes(p.id) || C.bench.includes(p.id)) continue;
-    const k = C.xi.findIndex(x => wElevenCu(x));
+    let k = -1, kv = -1e9;
+    C.xi.forEach((x, i) => { if (i === 0 || !wElevenCu(x) || !F[i] || F[i][1] === 'keeper') return; const v = wSC.fit(wScOf(p), F[i][1]); if (v > kv) { kv = v; k = i; } });
     if (k >= 0) { const old = C.xi[k]; C.xi[k] = p.id; C.cu = C.cu.filter(c => c.cid !== old); }
     else { const j = C.bench.findIndex(x => wElevenCu(x)); if (j >= 0) C.bench.splice(j, 0, p.id); else C.bench.push(p.id); }
   }
@@ -180,7 +182,7 @@ function wElevenAuto() { const form = WG.pitch ? WG.pitch.form : '4-4-2'; WG.pit
 function wElevenPractice() {
   if (WCAMP.close) WCAMP.close();
   const mine = wElevenMine(); delete mine.keys;
-  wPitchGame({ teams: [mine, wPitchTeams()[1]], title: 'A practice match at the Hoarfrost Pitch' });
+  wPitchGame({ teams: [mine, wPitchTeams()[1]], title: 'A practice match at the Hoarfrost Pitch', again: () => wElevenPractice() });
 }
 
 /* ---------- the Soccer block on a player's stats ---------- */
@@ -218,11 +220,12 @@ function wCampPitch(C) {
     <h4>The bench</h4><ol class="wroster wnine wcourtb wpitchbench">${C.bench.map(k => wElevenRow(k, C)).join('')}</ol>
     <div class="row wnbtn"><button class="ghost" data-fauto>The coach's pick</button><button class="btn" data-fpractice>Practice match</button></div>`;
 }
+// (each formation's words follow SC_FORM_EDGE: what it's good against and weak against, and by how much)
 const W_PITCH_FORM_WORDS = {
-  '4-4-2': 'Two banks of four and two up front: wide midfielders get the crosses in. Good against a back five; outnumbered in midfield by a 3-5-2.',
-  '4-3-3': 'Three forwards, the wingers high and wide: they stretch a back three. Good against a 3-5-2; a back five leaves them no room.',
-  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle, but wingers get in behind it.',
-  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (a 4-3-3), but a 4-4-2 pins it back.',
+  '4-4-2': 'Two banks of four and two up front: wide midfielders get the crosses in. Good against a 5-3-2; weak against a 3-5-2, which outnumbers it in midfield.',
+  '4-3-3': 'Three forwards, the wingers high and wide: they stretch a back three. Strong against a 3-5-2; weak against a 5-3-2, whose back five leaves them no room.',
+  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle. Weak against a 4-3-3, whose wingers get in behind it, and a little against a 5-3-2.',
+  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (good against a 4-3-3) and a little against a 3-5-2; weak against a 4-4-2, which pins it back.',
 };
 const wW162OpenCamp = wOpenCamp;
 wOpenCamp = function (tab) {
@@ -279,13 +282,15 @@ wPitchRows = function (force) {
   $('wPitchCard').hidden = false; if (key === W_PITCH_CARDKEY && !force) return; W_PITCH_CARDKEY = key;
   const F = wSC.forms[G.teams[wSC.GD.you].form], R0 = G.teams[wSC.GD.you].roster, L = wSC.L;
   $('wPitchCardL').textContent = `A change (${S.left} left)`;
-  $('wPitchCardB').innerHTML = `<label class="hint">Off <select id="wPitchSubOut">${S.tired.map(([k, st]) => `<option value="${k}">${esc(L.pl[wSC.GD.you * 11 + k].n)} (${esc(F[k][0])}, legs ${Math.round(st * 100)}%)</option>`).join('')}</select></label>
+  $('wPitchCardB').innerHTML = `<label class="hint">Off <select id="wPitchSubOut">${(S.on || S.tired).map(([k, st]) => `<option value="${k}">${esc(L.pl[wSC.GD.you * 11 + k].n)} (${esc(F[k][0])}, legs ${Math.round(st * 100)}%)</option>`).join('')}</select></label>
     <label class="hint">On <select id="wPitchSubIn">${S.bench.map(ri => `<option value="${ri}">${esc(R0[ri].n)} (${esc(wKindName(R0[ri].kind))})</option>`).join('')}</select></label>
     <button class="ghost on" data-psub="1">Make the change</button> <button class="ghost" data-psub="0">Play on</button> <small class="hint">The game waits for you.</small>`;
 };
 $('wPitchCardB').addEventListener('click', e => {
   const b = e.target.closest('[data-psub]'); if (!b || !WSC) return;
-  const why = b.dataset.psub === '1' ? wSC.subChoose({ out: +$('wPitchSubOut').value, in: +$('wPitchSubIn').value }) : wSC.subChoose(null);
+  // (an empty list is nobody: never read as player 0)
+  const int = id => { const v = $(id) && $(id).value; return v === '' || v == null ? null : +v; };
+  const why = b.dataset.psub === '1' ? wSC.subChoose({ out: int('wPitchSubOut'), in: int('wPitchSubIn') }) : wSC.subChoose(null);
   if (why) $('wPitchNote').textContent = why;
   W_PITCH_CARDKEY = ''; wPitchRows(true); wPitchBox();
 }, true);
@@ -294,5 +299,5 @@ const wW162RenderHelp = renderHelp;
 renderHelp = function () {
   wW162RenderHelp();
   const after = $('wHelpPitch'); if (!after || $('wHelpPitchTab')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Each formation is good against one and weak against another. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Formations meet: 4-3-3 is strong against 3-5-2, 3-5-2 against 4-4-2, 4-4-2 against 5-3-2, and 5-3-2 against 4-3-3 (and a little against 3-5-2). The side with the edge makes a little more of its chances and cuts out a few more of the other side's passes. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
 };

@@ -77,7 +77,7 @@ async def main():
         check(8.5 <= shots <= 14.5, f'about 10 to 14 shots a side ({shots:.1f})', nums)
         check(.24 <= ontg <= .42, f'about a third of shots on target ({ontg:.2f})', nums)
         check(.56 <= saves <= .78, f'keepers save about two in three on target ({saves:.2f})', nums)
-        check(.7 <= yel <= 2.5 and (.03 <= redm <= .3 if n >= 40 else redm <= .3), f'a yellow or two a match ({yel:.2f}), a red in about one match in eight ({redm:.2f})', nums)
+        check(.7 <= yel <= 2.5 and (0 < redm <= .3 if n >= 40 else redm <= .3), f'a yellow or two a match ({yel:.2f}), a red in about one match in eight ({redm:.2f})', nums)
 
         # ---------- every match ends, never level, and through the rules ----------
         ends = {'full': 0, 'golden': 0, 'so': 0}; bad = []

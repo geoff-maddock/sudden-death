@@ -19,9 +19,13 @@
    other side's passes (cut). Measured in test/realm_pitch_eleven.py: each is the better pick against one. */
 const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8, '5-3-2': -.5 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8, '3-5-2': .5 } } };
 const scFormEdge = s => { if (!G || !G.teams) return 0; const a = G.teams[s].form, b = G.teams[1 - s].form, E = SC_FORM_EDGE.vs[a]; return E && scOwn(E, b) ? E[b] : 0; };
-const SC_SUB = { max: 3, tired: .6, offerEvery: 8,
+const SC_SUB = { max: 3, tired: .75, offerEvery: 8,
   // by skill: from which minute, below what stamina, and how many at one whistle
-  cpu: [{ from: 70, below: .5, n: 1, fit: false }, { from: 58, below: .6, n: 1, fit: true }, { from: 52, below: .66, n: 2, fit: true }] };
+  cpu: [{ from: 65, below: .74, n: 1, fit: false }, { from: 58, below: .77, n: 1, fit: true }, { from: 52, below: .8, n: 2, fit: true }] };
+/* stamina runs down by the match minute, whatever the half's length: a second of play is worth more of a minute in a
+   short half (and an extra-time minute is shorter still), so the drain is scaled to the default half's seconds a minute */
+const scMinSec = () => !G || !G.plen ? 1 : scInEt() ? G.etLen / SC_RULES.etShow : G.plen / SC_RULES.halfShow;
+const scStaPace = () => !G || !G.plen ? 1 : (SC_RULES.mins * 60 / SC_RULES.halfShow) / scMinSec();
 const SC_PRESS = { last: 10, shot: .14, pass: .035, pen: .1 };
 // is side under pressure now? (behind in the last ten minutes, extra time, the shoot-out)
 function scPressure(side) {
@@ -47,7 +51,8 @@ function scSub(side, k, ri, why) {
   if (!scStopped()) return 'Substitutions are made at a stoppage.';
   if (G.subs[side] >= SC_SUB.max) return `All ${SC_SUB.max} substitutions are used.`;
   const i = side * SC_RULES.side + k, p = L.pl[i];
-  if (p.off) return `${p.n} was sent off: nobody can take their place.`;
+  // (the rules' list of who has been sent off, and the play's: either way, nobody takes their place)
+  if (p.off || G.sent[side].includes(p.ri)) return `${p.n} was sent off: nobody can take their place.`;
   if (!scBench(side).includes(ri)) return 'That player isn\'t on the bench.';
   const m = G.teams[side].roster[ri], was = p.ri;
   G.subOff[side].push(was); G.lineup[side][k] = ri; G.subs[side]++;
@@ -86,14 +91,24 @@ function scSubOffer() {
   const tired = scTired(GD.you, SC_SUB.tired); if (!tired.length) return;
   if (GD.subAt != null && scMinute() - GD.subAt < SC_SUB.offerEvery) return;
   GD.subAt = scMinute();
-  GD.sub = { tired, bench: scBench(GD.you), left: SC_SUB.max - G.subs[GD.you] };
+  GD.sub = scSubCard();
+}
+/* the card: the tired, and everyone you could take off (the most tired first, the keeper last), the bench, subs left */
+function scSubCard() {
+  const s = GD.you, on = L.pl.filter(p => p.side === s && !p.off && !G.sent[s].includes(p.ri)).sort((a, b) => scIsGk(a) - scIsGk(b) || a.sta - b.sta).map(p => [p.k, Math.round(p.sta * 100) / 100]);
+  return { tired: scTired(s, SC_SUB.tired), on, bench: scBench(s), left: SC_SUB.max - G.subs[s] };
 }
 /* your pick on the card: { out: spot index, in: roster index } makes the change (and the card stays up while you have
    subs and a bench, for another); null plays on. '' or why not */
 function scSubChoose(o) {
   if (!GD || !GD.sub) return 'No change to make.';
   if (!o) { GD.sub = null; return ''; }
+  // (only a player the card offers, and only someone on the bench: an empty pick is nobody, never the keeper)
+  if (!Number.isInteger(o.out) || !GD.sub.on.some(([k]) => k === o.out)) return 'Pick a player to take off.';
+  if (!Number.isInteger(o.in) || !GD.sub.bench.includes(o.in)) return 'Pick a player from the bench to bring on.';
   const why = scSub(GD.you, o.out, o.in, 'by hand'); if (why) return why;
-  GD.sub = G.subs[GD.you] < SC_SUB.max && scBench(GD.you).length ? { tired: scTired(GD.you, SC_SUB.tired), bench: scBench(GD.you), left: SC_SUB.max - G.subs[GD.you] } : null;
+  // (the card stays while someone is still tired and there are subs and a bench for them; else it closes)
+  const C = scSubCard();
+  GD.sub = C.left > 0 && C.bench.length && C.tired.length ? C : null;
   return '';
 }

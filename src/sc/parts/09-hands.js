@@ -104,7 +104,7 @@ function scHandsStep(dt) {
   if (M) { if (GD.ph !== 'live' || scHand() !== M.i) { GD.meter = null; const p = L.pl[M.i]; if (p && p.act === 'wind') { p.act = ''; p.actT = 0; } } else { M.t += dt; if (M.t >= SC_HANDS.late) scLetGo(); } }
   if (GD.hold) { if (scHand() !== GD.hold.i) GD.hold = null; else GD.hold.t += dt; }
   // pressing tires your player faster
-  const me = scMe(); if (SCI.press && me >= 0 && scActive()) { const p = L.pl[me]; p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * SC_HANDS.pressSta * dt); }
+  const me = scMe(); if (SCI.press && me >= 0 && scActive()) { const p = L.pl[me]; p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * SC_HANDS.pressSta * scStaPace() * dt); }
 }
 // the corner from the way you steer: -1 one post (up the screen), 1 the other, 0 the middle; in the kicker's own frame
 function scAimOf(side) { const [, sy] = scSteerNow(); return Math.abs(sy) < .3 ? 0 : (sy < 0 ? -1 : 1) * scDir(side); }
@@ -237,5 +237,7 @@ function scSetMode(m) {
   // (a card waiting for you in Play is the CPU's in Watch, and the other way round from the next one)
   if (m === 'watch' && GD.choice) { GD.choice = null; scTakeNow(); }
   if (m === 'watch' && GD.so && GD.so.wait) GD.so.wait = null;
+  // (and the change card: in Watch your side's CPU makes the change)
+  if (m === 'watch' && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
   return m;
 }

@@ -51150,7 +51150,7 @@ const SC_V = { shot: 34, shotK: 1.2, clear: 28, punt: 30 };
 const SC_TOUCH = { bad: .1, k: .012, fast: .006, high: .06, press: .05 };
 // the tackles: a standing one's odds and a slide's; how often each is a foul, and a card
 const SC_TACKLE = { stand: .3, slide: .5, k: .03, reach: 1.25, slideAt: 2.3, cd: .75 };
-const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .004, box: .15 };
+const SC_FOULS = { stand: .05, slide: .15, behind: .14, tired: .1, hold: .01, shove: .03, yellow: .2, yBehind: .2, red: .006, box: .15 };
 let L = null;
 
 // a point for side from [yards up from its own goal line, across (its left negative)]
@@ -51201,8 +51201,10 @@ function scGlide(p, dt) {
   p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * dt);
-  else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * dt);
+  // (by the match minute: scStaPace, 10-squad.js)
+  const pace = scStaPace();
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * dt);
+  else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
 function scSeparate() {
@@ -52512,7 +52514,7 @@ function scHandsStep(dt) {
   if (M) { if (GD.ph !== 'live' || scHand() !== M.i) { GD.meter = null; const p = L.pl[M.i]; if (p && p.act === 'wind') { p.act = ''; p.actT = 0; } } else { M.t += dt; if (M.t >= SC_HANDS.late) scLetGo(); } }
   if (GD.hold) { if (scHand() !== GD.hold.i) GD.hold = null; else GD.hold.t += dt; }
   // pressing tires your player faster
-  const me = scMe(); if (SCI.press && me >= 0 && scActive()) { const p = L.pl[me]; p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * SC_HANDS.pressSta * dt); }
+  const me = scMe(); if (SCI.press && me >= 0 && scActive()) { const p = L.pl[me]; p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * SC_HANDS.pressSta * scStaPace() * dt); }
 }
 // the corner from the way you steer: -1 one post (up the screen), 1 the other, 0 the middle; in the kicker's own frame
 function scAimOf(side) { const [, sy] = scSteerNow(); return Math.abs(sy) < .3 ? 0 : (sy < 0 ? -1 : 1) * scDir(side); }
@@ -52645,6 +52647,8 @@ function scSetMode(m) {
   // (a card waiting for you in Play is the CPU's in Watch, and the other way round from the next one)
   if (m === 'watch' && GD.choice) { GD.choice = null; scTakeNow(); }
   if (m === 'watch' && GD.so && GD.so.wait) GD.so.wait = null;
+  // (and the change card: in Watch your side's CPU makes the change)
+  if (m === 'watch' && GD.sub) { GD.sub = null; if (scStopped()) scCpuSubs(); }
   return m;
 }
 /* The Hoarfrost Pitch: the bench, stamina and pressure (issue #122, phase 3).
@@ -52668,9 +52672,13 @@ function scSetMode(m) {
    other side's passes (cut). Measured in test/realm_pitch_eleven.py: each is the better pick against one. */
 const SC_FORM_EDGE = { q: .035, cut: .03, vs: { '4-3-3': { '3-5-2': 1.8, '5-3-2': -.6 }, '3-5-2': { '4-4-2': .4, '4-3-3': -1.8, '5-3-2': -.5 }, '4-4-2': { '5-3-2': .8, '3-5-2': -.4 }, '5-3-2': { '4-3-3': .6, '4-4-2': -.8, '3-5-2': .5 } } };
 const scFormEdge = s => { if (!G || !G.teams) return 0; const a = G.teams[s].form, b = G.teams[1 - s].form, E = SC_FORM_EDGE.vs[a]; return E && scOwn(E, b) ? E[b] : 0; };
-const SC_SUB = { max: 3, tired: .6, offerEvery: 8,
+const SC_SUB = { max: 3, tired: .75, offerEvery: 8,
   // by skill: from which minute, below what stamina, and how many at one whistle
-  cpu: [{ from: 70, below: .5, n: 1, fit: false }, { from: 58, below: .6, n: 1, fit: true }, { from: 52, below: .66, n: 2, fit: true }] };
+  cpu: [{ from: 65, below: .74, n: 1, fit: false }, { from: 58, below: .77, n: 1, fit: true }, { from: 52, below: .8, n: 2, fit: true }] };
+/* stamina runs down by the match minute, whatever the half's length: a second of play is worth more of a minute in a
+   short half (and an extra-time minute is shorter still), so the drain is scaled to the default half's seconds a minute */
+const scMinSec = () => !G || !G.plen ? 1 : scInEt() ? G.etLen / SC_RULES.etShow : G.plen / SC_RULES.halfShow;
+const scStaPace = () => !G || !G.plen ? 1 : (SC_RULES.mins * 60 / SC_RULES.halfShow) / scMinSec();
 const SC_PRESS = { last: 10, shot: .14, pass: .035, pen: .1 };
 // is side under pressure now? (behind in the last ten minutes, extra time, the shoot-out)
 function scPressure(side) {
@@ -52696,7 +52704,8 @@ function scSub(side, k, ri, why) {
   if (!scStopped()) return 'Substitutions are made at a stoppage.';
   if (G.subs[side] >= SC_SUB.max) return `All ${SC_SUB.max} substitutions are used.`;
   const i = side * SC_RULES.side + k, p = L.pl[i];
-  if (p.off) return `${p.n} was sent off: nobody can take their place.`;
+  // (the rules' list of who has been sent off, and the play's: either way, nobody takes their place)
+  if (p.off || G.sent[side].includes(p.ri)) return `${p.n} was sent off: nobody can take their place.`;
   if (!scBench(side).includes(ri)) return 'That player isn\'t on the bench.';
   const m = G.teams[side].roster[ri], was = p.ri;
   G.subOff[side].push(was); G.lineup[side][k] = ri; G.subs[side]++;
@@ -52735,15 +52744,25 @@ function scSubOffer() {
   const tired = scTired(GD.you, SC_SUB.tired); if (!tired.length) return;
   if (GD.subAt != null && scMinute() - GD.subAt < SC_SUB.offerEvery) return;
   GD.subAt = scMinute();
-  GD.sub = { tired, bench: scBench(GD.you), left: SC_SUB.max - G.subs[GD.you] };
+  GD.sub = scSubCard();
+}
+/* the card: the tired, and everyone you could take off (the most tired first, the keeper last), the bench, subs left */
+function scSubCard() {
+  const s = GD.you, on = L.pl.filter(p => p.side === s && !p.off && !G.sent[s].includes(p.ri)).sort((a, b) => scIsGk(a) - scIsGk(b) || a.sta - b.sta).map(p => [p.k, Math.round(p.sta * 100) / 100]);
+  return { tired: scTired(s, SC_SUB.tired), on, bench: scBench(s), left: SC_SUB.max - G.subs[s] };
 }
 /* your pick on the card: { out: spot index, in: roster index } makes the change (and the card stays up while you have
    subs and a bench, for another); null plays on. '' or why not */
 function scSubChoose(o) {
   if (!GD || !GD.sub) return 'No change to make.';
   if (!o) { GD.sub = null; return ''; }
+  // (only a player the card offers, and only someone on the bench: an empty pick is nobody, never the keeper)
+  if (!Number.isInteger(o.out) || !GD.sub.on.some(([k]) => k === o.out)) return 'Pick a player to take off.';
+  if (!Number.isInteger(o.in) || !GD.sub.bench.includes(o.in)) return 'Pick a player from the bench to bring on.';
   const why = scSub(GD.you, o.out, o.in, 'by hand'); if (why) return why;
-  GD.sub = G.subs[GD.you] < SC_SUB.max && scBench(GD.you).length ? { tired: scTired(GD.you, SC_SUB.tired), bench: scBench(GD.you), left: SC_SUB.max - G.subs[GD.you] } : null;
+  // (the card stays while someone is still tired and there are subs and a bench for them; else it closes)
+  const C = scSubCard();
+  GD.sub = C.left > 0 && C.bench.length && C.tired.length ? C : null;
   return '';
 }
 /* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
@@ -74788,7 +74807,7 @@ const W_PITCH_PAD = {
 };
 const W_PITCH_PICK = { near: ['Near post', 'Cross it to the near post'], far: ['Far post', 'Cross it to the far post'], short: ['Short', 'Play it short to the nearest teammate'], shoot: ['Shoot', 'Shoot at goal'], cross: ['Cross', 'Cross it into the box'], long: ['Long', 'A long ball up the pitch (a long throw up the line)'], left: ['Left', 'The left side of the goal, as you look at it'], centre: ['Centre', 'Down the middle'], right: ['Right', 'The right side of the goal, as you look at it'] };
 // the match on the pitch: plain data, never saved
-let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false;
+let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false, W_PITCH_AGAIN = null;
 
 $('v-pitch').insertAdjacentHTML('beforebegin', `<div id="wPitchBar" class="wdbar" hidden>
   <b id="wPitchTitle">An exhibition at the Hoarfrost Pitch</b><span id="wPitchNote" class="hint wsnote"></span>
@@ -74803,7 +74822,8 @@ $('wPitchBar').addEventListener('click', e => {
   // (the focus doesn't stay on a bar button, where a game key could press it)
   b.blur();
   if (b.dataset.pmode) { W_PITCH_MODE = b.dataset.pmode; if (WSC && !WSC.over) wSC.setMode(W_PITCH_MODE); wPitchBarNote(); wPitchRows(); }
-  else if (b.id === 'wPitchAgain') wPitchGame();
+  // (the same kind of match again: a practice replays your eleven)
+  else if (b.id === 'wPitchAgain') { if (typeof W_PITCH_AGAIN === 'function') W_PITCH_AGAIN(); else wPitchGame(); }
   else if (b.id === 'wPitchBack') wLeavePitch();
 });
 function wPitchSpeedSet() { const play = wSC.mode === 'play'; wSC.speed = play ? 1 : W_PITCH_SPEED; $('wPitchSpeedL').hidden = play || !WSC || !!WSC.over; $('wPitchSpeed').value = String(W_PITCH_SPEED); }
@@ -74899,7 +74919,7 @@ function wPitchTeams() {
    mode on the bar when not given) */
 function wPitchGame(opts) {
   const o = opts || {};
-  WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = '';
+  WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = typeof o.again === 'function' ? o.again : null;
   $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
   if (o.mode) W_PITCH_MODE = o.mode;
   wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill });
@@ -74923,10 +74943,13 @@ function wPitchBox() {
   const G = wSC.G; if (!G || !G.teams || !G.stat) { $('wPitchBox').innerHTML = ''; $('wPitchLog').innerHTML = ''; return; }
   const keys = [['g', 'G', 'Goals'], ['a', 'A', 'Assists'], ['sh', 'Sh', 'Shots'], ['sot', 'SoT', 'Shots on target'], ['pa', 'Pa', 'Passes completed'], ['tk', 'Tk', 'Tackles won'], ['int', 'Int', 'Passes cut out'], ['fo', 'Fo', 'Fouls'], ['sv', 'Sv', 'Saves']];
   $('wPitchBox').innerHTML = G.teams.map((T, s) => {
-    const rows = G.lineup[s].map((ri, k) => ({ ri, pos: wSC.forms[T.form][k][0], m: T.roster[ri], b: G.stat[s][ri] }));
+    // (everyone who played: the eleven on now, and those who came off, marked)
+    const F = wSC.forms[T.form], log = G.subLog || [], offK = ri => { const e = log.find(e => e.side === s && e.off === ri); return e ? e.k : -1; };
+    const rows = G.lineup[s].map((ri, k) => ({ ri, pos: F[k][0], m: T.roster[ri], b: G.stat[s][ri], tag: (log.find(e => e.side === s && e.on === ri) || {}).min }))
+      .concat((G.subOff ? G.subOff[s] : []).map(ri => ({ ri, pos: offK(ri) >= 0 ? F[offK(ri)][0] : '', m: T.roster[ri], b: G.stat[s][ri], off: (log.find(e => e.side === s && e.off === ri) || {}).min })));
     const tot = {}; for (const [k] of keys) tot[k] = rows.reduce((a, r) => a + r.b[k], 0);
     const card = b => b.rc ? ' · sent off' : b.yc ? ' · booked' : '';
-    return `<div style="overflow-x:auto;max-width:100%"><table class="wrpow wcboxt"><caption>${esc(T.name)}</caption><tr><th>Player</th>${keys.map(([, h, t]) => `<th title="${t}">${h}</th>`).join('')}</tr>${rows.map(r => `<tr><td>${esc(r.m.n)} <small>${esc(r.pos)} · ${esc(wKindName(r.m.kind))}${card(r.b)}</small></td>${keys.map(([k]) => `<td>${r.b[k] || ''}</td>`).join('')}</tr>`).join('')}<tr><td><b>Team</b></td>${keys.map(([k]) => `<td><b>${tot[k]}</b></td>`).join('')}</tr></table></div>`;
+    return `<div style="overflow-x:auto;max-width:100%"><table class="wrpow wcboxt"><caption>${esc(T.name)}</caption><tr><th>Player</th>${keys.map(([, h, t]) => `<th title="${t}">${h}</th>`).join('')}</tr>${rows.map(r => `<tr><td>${esc(r.m.n)} <small>${esc(r.pos)} · ${esc(wKindName(r.m.kind))}${card(r.b)}${r.off != null ? ` · off ${r.off}'` : r.tag != null ? ` · on ${r.tag}'` : ''}</small></td>${keys.map(([k]) => `<td>${r.b[k] || ''}</td>`).join('')}</tr>`).join('')}<tr><td><b>Team</b></td>${keys.map(([k]) => `<td><b>${tot[k]}</b></td>`).join('')}</tr></table></div>`;
   }).join('');
   $('wPitchLog').innerHTML = wPitchLogHTML();
 }
@@ -75132,10 +75155,12 @@ function wElevenSync() {
   C.cu = C.cu.filter(c => used.has(c.cid));
   const tier = wNineTier();
   for (const c of C.cu) if (c.lvl !== tier) { c.lvl = tier; wScOf(c); }
-  // anyone of yours missing: a call-up's spot in the eleven if there is one, else the end of your own bench
+  // anyone of yours missing: the outfield call-up's spot that suits them best (never the keeper's: that's your call),
+  // else the end of your own bench
   for (const p of wRoster()) {
     if (C.xi.includes(p.id) || C.bench.includes(p.id)) continue;
-    const k = C.xi.findIndex(x => wElevenCu(x));
+    let k = -1, kv = -1e9;
+    C.xi.forEach((x, i) => { if (i === 0 || !wElevenCu(x) || !F[i] || F[i][1] === 'keeper') return; const v = wSC.fit(wScOf(p), F[i][1]); if (v > kv) { kv = v; k = i; } });
     if (k >= 0) { const old = C.xi[k]; C.xi[k] = p.id; C.cu = C.cu.filter(c => c.cid !== old); }
     else { const j = C.bench.findIndex(x => wElevenCu(x)); if (j >= 0) C.bench.splice(j, 0, p.id); else C.bench.push(p.id); }
   }
@@ -75200,7 +75225,7 @@ function wElevenAuto() { const form = WG.pitch ? WG.pitch.form : '4-4-2'; WG.pit
 function wElevenPractice() {
   if (WCAMP.close) WCAMP.close();
   const mine = wElevenMine(); delete mine.keys;
-  wPitchGame({ teams: [mine, wPitchTeams()[1]], title: 'A practice match at the Hoarfrost Pitch' });
+  wPitchGame({ teams: [mine, wPitchTeams()[1]], title: 'A practice match at the Hoarfrost Pitch', again: () => wElevenPractice() });
 }
 
 /* ---------- the Soccer block on a player's stats ---------- */
@@ -75238,11 +75263,12 @@ function wCampPitch(C) {
     <h4>The bench</h4><ol class="wroster wnine wcourtb wpitchbench">${C.bench.map(k => wElevenRow(k, C)).join('')}</ol>
     <div class="row wnbtn"><button class="ghost" data-fauto>The coach's pick</button><button class="btn" data-fpractice>Practice match</button></div>`;
 }
+// (each formation's words follow SC_FORM_EDGE: what it's good against and weak against, and by how much)
 const W_PITCH_FORM_WORDS = {
-  '4-4-2': 'Two banks of four and two up front: wide midfielders get the crosses in. Good against a back five; outnumbered in midfield by a 3-5-2.',
-  '4-3-3': 'Three forwards, the wingers high and wide: they stretch a back three. Good against a 3-5-2; a back five leaves them no room.',
-  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle, but wingers get in behind it.',
-  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (a 4-3-3), but a 4-4-2 pins it back.',
+  '4-4-2': 'Two banks of four and two up front: wide midfielders get the crosses in. Good against a 5-3-2; weak against a 3-5-2, which outnumbers it in midfield.',
+  '4-3-3': 'Three forwards, the wingers high and wide: they stretch a back three. Strong against a 3-5-2; weak against a 5-3-2, whose back five leaves them no room.',
+  '3-5-2': 'Three at the back, five in midfield with wing-backs: it outnumbers a 4-4-2 in the middle. Weak against a 4-3-3, whose wingers get in behind it, and a little against a 5-3-2.',
+  '5-3-2': 'Five at the back, the wing-backs pushing on: it smothers three forwards (good against a 4-3-3) and a little against a 3-5-2; weak against a 4-4-2, which pins it back.',
 };
 const wW162OpenCamp = wOpenCamp;
 wOpenCamp = function (tab) {
@@ -75299,13 +75325,15 @@ wPitchRows = function (force) {
   $('wPitchCard').hidden = false; if (key === W_PITCH_CARDKEY && !force) return; W_PITCH_CARDKEY = key;
   const F = wSC.forms[G.teams[wSC.GD.you].form], R0 = G.teams[wSC.GD.you].roster, L = wSC.L;
   $('wPitchCardL').textContent = `A change (${S.left} left)`;
-  $('wPitchCardB').innerHTML = `<label class="hint">Off <select id="wPitchSubOut">${S.tired.map(([k, st]) => `<option value="${k}">${esc(L.pl[wSC.GD.you * 11 + k].n)} (${esc(F[k][0])}, legs ${Math.round(st * 100)}%)</option>`).join('')}</select></label>
+  $('wPitchCardB').innerHTML = `<label class="hint">Off <select id="wPitchSubOut">${(S.on || S.tired).map(([k, st]) => `<option value="${k}">${esc(L.pl[wSC.GD.you * 11 + k].n)} (${esc(F[k][0])}, legs ${Math.round(st * 100)}%)</option>`).join('')}</select></label>
     <label class="hint">On <select id="wPitchSubIn">${S.bench.map(ri => `<option value="${ri}">${esc(R0[ri].n)} (${esc(wKindName(R0[ri].kind))})</option>`).join('')}</select></label>
     <button class="ghost on" data-psub="1">Make the change</button> <button class="ghost" data-psub="0">Play on</button> <small class="hint">The game waits for you.</small>`;
 };
 $('wPitchCardB').addEventListener('click', e => {
   const b = e.target.closest('[data-psub]'); if (!b || !WSC) return;
-  const why = b.dataset.psub === '1' ? wSC.subChoose({ out: +$('wPitchSubOut').value, in: +$('wPitchSubIn').value }) : wSC.subChoose(null);
+  // (an empty list is nobody: never read as player 0)
+  const int = id => { const v = $(id) && $(id).value; return v === '' || v == null ? null : +v; };
+  const why = b.dataset.psub === '1' ? wSC.subChoose({ out: int('wPitchSubOut'), in: int('wPitchSubIn') }) : wSC.subChoose(null);
   if (why) $('wPitchNote').textContent = why;
   W_PITCH_CARDKEY = ''; wPitchRows(true); wPitchBox();
 }, true);
@@ -75314,7 +75342,7 @@ const wW162RenderHelp = renderHelp;
 renderHelp = function () {
   wW162RenderHelp();
   const after = $('wHelpPitch'); if (!after || $('wHelpPitchTab')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Each formation is good against one and weak against another. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTab"><b>Soccer ratings, the eleven and the bench.</b> Every player also has soccer ratings: pace, touch, passing, vision, shooting, tackling, heading, keeping and stamina (1 to ${wScCap()}). Each level adds a point, mostly to what their kind is good at; pick a player on the Stats tab to see them, or use its Soccer view. The Pitch tab on the Team screen sets the formation (4-4-2, 4-3-3, 3-5-2 or 5-3-2), who plays where (a keeper, defenders, midfielders and forwards: how well each suits each role is shown), and the order of the bench. A match needs ${W_PCU.minOwn} of your own players; call-ups from Rimewatch fill the rest, plainer and a little weaker. Formations meet: 4-3-3 is strong against 3-5-2, 3-5-2 against 4-4-2, 4-4-2 against 5-3-2, and 5-3-2 against 4-3-3 (and a little against 3-5-2). The side with the edge makes a little more of its chances and cuts out a few more of the other side's passes. In a match stamina runs down: a tired player is slower and goes in late. Three substitutions a match come from the bench, at a stoppage (in You play, a card offers your tired players). Pressure (the last ten minutes when behind, extra time, penalties) costs accuracy, less for a kind with nerve: a lich or a zombie doesn't feel it, a goblin does. Practice match there plays your eleven against Saltmere; nothing is won or lost.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.

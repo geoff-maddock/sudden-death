@@ -46,6 +46,8 @@ async def main():
         check(all(k['fit']), 'how well ratings suit a role: a golem in goal, an elf in midfield, a troll at the back', k['fit'])
         fe = await pg.evaluate("(() => { const V = wSC.formEdge.vs; return Object.keys(wSC.forms).map(f => [f, Object.values(V[f] || {}).some(v => v > 0), Object.values(V[f] || {}).some(v => v < 0)]); })()")
         check(all(a and b for _, a, b in fe), 'every formation is good against one and weak against another: none beats them all', fe)
+        ex = await pg.evaluate("(() => { showPage('help'); showPage('play'); const h = (document.getElementById('wHelpPitchTab') || {}).textContent || '', w = W_PITCH_FORM_WORDS; return { help: /chances/.test(h) && /cuts? out/.test(h), w352: /4-3-3/.test(w['3-5-2']) && /5-3-2/.test(w['3-5-2']), w532: /3-5-2/.test(w['5-3-2']) }; })()")
+        check(ex['help'] and ex['w352'] and ex['w532'], 'How to play says what the edge does (better chances, more passes cut out), and each formation\'s words match the table (3-5-2 weak against 4-3-3 and 5-3-2)', ex)
 
         # ---------- p.sc for every player, old saves included ----------
         o = await pg.evaluate("""(() => { const all = wRoster().every(p => p.sc && p.sc.lv === (p.lvl || 1) && wSC.stats.every(s => p.sc[s] >= 1 && p.sc[s] <= 12));
@@ -70,6 +72,14 @@ async def main():
         check(cu['own'] == 5 and cu['cu'] == 6 and cu['bench'] >= 3 and cu['roster'] == 11 + cu['bench'], 'a side of five: six call-ups fill the eleven, and call-ups make the bench three deep', cu)
         check(cu['same'] and cu['plain'] and cu['saved'] and cu['again'], 'call-ups are plain locals, the same each time (made from their number), and saved with the side', cu)
 
+        # (phase 3's review: once you've changed anything, a new signing takes an outfield call-up's spot, never the keeper's)
+        ns = await pg.evaluate("""(() => { const was = JSON.stringify(WG.pitch), keepers = wRoster().filter(q => wScOf(q).keep >= 9); WG.roster = wRoster().filter(q => !keepers.includes(q)); WG.pitch = null; wElevenSync();
+          const C = WG.pitch; C.mine = true; const gk = C.xi[0], gkCu = typeof gk === 'string';
+          const p = wMakePlayer({ kind: 'ogre', lvl: 1 }); wAddPlayer(p); const D = wElevenSync(), at = D.xi.indexOf(p.id);
+          const out = { gkCu, keeper: D.xi[0] === gk, at, bench: D.bench.includes(p.id) };
+          WG.roster = WG.roster.filter(q => q.id !== p.id).concat(keepers); WG.pitch = JSON.parse(was); wElevenSync(); return out; })()""")
+        check(ns['gkCu'] and ns['keeper'] and (ns['at'] > 0 or ns['bench']), 'a new signing after you\'ve changed the side takes an outfield call-up\'s spot (or the bench): the keeper stays', ns)
+
         # ---------- the Pitch tab: the formation and the spots ----------
         await pg.evaluate("wOpenCamp('pitch')")
         await pg.wait_for_selector('[data-fform]')
@@ -85,6 +95,12 @@ async def main():
               'the formation is picked on the tab (3-5-2: three centre-backs), and moving a player to a spot swaps them with whoever had it; it is saved', {'sp': sp, 'moved': moved})
         pr = await pg.evaluate("""(() => { document.querySelector('[data-fpractice]').click(); const G = wSC.G; return { view: UI.view, form: G.teams[0].form, n: G.teams[0].roster.length, title: document.getElementById('wPitchTitle').textContent, mine: G.teams[0].roster[G.lineup[0][9]].n === wElevenWho(WG.pitch.xi[9]).n }; })()""")
         check(pr['view'] == 'pitch' and pr['form'] == '3-5-2' and pr['n'] >= 14 and pr['mine'] and 'practice' in pr['title'], 'Practice match plays your eleven in your formation, your bench behind them', pr)
+        ag = await pg.evaluate("(() => { document.getElementById('wPitchAgain').click(); return { title: document.getElementById('wPitchTitle').textContent, form: wSC.G.teams[0].form }; })()")
+        check('practice' in ag['title'] and ag['form'] == '3-5-2', 'Another match after a practice plays your eleven again', ag)
+        bx = await pg.evaluate("""(() => { wSC.pause(true); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); const G = wSC.G, ri = G.lineup[0][9], name = G.teams[0].roster[ri].n;
+          G.stat[0][ri].g = 2; G.score[0] += 2; wSC.GD.ph = 'dead'; const why = wSC.sub(0, 9, wSC.bench(0)[0]); wPitchBox();
+          const h = document.getElementById('wPitchBox').innerHTML; return { why, has: h.includes(name), off: /off \\d+'|subbed off/.test(h), total: (h.match(/<b>(\\d+)<\\/b>/) || [])[1] }; })()""")
+        check(bx['why'] == '' and bx['has'] and bx['off'] and bx['total'] == '2', 'the box score keeps a player subbed off (marked off), and the team\'s goals still add up', bx)
         await pg.evaluate("wLeavePitch()")
 
         # ---------- substitutions: at a stoppage, three at most, never for a player sent off ----------
@@ -94,7 +110,8 @@ async def main():
           out.live = wSC.sub(0, 5, b[0]);
           GD.ph = 'dead'; out.ok = [wSC.sub(0, 5, b[0]), wSC.sub(0, 6, b[1]), wSC.sub(0, 7, b[0])];
           out.on = G.teams[0].roster[G.lineup[0][5]].n === G.teams[0].roster[b[0]].n && wSC.L.pl[5].sta === 1;
-          wSC.card(0, G.lineup[0][8], 'r'); const sent = 8; wSC.L.pl[sent].off = true;
+          // (a real red card, through the rules: the player in the rules' sent-off list can't be replaced)
+          wSC.card(0, G.lineup[0][8], 'r'); const sent = 8;
           out.sentOff = wSC.sub(0, sent, b[2]);
           out.third = wSC.sub(0, 7, b[2]); out.fourth = wSC.sub(0, 4, wSC.bench(0)[0] == null ? 99 : wSC.bench(0)[0]);
           out.subs = G.subs[0]; out.back = wSC.sub(1, 3, -1);
@@ -102,9 +119,11 @@ async def main():
         check(sb['live'].startswith('Substitutions are made at a stoppage') and sb['ok'][0] == '' and sb['ok'][1] == '' and 'bench' in sb['ok'][2] and sb['on'],
               'a substitution is made at a stoppage, not in play; the player coming on is fresh; nobody comes on twice', sb)
         check('sent off' in sb['sentOff'] and sb['third'] == '' and 'All 3' in sb['fourth'] and sb['subs'] == 3, 'a player sent off can\'t be replaced, and three substitutions is the most', sb)
-        cpu = await pg.evaluate("""(() => { let n = [0, 0], late = 0; for (let i = 0; i < 12; i++) { const s = wSC.simMatch({ seed: 40 + i }); n[0] += s.subs[0]; n[1] += s.subs[1]; }
-          return { n, max: Math.max(n[0], n[1]) }; })()""")
-        check(cpu['n'][0] + cpu['n'][1] > 6 and all(x <= 36 for x in cpu['n']), 'the CPU subs tired players at stoppages, by skill', cpu)
+        # (phase 3's review: stamina runs down by the match minute, so the subs don't depend on the half's length; every skill subs)
+        cpu = await pg.evaluate("""(() => { const out = {}; for (const mins of [3, 4, 6]) for (const sk of [0, 1, 2]) { let n = 0, sta = 0; for (let i = 0; i < 8; i++) { const s = wSC.simMatch({ seed: 40 + i, mins, skill: sk }); n += s.subs[0] + s.subs[1]; sta += s.sta[0] + s.sta[1]; }
+            out[mins + ':' + sk] = { subs: n / 16, sta: Math.round(sta / 16 * 100) / 100 }; } return out; })()""")
+        check(all(v['subs'] >= .4 and v['subs'] <= 3 for v in cpu.values()), 'the CPU subs at stoppages at every skill and every half length (a side\'s subs a match, 3, 4 and 6 minutes)', cpu)
+        check(all(abs(cpu[f'3:{k}']['sta'] - cpu[f'6:{k}']['sta']) < .08 for k in range(3)), 'a match tires players the same whatever the half length (their legs at the end, 3 against 6 minutes)', cpu)
         # in You play the card at a whistle offers your tired players
         card = await pg.evaluate("""(() => { wSC.start({ seed: 9, mode: 'play' }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
           const G = wSC.G; G.clock = G.plen * 1.2 > 0 ? G.plen * .9 : 0; G.half = 2; for (let k = 1; k < 11; k++) wSC.L.pl[k].sta = .4;
@@ -115,6 +134,25 @@ async def main():
           return { S: !!S, n: S && S.tired.length, left: S && S.left, hold, why, subs: G.subs[0] }; })()""")
         check(card['S'] and card['n'] >= 3 and card['left'] == 3 and card['hold'] and card['why'] == '' and card['subs'] == 1,
               'in You play a whistle brings a card with your tired players and your bench; the game waits, and the change is made', card)
+
+        # (phase 3's review: the card offers players to take off; with a pick that isn't one of them nothing changes, never the keeper by default)
+        c2 = await pg.evaluate("""(() => { wSC.start({ seed: 9, mode: 'play' }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
+          const G = wSC.G; G.clock = G.plen * .9; G.half = 2; for (let k = 0; k < 11; k++) wSC.L.pl[k].sta = .95; wSC.L.pl[7].sta = .3;
+          const B = wSC.L.ball; Object.assign(B, { st: 'free', h: -1, x: 50, y: 32.4, z: 0, vx: 0, vy: 6, vz: 0, k: 'loose', from: -1, to: -1, skip: -1 }); wSC.L.last = 1;
+          for (let t = 0; t < 10 && !wSC.subCard; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
+          const S = wSC.subCard; if (!S) return { none: true };
+          const first = wSC.subChoose({ out: 7, in: S.bench[0] }), after = wSC.subCard, gk = G.lineup[0][0];
+          const empty = after ? wSC.subChoose({ out: +'' === 0 ? '' : '', in: after.bench[0] }) : 'closed';
+          return { first, after: after && { on: (after.on || after.tired).length }, empty, keeper: G.lineup[0][0] === gk, subs: G.subs[0] }; })()""")
+        check(c2.get('first') == '' and (c2['after'] is None or c2['after']['on'] > 0) and c2['empty'] != '' and c2['keeper'] and c2['subs'] == 1,
+              'after a change the card closes or still offers players; an empty pick changes nothing (never the keeper)', c2)
+        c3 = await pg.evaluate("""(() => { wSC.start({ seed: 9, mode: 'play' }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
+          const G = wSC.G; G.clock = G.plen * .9; G.half = 2; for (let k = 1; k < 11; k++) wSC.L.pl[k].sta = .3;
+          const B = wSC.L.ball; Object.assign(B, { st: 'free', h: -1, x: 50, y: 32.4, z: 0, vx: 0, vy: 6, vz: 0, k: 'loose', from: -1, to: -1, skip: -1 }); wSC.L.last = 1;
+          for (let t = 0; t < 10 && !wSC.subCard; t++) { wSC.now += 1 / 30; wSC.tick(1 / 30); }
+          const had = !!wSC.subCard; wSC.setMode('watch'); const card = wSC.subCard; for (let t = 0; t < 120; t++) wSC.tick(1 / 30);
+          return { had, card, phase: wSC.phase, subs: G.subs[0] }; })()""")
+        check(c3['had'] and c3['card'] is None and c3['phase'] != 'dead' and c3['subs'] >= 1, 'switching to Watch with the card up hands the change to your CPU, and play goes on', c3)
 
         # ---------- stamina slows a tired player ----------
         tired = await pg.evaluate("""(() => { wSC.start({ seed: 3 }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30);
