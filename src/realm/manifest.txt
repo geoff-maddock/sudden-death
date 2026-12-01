@@ -53,6 +53,8 @@ scope wBL src/realm/lanes/manifest.txt src/realm/lanes/exports.js
 scope wCR src/realm/shed/manifest.txt src/realm/shed/exports.js
 # The Tilting Lists, the jousting engine, in its own scope (issue #117): src/realm/lists/manifest.txt
 scope wJT src/realm/lists/manifest.txt src/realm/lists/exports.js
+# The Hoarfrost Pitch, the soccer engine, in its own scope (issue #122): src/realm/pitch/manifest.txt
+scope wSC src/realm/pitch/manifest.txt src/realm/pitch/exports.js
 # the engines, by id (W_ENGINES)
 src/realm/w19b-engines.js
 src/realm/w20-diamond.js
@@ -206,6 +208,19 @@ src/realm/w157-listscup.js
 # the feel of jousting: sound at the Lists, the Lists' music, tips, medals (issue #117, phase 13; its Quick start is w112's)
 src/realm/w158-listsfeel.js
 src/realm/w160-groundmusic.js
+# the Hoarfrost Pitch, soccer on its own engine (issue #122): the view, playing it by hand, the set pieces' cards, Sister Hogline's GAME
+src/realm/w161-pitch.js
+# soccer ratings, the eleven, the formation, call-ups and the bench, the Pitch tab (issue #122, phase 3)
+src/realm/w162-pitcheleven.js
+# tactics, set pieces and the read, the team sheet (issue #122, phase 4)
+src/realm/w163-pitchtactics.js
+# soccer from the world: matches, Manage, save and resume, the kick-about wall, Halla Frost (issue #122, phase 5)
+src/realm/w164-pitchgame.js
+src/realm/w165-pitchpowers.js
+src/realm/w166-pitchkit.js
+src/realm/w167-pitchground.js
+src/realm/w168-pitchstars.js
+src/realm/w169-pitchcup.js
 src/realm/w132-pets.js
 src/realm/w133-petegg.js
 src/realm/w134-petshop.js
@@ -213,6 +228,9 @@ src/realm/w135-petbond.js
 src/realm/w136-petctx.js
 src/realm/w137-petrivals.js
 src/realm/w112-quickstart.js
+# the feel of soccer: sound at the Pitch, tips, medals, its Quick start (issue #122, phase 13: after w112, whose table it joins, before
+# the pets' tab, which stays last)
+src/realm/w170-pitchfeel.js
 src/realm/w138-petfeel.js
 src/realm/umbral/u0-core.js
 src/realm/umbral/u1-event.js
@@ -228,6 +246,7 @@ src/realm/umbral/u4f-golf.js
 src/realm/umbral/u4g-bowling.js
 src/realm/umbral/u4h-curling.js
 src/realm/umbral/u4j-jousting.js
+src/realm/umbral/u4k-soccer.js
 src/realm/umbral/u4i-conds.js
 src/realm/umbral/u5-finale.js
 src/realm/umbral/u6-rewards.js

@@ -263,6 +263,35 @@ SPORTS = [
          play=dict(adv="(() => { if (wJT.phase === 'plan') wJT.press(); wJT.tick(0.05); })()", over="wJT.phase === 'over'",
                    until={'auto': ('your side casts as the match goes on', "wJT.G.casts.some(c => c.side === 0)"),
                           'meter': ('the cheer fills as the match goes on', "wJT.G.cheer.some(v => v > 0)")})),
+
+    # soccer (issue #122): the parts come phase by phase (the kinds 3, powers 6, gear and potions 7, the ground 8); until
+    # every one is named here and built, this row fails, naming what is missing. Never weaken the check to pass it.
+    dict(sport='soccer', engine='pitch', scope='wSC', key='pitch', home='the Hoarfrost Pitch: the falling snow, the ice patches',
+         # (phase 3) the league's kinds, each with its soccer ratings
+         kinds="Object.keys(wSC.kinds).filter(k => k !== '_')",
+         # (phase 5) a club match through the Realm; a player as the engine takes one
+         start="wStartPitch({ club: 'local', how: 'manage' })",
+         player="p => wPitchPlayer(p)",
+         # (phase 6) an attacking power and a defending power a player, one of two each, kept as p.scPw
+         picks=dict(field='scPw', roles=['att', 'def'], every_kind=True,
+                    opt="(k, r) => [0, 1].map(alt => wSC.powOf(k, r, alt))",
+                    set="p => { p.scPw = { att: 1, def: 1 }; }",
+                    got="m => !!m.pw && m.pw.att === 1 && m.pw.def === 1",
+                    help=('wHelpPitchPow', [r'pick'])),
+         resource=dict(have="wSC.flowRules", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.flow.length === 2", help=('wPitchHowPow', [r'flow'])),
+         meter=dict(have="wSC.songRules", pays='ult', live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.song.length === 2", help=('wPitchHowPow', [r'song'])),
+         ultimate=dict(of="k => wSC.ult[k]", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.ultUsed.every(u => u === false)", help=('wPitchHowPow', [r'ultimate'])),
+         situations=dict(have="wSC.sit", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.sitUsed.length === 2", help=('wPitchHowPow', [r'situation powers'])),
+         # (on unless you switch it off, in Manage and Watch)
+         auto=dict(have="'autoPow' in wSC", live="wSC.mode === 'manage' && wSC.autoPow === true && wSC.G.powSides[0] === true", help=('wPitchHowPow', [r'Auto powers'])),
+         # (phase 7) a player's piece reaches the engine's copy of the player; their bag by tier, yours the page's
+         gear=dict(got="(m, id) => !!m.gear && m.gear.id === id", help=('wHelpPitchKit', [r'gear'])),
+         potions=dict(table="wSC.potions", fn='potionWhy', live="__bags(wSC.G.bags, wPitchBagTheirs(wBallTier('local')), null)", help=('wHelpPitchKit', [r'potion'])),
+         # (phase 8) the falling snow and the ice patches, on in every match at the Pitch (not the wall)
+         ground=dict(have="wSC.groundRules", live="!!wSC.G.ground && Array.isArray(wSC.G.ground.drift) && Array.isArray(wSC.G.ground.ice)", help=('wPitchHowGround', [r'snow', r'ice'])),
+         play=dict(adv="wSC.tick(0.2)", over="wSC.phase === 'over'",
+                   until={'auto': ('your side casts as the match goes on', "wSC.G.casts.some(c => c.side === 0)"),
+                          'meter': ('the song fills as the match goes on', "wSC.G.song.some(v => v > 0)")})),
 ]
 # the parts whose state a Realm game must have on (the others are checked on the player or in the tables)
 LIVE = ('resource', 'meter', 'ultimate', 'situations', 'potions', 'auto', 'ground')
@@ -328,7 +357,8 @@ async def main():
         # (a row still missing parts has those named as failures above; the parts it has are checked here all the same)
         for r in SPORTS:
             s, sc = r['sport'], r['scope']
-            kinds, err = await ev(pg, r['kinds'])
+            # (a row still being built may not name its kinds yet: that fails here, naming it, rather than stopping the check)
+            kinds, err = await ev(pg, r['kinds']) if r.get('kinds') else (None, 'the row names no way to read the engine\'s kinds')
             check(err is None and isinstance(kinds, list) and len(kinds) >= MIN_KINDS, f'{s}: the engine knows the league\'s kinds ({MIN_KINDS} or more)', err or kinds)
             kinds = kinds if isinstance(kinds, list) else []
 

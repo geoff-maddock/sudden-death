@@ -2,6 +2,16 @@
 
 Milestones from development, newest first. The game was built in claude.ai and published as an artifact after each step; this is the record of what landed when.
 
+## Soccer at the Hoarfrost Pitch (the Realm's tenth engine)
+- **Real soccer:** eleven a side on the snow at Rimewatch, two halves on a running clock, extra time (a golden goal), then penalties. Passing with through balls, crosses and the move, shots wound up and aimed at a corner, keepers a moment late, tackles, slides, fouls and cards, offside at the pass, every restart.
+- **By hand, managed or simulated:** play the player on the ball, or manage from the bar: four formations, three tactics (Press high, Sit deep, Counter), changes from the bench, the set pieces' card, and a team sheet that reads the other side.
+- **Your eleven:** soccer ratings for every player, the Pitch tab, call-ups to fill the side, stamina and pressure.
+- **Powers, gear and potions:** two attacking and two defending powers for every kind, curses and the physio, an ultimate the terrace sings up, situation powers; Spiked Boots to the Keeper's Mittens; Hogline's Hot Cider, the Steadying Tonic and Boot Grease.
+- **The Pitch's own ways:** snow that falls and lies, drifts and patches of ice.
+- **The superstars,** with powers of their own; **the Frost Boot,** a weekly cup; league fixtures at the Pitch played on the engine.
+- **The Umbral's pitch:** the Rimed Pitch, Ingrid Hale and the Frozen Whistle, soccer's hexes and its Lich. The Seal of the Crown has eleven pieces now (an Umbral opened before keeps its own count).
+- **The feel:** the kick, the net, the whistle, the abbey bell and the terrace; the Pitch's own music; coach's notes, six medals, and a Quick start.
+
 ## Your following (the Realm)
 - **Fans do something.** They are your following, in four steps: a few regulars (100 fans), a supporters' club (400), a travelling army (900) and a household name (1,500). The Team screen shows where you stand; the log and the journal note each step.
 - **Hold them:** a gate at every card match at a ground, win or lose; a lift at the start of any match away from home (Block in the card game; spirit or mana in hockey, basketball, football and boxing), and again when you are behind late; cheaper free agents, no cup entry fees and bigger bids at the top. The stands are as full as your following.

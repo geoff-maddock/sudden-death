@@ -32,6 +32,7 @@
    wUmbQuick (wWU8EQuick: the traits on the Quick start's Umbral tab). */
 
 /* ---------- every Nadir side in shadow ---------- */
+// (jousting's and soccer's sides carry shade in their own tables: u4j, u4k)
 for (const T of [W_UMB4A, W_UMB4B, W_UMB4D, W_UMB4E, W_UMB4F, W_UMB4G, W_UMB4H]) for (const k of ['team', 'finaleTeam']) if (T[k]) T[k].shade = 1;
 const wWU8ENine = wUmb4aNine, wWU8EGfTeam = wUmbGfTeam, wWU8EBkTeam = wUmbBkTeam, wWU8EHkTeam = wUmbHkTeam, wWU8EGlFour = wUmbGlFour, wWU8EBlFive = wUmbBlFive, wWU8ECrFour = wUmbCrFour;
 const wU8EShade = f => function () { const T = f.apply(this, arguments); if (T && typeof T === 'object') T.shade = 1; return T; };

@@ -25,7 +25,8 @@
    In LAB mode PLAY skips the card and plays W_UMB4J.labHow (Simulate) at once. A match left half-played
    (W_UMB4.live.lists) is picked up by PLAY where it was, with no card and no toll.
    The finale (u5) drives the same adapter with id 'finale' (no piece, no toll).
-   The Seal's count: a journey whose Umbral opened before this part (WG.umbral without need) asks for the nine pieces
+   The Seal's count (soccer's champion came later, u4k: a journey opened since asks for eleven, one opened between asks
+   for its ten, already on it): a journey whose Umbral opened before this part (WG.umbral without need) asks for the nine pieces
    it opened with (u3's W_UMB_NINE): set on loading it (wStart), so a save mid-Umbral, or mid-Seal, finishes as it
    would have. Its jousting champion still plays, and the piece still sings (u8j), but the Seal never waits for it.
 

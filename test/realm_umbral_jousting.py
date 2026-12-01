@@ -6,8 +6,9 @@
 # resumes (after a reload too); a win pays the Splintered Lance and a loss counts a try; the toll is paid once, as the
 # match starts; backing away from the card costs nothing; Simulate and LAB settle at once; a finale round plays through
 # the same adapter; a Hardcore journey lost in a finale round ends on the end screen with no result card over it.
-# And the Seal's count: a new Umbral asks for all ten pieces; one opened before (no WG.umbral.need) asks for the nine it
-# opened with, mid-Seal too. The champion's feat and the piece's song, and the redeemed champion's own ultimate.
+# And the Seal's count: a new Umbral asks for all eleven pieces (soccer's came after: issue #122, phase 11); one opened
+# between asks for its ten (realm_umbral_soccer.py has the rest of that case); one opened before (no WG.umbral.need)
+# asks for the nine it opened with, mid-Seal too. The champion's feat and the piece's song, and the redeemed champion's own ultimate.
 # Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -116,7 +117,7 @@ async def main():
         C = ch['C']
         check(C['ground'] == 'g_lists' and C['map'] == 'u:g_lists' and C['region'] == 'bloom' and C['engine'] == 'lists' and C['piece'] == 'jousting' and C['hexes'] in (1, 2) and ch['map'] and ch['five'] == 'lists',
               'the Hollow Lists\' champion holds the Splintered Lance, stands on the dark ground, and jousting has its way to play in the Seal', ch)
-        check(ch['mapName'] == 'The Hollow Lists' and ch['inMaps'] and ch['grounds'] == 9 and all(ch['guards']) and ch['gate'] == 'mossberry' and ch['wall'],
+        check(ch['mapName'] == 'The Hollow Lists' and ch['inMaps'] and ch['grounds'] == 10 and all(ch['guards']) and ch['gate'] == 'mossberry' and ch['wall'],
               'the Tilting Lists has its dark mirror, the Hollow Lists: built by the transform, with its two guards, the Rotwold\'s gate and the bone wall', ch)
         check('PLAY' in ch['greet'] and 'RULES' in ch['greet'] and ch['play'] == 'unadir:lists' and ch['n'] == 4 and ch['champ'] == [['Isolde Grave', 'palecharge']] and ch['heat2'] == 'Isolde Grave' and ch['best'] == 1 and ch['ult'] == 'The Pale Charge' and not ch['clash'] and ch['shade'],
               'she says PLAY and RULES, fields the Nadir four in shadow, riding the second heat and the tilt for the crown, with an ultimate of her own (an id nobody else has)', ch)
@@ -166,8 +167,8 @@ async def main():
         await pg.evaluate("for (let i = 0; i < 4 && !document.getElementById('modal').hidden; i++) { const b = document.getElementById('wJtLater'); if (b) b.click(); else break; }")
         rl = await pg.evaluate("""(() => { const live = wListsLive(), g0 = RUN.gold; RUN.gold = 0; const why = wNadirMatch('lists'); const card = !!document.querySelector('[data-ujt]'); RUN.gold = g0; wJT.pause(true);
           return { live, why, card, view: UI.view, lich: wJT.G.lich, hex: wJT.hex() && wJT.hex().ids, need: WG.umbral.need.length }; })()""")
-        check(rl['live'] and rl['why'] == '' and not rl['card'] and rl['view'] == 'lists' and rl['lich'] == [0, 1] and rl['hex'] == cd['hx'] and rl['need'] == 10,
-              'after a reload the match is waiting: PLAY picks it up (no card, no toll asked), tier U with its hexes; this Umbral still asks for all ten pieces', rl)
+        check(rl['live'] and rl['why'] == '' and not rl['card'] and rl['view'] == 'lists' and rl['lich'] == [0, 1] and rl['hex'] == cd['hx'] and rl['need'] == 11,
+              'after a reload the match is waiting: PLAY picks it up (no card, no toll asked), tier U with its hexes; this Umbral still asks for all eleven pieces', rl)
 
         # a loss (five down going into the last course) counts a try, and pays no piece
         ls = await pg.evaluate("(() => { const done = __last(1); return { done, tries: WG.umbral.tries.lists || 0, pieces: WG.umbral.pieces.slice(), last: WG.jtg.games[0] }; })()")
@@ -187,7 +188,7 @@ async def main():
         tl = await pg.evaluate("({ paid: window.__g1 - RUN.gold, lines: WLOG.slice(window.__l0).filter(l => /pay the toll/.test(l[0])).length })")
         wn = await pg.evaluate("(() => { const done = __last(0); return { done, pieces: WG.umbral.pieces.slice(), beaten: !!WG.umbral.beaten.lists, gold: RUN.gold - window.__g1, paid: WG.umbral.paid && WG.umbral.paid.lists, again: wNadirMatch('lists'), log: WLOG.slice(-12).map(l => l[0]).join(' | ') }; })()")
         check(tl['paid'] == 20 and tl['lines'] == 1 and wn['paid'] == 1, 'the retry\'s toll is paid as the match starts, once', [tl, wn])
-        check(wn['done'] and 'jousting' in wn['pieces'] and wn['beaten'] and wn['gold'] >= 100 - 20 and 'yours' in wn['again'] and '1 of 10 pieces' in wn['log'], 'a win pays the Splintered Lance and the gold (1 of 10), and she has nothing left to play for', wn)
+        check(wn['done'] and 'jousting' in wn['pieces'] and wn['beaten'] and wn['gold'] >= 100 - 20 and 'yours' in wn['again'] and '1 of 11 pieces' in wn['log'], 'a win pays the Splintered Lance and the gold (1 of 11), and she has nothing left to play for', wn)
         await pg.evaluate("wLeaveLists(); wDrain()")
 
         sm = await pg.evaluate("""(() => { const U = WG.umbral; U.pieces = []; U.tries = {}; U.paid = {}; delete U.beaten.lists; wDrain(); const n0 = WG.jtg.games.length; const why = wNadirMatch('lists');
@@ -222,7 +223,7 @@ async def main():
           const b = document.getElementById('wUjtNo'); if (b) b.click(); return out; })()""")
         check(fc['why'] == '' and fc['card'] and not fc['toll'] and fc['round'] and fc['seal'] and fc['drawn'] == fc['want'] and fc['named'], 'the finale\'s card plays for a round of the Seal, names no toll, and draws exactly the round\'s hexes', fc)
 
-        # ---------- the Seal's count: ten for a new Umbral, nine for one opened before ----------
+        # ---------- the Seal's count: eleven for a new Umbral, ten for one opened before soccer's champion, nine before jousting's ----------
         sc = await pg.evaluate("""(() => { wDrain(); const U = WG.umbral, out = {}; U.finale = 0; U.finaleSports = null; U.tries = {};
           U.pieces = W_UMB_NINE.slice(); out.newShort = wUmbFinale(); out.got = wUmbGot();
           // an Umbral from before: no need on it; loaded, it asks for the nine it opened with
@@ -236,7 +237,7 @@ async def main():
           // its jousting piece can still be won: it sings, and the Seal never counted it
           WG.umbral.pieces = W_UMB_NINE.concat('jousting'); out.got2 = wUmbGot(); out.boon = wUmbBoon('jousting');
           return out; })()""")
-        check('9 of the ten pieces' in sc['newShort'] and 'The Splintered Lance' in sc['newShort'] and sc['got'] == 9, 'a new Umbral asks for all ten: with the old nine, Hollow Aurelia names the Splintered Lance still out', sc)
+        check('9 of the eleven pieces' in sc['newShort'] and 'The Splintered Lance' in sc['newShort'] and 'The Frozen Whistle' in sc['newShort'] and sc['got'] == 9, 'a new Umbral asks for all eleven: with the old nine, Hollow Aurelia names the Splintered Lance and the Frozen Whistle still out', sc)
         check(sc['need'] == ['card', 'baseball', 'basketball', 'golf', 'bowling', 'curling', 'football', 'boxing', 'hockey'] and sc['journal'] == '9/9' and sc['old'] == '' and 'jousting' not in (sc['sports'] or []),
               'an Umbral opened before jousting\'s champion asks for the nine it opened with: loaded with them, the Seal plays, and never picks jousting for a round', sc)
         check(sc['mid'] == {'need': 9, 'entry': None, 'sports': ['baseball', 'card', 'football']} and sc['got2'] == 9 and sc['boon'] == 3,
@@ -260,7 +261,8 @@ async def main():
         check(not os_['lanceOut'] and os_['rows'] == 9, 'the Seal panel of an older Umbral lists its nine, and never the jousting piece as still out', os_['rows'])
         check('The nine pieces lock together' in os_['forged'] and os_['scene'], 'forged with the lance won as well, an older Umbral\'s Seal is nine pieces, in the log and the scene', os_['forged'])
         # (#120, phase 3) the rest of the count's words: the herald's GATE, the opening scene replayed from the Journal
-        # (its clock run past the speech) and How to play's door, pieces and Seal; and a new Umbral still says ten
+        # (its clock run past the speech) and How to play's door, pieces and Seal; and one opened between jousting's champion
+        # and soccer's (its ten on it) says ten, and Ten champions (issue #122, phase 11: ten is an older journey now)
         async def words():
             return await pg.evaluate("""(async () => { wDrain(); const out = {}; out.gate = wSay('uherald', 'gate').text || ''; out.aurelia = wSay('nadir_aurelia', 'pieces').text || ''; out.journal = wUmbJournal()[1];
               const keepSp = WUS.speed; WUS.speed = 60; out.opened = wUmbScene(true) !== false;
@@ -273,15 +275,16 @@ async def main():
         check('the nine' in old_w['gate'] and 'ten' not in old_w['gate'], 'an older Umbral: the herald\'s GATE is the gentlest of the nine', old_w['gate'])
         check('into nine pieces' in old_w['scene'] and 'Nine champions' in old_w['scene'] and 'ten' not in old_w['scene'].lower().replace('often', ''),
               'an older Umbral: the opening scene, replayed, says the Seal broke into nine pieces held by nine champions', old_w['scene'][-500:])
-        check('into nine pieces, one for every way there was to play when it broke' in old_w['help'] and 'your Seal asks for nine of them' in old_w['help'] and 'With all nine' in old_w['help'] and 'into ten' not in old_w['help'],
-              'an older Umbral: How to play counts nine pieces at the door, the pieces and the Seal (ten champions, nine of them its Seal\'s)', old_w['help'][:900])
+        check('into nine pieces, one for every way there was to play when it broke' in old_w['help'] and 'your Seal asks for nine of them' in old_w['help'] and 'With all nine (your Umbral opened before the Hollow Lists had its champion' in old_w['help'] and 'into ten' not in old_w['help'] and 'into eleven' not in old_w['help'],
+              'an older Umbral: How to play counts nine pieces at the door, the pieces and the Seal (eleven champions, nine of them its Seal\'s)', old_w['help'][:900])
         check(old_w['aurelia'].startswith('Nine') and 'there was to play' in old_w['aurelia'] and 'into nine pieces, one for every way there was to play when it broke' in old_w['journal'],
               'an older Umbral: Hollow Aurelia\'s PIECES and the Journal speak of the nine there were when it broke', [old_w['aurelia'], old_w['journal'][:300]])
-        await pg.evaluate("(() => { WG.umbral.need = Object.keys(W_UMB_PIECES); })()")
+        await pg.evaluate("(() => { WG.umbral.need = W_UMB_TEN.slice(); })()")
         new_w = await words()
         await pg.evaluate("(() => { WG.umbral.need = W_UMB_NINE.slice(); })()")
-        check('the ten' in new_w['gate'] and 'into ten pieces' in new_w['scene'] and 'Ten champions' in new_w['scene'] and 'into ten pieces' in new_w['help'] and 'Ten Nadir champions hold them' in new_w['help'] and 'With all ten' in new_w['help'] and new_w['aurelia'].startswith('One for every way to play') and 'pieces, one for every way to play,' in new_w['journal'],
-              'a new Umbral: the GATE, the scene and How to play still count ten', [new_w['gate'], new_w['help'][:300]])
+        check('the ten' in new_w['gate'] and 'eleven' not in new_w['gate'] and 'into ten pieces' in new_w['scene'] and 'Ten champions' in new_w['scene'] and 'into ten pieces, one for every way there was to play when it broke' in new_w['help']
+              and 'your Seal asks for ten of them' in new_w['help'] and 'With all ten (your Umbral opened before the Rimed Pitch had its champion' in new_w['help'] and new_w['aurelia'].startswith('Ten') and 'into ten pieces, one for every way there was to play when it broke' in new_w['journal'],
+              'an Umbral opened after jousting\'s champion and before soccer\'s: the GATE, the scene, How to play, Hollow Aurelia and the Journal count its ten', [new_w['gate'], new_w['help'][:900], new_w['aurelia']])
 
         # ---------- the redeemed champion ----------
         rd = await pg.evaluate("""(() => { const s = wStar('nadir_lists'), p = wMakePlayer({ kind: s.kind, n: s.name, num: s.num, lvl: 6, star: s.id }, 'redeemed'), m = wListsPlayer(p);

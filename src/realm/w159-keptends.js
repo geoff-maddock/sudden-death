@@ -14,13 +14,13 @@
    didn't decide the match leaves it waiting, the stone at rest.
 
    WKEPT: { loading } while a journey loads. wKeptOne(f): one part's settle, guarded. wKeptEnds(): each part's
-   wLinksKeptEnd, wLanesKeptEnd and wShedKeptEnd, once.
+   wLinksKeptEnd, wLanesKeptEnd and wShedKeptEnd, once (and the Hoarfrost Pitch's wPitchKeptEnd, issue #122).
    Wraps: wStart (wW159Start: a journey loaded settles a decided match it kept). */
 
 const WKEPT = { loading: false };
 function wKeptOne(f) { try { f(); return true; } catch (e) { console.error(e); return false; } }
 function wKeptEnds() {
-  for (const f of [wLinksKeptEnd, wLanesKeptEnd, wShedKeptEnd]) {
+  for (const f of [wLinksKeptEnd, wLanesKeptEnd, wShedKeptEnd].concat(typeof wPitchKeptEnd === 'function' ? [wPitchKeptEnd] : [])) {
     if (!RUN || RUN.over) return;
     wKeptOne(f);
   }
