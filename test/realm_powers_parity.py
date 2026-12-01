@@ -263,6 +263,10 @@ SPORTS = [
          play=dict(adv="(() => { if (wJT.phase === 'plan') wJT.press(); wJT.tick(0.05); })()", over="wJT.phase === 'over'",
                    until={'auto': ('your side casts as the match goes on', "wJT.G.casts.some(c => c.side === 0)"),
                           'meter': ('the cheer fills as the match goes on', "wJT.G.cheer.some(v => v > 0)")})),
+
+    # soccer (issue #122): the parts come phase by phase (the kinds 3, powers 6, gear and potions 7, the ground 8); until
+    # every one is named here and built, this row fails, naming what is missing. Never weaken the check to pass it.
+    dict(sport='soccer', engine='pitch', scope='wSC', key='pitch', home='the Hoarfrost Pitch: the falling snow, the ice patches'),
 ]
 # the parts whose state a Realm game must have on (the others are checked on the player or in the tables)
 LIVE = ('resource', 'meter', 'ultimate', 'situations', 'potions', 'auto', 'ground')
@@ -328,7 +332,8 @@ async def main():
         # (a row still missing parts has those named as failures above; the parts it has are checked here all the same)
         for r in SPORTS:
             s, sc = r['sport'], r['scope']
-            kinds, err = await ev(pg, r['kinds'])
+            # (a row still being built may not name its kinds yet: that fails here, naming it, rather than stopping the check)
+            kinds, err = await ev(pg, r['kinds']) if r.get('kinds') else (None, 'the row names no way to read the engine\'s kinds')
             check(err is None and isinstance(kinds, list) and len(kinds) >= MIN_KINDS, f'{s}: the engine knows the league\'s kinds ({MIN_KINDS} or more)', err or kinds)
             kinds = kinds if isinstance(kinds, list) else []
 

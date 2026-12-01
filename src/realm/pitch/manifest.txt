@@ -1,0 +1,5 @@
+# The Realm's pitch scope: ./build.sh src/realm/manifest.txt takes this through `scope wSC ...`.
+# The engine's parts first (they don't touch the page), then its page in the Realm: #v-pitch, empty until the live
+# play is drawn (phase 2).
+include src/sc/manifest.txt
+src/realm/pitch/f1-page.js

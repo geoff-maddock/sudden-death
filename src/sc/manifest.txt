@@ -1,0 +1,5 @@
+# The Hoarfrost Pitch, the soccer engine at the Hoarfrost Pitch (issue #122). Its parts, in load order. The Realm takes
+# them inside a scope (src/realm/pitch/manifest.txt, through `scope wSC ...`), so none of their names reach the page.
+src/scoped/util.js
+# phase 0: the rules: the clock, goals, the shoot-out, fouls, cards, offside, restarts and a match's end
+src/sc/parts/02-rules.js
