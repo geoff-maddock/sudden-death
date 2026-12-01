@@ -5,7 +5,7 @@
   python3 test/realm_pitch_lab.py 300 '' tiers,gaps   only some parts (tiers, gaps, skills, powers, forms, tacs, subs, ground,
                                                       kits, callups, cups, exhib, single, umbral)
   python3 test/realm_pitch_lab.py 100 '' single goblin,phoenix   only those kinds' rows of single
-  python3 test/realm_pitch_lab.py 2 '' smoke          two matches of a few parts, for the quick suite (realm_pitch_lab_smoke)
+  python3 test/realm_pitch_lab.py 2 '' smoke          two matches of a few parts: a quick look that the lab still runs
 
 Every match is the soccer engine played to a result, headless (wSC.simMatch), as Simulate plays it: the standard match
 (4-minute halves, offside on), powers on, your side coached and casting as a Knight, theirs at the CPU skill of the
@@ -28,8 +28,9 @@ Realm's lab sets them (W_SCGND.lab), except in the ground part.
 - callups: eight of your own (call-ups fill) against fourteen of your own (no call-ups), even level, tier 2.
 - cups: whole Frost Boots at level 3, Simulate every round: each round's win rate (tiers 1, 2, 2) and the cup's.
 - exhib: the exhibition's two sides (wPitchTeams), each way, both Knights, powers on and off.
-- single: each power alone, even level, both Knights, your side's powers only: one carrier up front brings one power
-  (each kind's two attacking, two defending and its ultimate; the superstars' too), everyone else none, against the
+- single: each power alone, even level, both Knights, your side's powers only: a carrier in your eleven (the coach puts
+  it where it fits) brings one power (each kind's two attacking, two defending and its ultimate; the superstars' too),
+  everyone else none, against the
   same match with the carrier bringing none. Swing in win rate and in goal difference a match.
 - umbral: the Rimed Pitch's champion (issue #122, phase 11): the Nadir eleven at your level, the Lich, their full bag,
   no hexes, each hex alone, and as PLAY draws them; the Archmage on the same eleven. Unseeded squads, so a run is
@@ -113,7 +114,7 @@ window.PLAB = {
     const g = wSC.simMatch({ teams, skill: [1, 1], mins: wSC.rules.mins, offside: true, powers, ground: false, seed: 50000 + i });
     return Object.assign(PLAB.row(g, t0), { rim: g.win === (away ? 1 : 0), away, powers });
   },
-  // each power alone: a carrier of kind k up front for your side (pw: one power, or none), everyone else none; your powers only
+  // each power alone: a carrier of kind k in your eleven (the coach places it; pw: one power, or none), everyone else none; your powers only
   single(i, k, pw) {
     const T = wPitchTeams(), A = JSON.parse(JSON.stringify(T[0])), B = JSON.parse(JSON.stringify(T[1]));
     A.roster.forEach(p => { p.pw = null; }); A.roster[9] = { n: 'Carrier', kind: k, num: 10, pw };
@@ -265,7 +266,7 @@ async def main():
                 rs = [g for g in out['exhib'] if g['away'] == away and g['powers'] == pw]
                 print(f"  Rimewatch {'away' if away else 'at home'}, powers {'on' if pw else 'off'}: {pct(sum(g['rim'] for g in rs), len(rs))} of {len(rs)}")
     if out.get('single'):
-        print('\neach power alone (your side\'s only; one carrier up front, everyone else none), swing against the carrier bringing none')
+        print('\neach power alone (your side\'s only; one carrier in your eleven, everyone else none), swing against the carrier bringing none')
         print('  kind       power                         win    swing   goal diff swing')
         names = out['singleNames']
         for k, R in out['single'].items():

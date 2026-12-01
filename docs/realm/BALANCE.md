@@ -1967,16 +1967,16 @@ A bag is worth a few points to its side; gear a few more, and never more than ab
 
 ### Each power alone
 
-`single`: your side's powers only; one carrier up front brings one power (each kind's two attacking, two defending and
+`single`: your side's powers only; one carrier in your eleven (the coach places it where it fits) brings one power (each kind's two attacking, two defending and
 its ultimate, the superstars' too: the lab's `pw.only`), everyone else none, against the same match with the carrier
 bringing none (paired seeds; swing in your win and in goal difference a match). At 100 a row the noise on a goal swing
 is about ±0.2; rows flagged at +0.6 or more were run again at 300:
 
 | power (300 a row) | before | after |
 |---|---|---|
-| Wish Pass (the Djinn: safe -0.1, aim +0.04; now -0.06, +0.03) | +22.7 points, +1.02 goals | +15.3, +0.76 (at +0.04) |
+| Wish Pass (the Djinn: safe -0.1, aim +0.04; now -0.06, +0.03) | +22.7 points, +1.02 goals | +11.3, +0.52 |
 | Tentacle Pass (the Kraken: safe -0.12, touch -0.05; now -0.07, -0.03) | +25.3, +1.01 | +24.3, +0.83 |
-| Landslide (the Behemoth: slow 0.88; now 0.91) | +23.0, +0.89 | +15.0, +0.58 (at 0.93) |
+| Landslide (the Behemoth: slow 0.88; now 0.94) | +23.0, +0.89 | +11.3, +0.34 (0.93 read +16.7, +0.59) |
 | Frost Wing (the Frost Wyrm: slow 0.9; now 0.94) | +21.3, +0.81 | +11.3, +0.49 |
 | Silk Pass (the spider: safe -0.12; now -0.09) | +14.3, +0.46 | +11.7, +0.50 |
 
@@ -1984,7 +1984,7 @@ The safe pass is the strongest single thing a power can do on this pitch (a pass
 going), and it was the stars' strongest. Tentacle Pass stays the strongest power alone: the Kraken is the best keeper
 there is and the coach puts it in goal, where its passing power is nearly all it brings to the side's play, and cut to
 -0.07 alone its star fell to 3.6 points over the control in the stars lab. Two of its own keeper's powers grew instead
-(Eight Arms in Goal: save 0.25 to 0.32; From the Depths: cut 0.08 to 0.12). The league kinds' powers alone run from
+(Eight Arms in Goal: save 0.25 to 0.32; From the Depths: cut 0.08 to 0.12). The Behemoth, a back line player whose side-wide Landslide was most of what it brought, has its other attacking power and its curse grown instead (Rockfall: shots +0.04 to +0.07, now +13.3 points and +0.51 goals alone; Stomp: legs 0.82 to 0.74, +10.7 and +0.18). Boulder Wall reads +19 points with +0.52 goals: over the lab's win flag, under its goal one, and it was so before; left as it is. The league kinds' powers alone run from
 about -0.2 to +0.5 goals a match. Thrall (the vampire's curse) read -0.18 at 300, within about one noise of nothing.
 
 **The superstars** (`python3 test/realm_stars_lab.py 300 '' sc`, against the control's ordinary player; their tier 2
@@ -1995,8 +1995,10 @@ rivals are harder now, so every row is lower than phase 9's):
 | run 1 | 42.3% | 66.3% | 60.7% | 57.0% | 66.0% | 58.7% | 57.0% |
 | run 2 | 46.3% | 59.7% | 51.7% | 55.3% | 58.7% | 59.3% | 57.3% |
 | final | 43.0% | 58.3% | 46.7% | 54.7% | 59.3% | 61.0% | 53.3% |
+| after phase 12's review, run 1 | 41.3% | 57.3% | 54.0% | 54.7% | 62.3% | 54.0% | 57.7% |
+| after phase 12's review, run 2 | 49.3% | 57.7% | 55.0% | 52.7% | 60.0% | 60.3% | 57.3% |
 
-Every superstar is ahead of the control in every run; the Kraken by the least (about 9 points across the three).
+Every superstar is ahead of the control in every run; the Kraken and the Behemoth by the least (about 9 and 8 points across their runs).
 
 ### The Frost Boot, the exhibition and the Umbral
 
