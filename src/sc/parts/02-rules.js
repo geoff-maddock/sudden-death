@@ -297,7 +297,8 @@ function scSoKick(scored, side) {
 }
 
 /* ---------- in words ---------- */
-const scScoreText = s => G ? `${G.score[s]}-${G.score[1 - s]}` : '';
+// (the result's score once it's over: a short side's match is the award, never the score as it stood)
+const scScoreText = s => { if (!G) return ''; const S = G.over ? G.over.score : G.score; return `${S[s]}-${S[1 - s]}`; };
 // the match from side s's point of view
 function scMatchText(s) {
   if (!G || !scIsSide(s)) return '';

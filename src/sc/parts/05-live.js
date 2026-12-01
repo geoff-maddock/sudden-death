@@ -115,7 +115,7 @@ function scKeeperSpot(side, x, y) {
 function scKeeper(g, i, dt) {
   const B = L.ball, E = L.eye[g.side], lag = .34 - g.r.keep * .013;
   E[0] += (B.x - E[0]) * Math.min(1, dt / lag); E[1] += (B.y - E[1]) * Math.min(1, dt / lag);
-  if (scHand() === i) { g.vx *= .8; g.vy *= .8; return scGlide(g, dt); }
+  if (scHand() === i) { g.vx *= .8; g.vy *= .8; scGlide(g, dt); g.x = clamp(g.x, .4, SC_RULES.len - .4); return; }
   // (a loose ball in their box that they get to first: they come for it)
   if (L.chase[g.side] === i && B.st === 'free') { const m = scMeet(g, i); return scMove(g, i, m[0], m[1], dt); }
   const [tx, ty] = scKeeperSpot(g.side, E[0], E[1]), d = hyp(tx - g.x, ty - g.y);
@@ -303,6 +303,8 @@ function scFoulCall(di, ci, k, behind) {
   const roll = R(), card = roll < pr ? 'r' : roll < pr + py ? 'y' : null;
   const r = scFoul({ side: d.side, ri: d.ri, at, k, card });
   if (!r.ok) return;
+  // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
+  if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
   G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
@@ -323,7 +325,8 @@ function scLoose(x, y, a, v, skip, side) {
 function scMoveEnd() { L.move = { side: G.poss, n: 0, sw: 0 }; }
 function scBall(dt) {
   const B = L.ball;
-  if (B.st === 'feet') { const p = L.pl[B.h]; B.x = p.x + p.fx * .8; B.y = p.y + p.fy * .8; B.z = 0; B.vx = p.vx; B.vy = p.vy; return scBallOut(); }
+  // (a keeper holds it in their hands, at their body; anyone else has it a stride ahead)
+  if (B.st === 'feet') { const p = L.pl[B.h], held = scIsGk(p) && scInBox(p.side, p); B.x = p.x + (held ? 0 : p.fx * .8); B.y = p.y + (held ? 0 : p.fy * .8); B.z = 0; B.vx = p.vx; B.vy = p.vy; return scBallOut(); }
   if (B.st !== 'free') return;
   const sp = hyp(B.vx, B.vy), n = Math.max(1, Math.ceil(sp * dt / .5)), h = dt / n;
   for (let k = 0; k < n; k++) {
@@ -407,6 +410,9 @@ function scHeaders() {
   if (scUp(s, p.x) < 40 || (B.from >= 0 && L.pl[B.from].side !== s)) {
     // a clearance: up and away from their own goal
     const a = Math.atan2(-p.y * .3, scDir(s) * 1) + (R() - .5) * 1.4; L.last = s;
+    // (judged for offside as a pass is: the teammate nearest where it comes down)
+    const T = 2 * 5 / SC_GRAV, lx = B.x + Math.cos(a) * 15 * T, ly = B.y + Math.sin(a) * 15 * T;
+    if (!scLongJudged(win, lx, ly)) return true;
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, vz: 5, k: 'loose', from: win, to: -1, go: 0, tried: [], shot: null, skip: win });
     scEv('header', p.n, 'clear'); scMoveEnd(); return true;
   }
@@ -469,8 +475,22 @@ function scPassTo(h, j, kind, tx, ty, o) {
 // a ground pass's pace for d yards: enough to get there with about SC_PASS.arrive yards a second left on it
 const SC_PASS = { arrive: 8, drag: 4.6, max: 28 };
 const scPassV = d => Math.min(SC_PASS.max, Math.sqrt(SC_PASS.arrive * SC_PASS.arrive + 2 * SC_PASS.drag * d));
+/* a ball played long by player h to come down at (tx, ty), with nobody in particular in mind (a punt, a clearance, a
+   headed clearance), goes through the rules as a pass does: to the teammate nearest where it comes down, judged for
+   offside at the kick (and taking a goal kick that waits). False: offside, and the play has stopped */
+function scLongJudged(h, tx, ty) {
+  const p = L.pl[h], s = p.side; let q = null, qd = 1e9;
+  for (const o of L.pl) { if (o.side !== s || o.off || o === p || scIsGk(o)) continue; const d = hyp(o.x - tx, o.y - ty); if (d < qd) { qd = d; q = o; } }
+  if (!q) return true;
+  const r = scPass({ side: s, ball: { x: L.ball.x, y: L.ball.y }, to: { x: q.x, y: q.y }, opp: scOn(1 - s).map(d => ({ x: d.x, y: d.y })) });
+  if (!r.ok) return true;
+  if (r.took) G.taken[r.took]++;
+  if (r.offside) { G.offs[s]++; scEv('offside', q.n); scWhistle(`Offside: ${q.n} was beyond the last defender when it was played.`, 'offside'); return false; }
+  return true;
+}
 // a long ball forward with nobody in mind: a clearance, or a keeper's punt, to (tx, ty)
 function scBoot(h, tx, ty, why) {
+  if (!scLongJudged(h, tx, ty)) return false;
   const p = L.pl[h], d = hyp(tx - L.ball.x, ty - L.ball.y) || 1, T = clamp(.8 + d / 28, 1, 2.6), a = Math.atan2(ty - L.ball.y, tx - L.ball.x) + gauss() * .12, hv = d / T;
   Object.assign(L.ball, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'loose', from: h, to: -1, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
   L.last = p.side; p.act = 'pass'; p.actT = .2; L.carry = null; scMoveEnd();
@@ -481,7 +501,7 @@ function scBoot(h, tx, ty, why) {
 /* what a shot of this kind ('shot', 'volley', 'head', 'fk', 'pen') by p from (x, y) is up against: { ok (in front of
    the goal line), dist, ang (0 dead on), onT (on target), q (on target, it beats the keeper), set (how set the keeper
    is, 0 to 1), block (the first defender in its lane: [index, yards along] or null), blockP } */
-const SC_SHOT = { onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .36, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
+const SC_SHOT = { onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .38, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
 function scShotOdds(p, kind, x, y) {
   const s = p.side, gx = scGoalX(s), dir = scDir(s), dx = (gx - x) * dir, dist = hyp(dx, y), ang = Math.atan2(Math.abs(y), Math.max(.01, dx));
   if (dx < .5) return { ok: false, dist, ang, onT: 0, q: 0, set: 1, block: null, blockP: 0 };

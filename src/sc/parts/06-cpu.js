@@ -14,7 +14,7 @@ const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
   { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
   { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 2, lane: .6, short: .9, aim: true },
+  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
 const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };
@@ -110,6 +110,8 @@ function scThink(h) {
   if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => scLong(h, 'clear'));
   // the carry
   add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
+  // (on the ball too long: the best pass, whatever else is on)
+  if (held > 3 && pc.length) return pc[0][1]();
   if (!opts.length) return scCarry(h);
   let sum = 0; for (const o of opts) sum += o[0];
   let r = R() * sum; for (const o of opts) { r -= o[0]; if (r <= 0) return o[1](); }
@@ -122,7 +124,9 @@ function scCarry(h) {
   let tx, ty;
   if (up < 70) { const ahead = nd && (nd.x - p.x) * dir > 0 && ndd < 8, sd = ahead ? Math.sign(p.y - nd.y) || (R() < .5 ? -1 : 1) : 0; tx = p.x + dir * 10; ty = clamp(p.y + sd * 5, -28, 28); }
   else if (Math.abs(p.y) > 16 && up < 92) { tx = gx - dir * 4; ty = p.y * .9; }
-  else { tx = gx - dir * 10; ty = p.y * .5; }
+  else { tx = gx - dir * 6; ty = p.y * .4; }
+  // (where they were going is where they are: a new angle, across the box and a step back)
+  if (hyp(tx - p.x, ty - p.y) < 2.5 || (L.carry && hyp(L.carry[0] - p.x, L.carry[1] - p.y) < 1.5)) { tx = p.x - dir * (1 + R() * 3); ty = clamp(p.y + (p.y > 0 ? -1 : 1) * (6 + R() * 6), -22, 22); }
   L.carry = [tx, ty];
 }
 // the keeper has it: an open defender close by (a Knight and up), or a long kick upfield

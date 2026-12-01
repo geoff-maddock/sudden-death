@@ -26,8 +26,9 @@ let GD = null;
 
 function scStart(opts) {
   const o = opts || {}, T = o.teams || [];
-  engSeed(o.seed == null ? null : o.seed);
   scNewMatch({ mins: o.mins, offside: o.offside, first: o.first, soFirst: o.soFirst });
+  // (the random stream's state is in the match, G.rng, so a match kept and resumed plays on exactly: scRand)
+  G.rng = (o.seed == null ? Math.random() * 4294967296 : +o.seed) >>> 0; engRand = scRand;
   G.teams = [scTeam(T[0] || SC_CLUBS.home), scTeam(T[1] || SC_CLUBS.away)];
   G.skill = [0, 1].map(s => { const k = Array.isArray(o.skill) ? o.skill[s] : o.skill; return [0, 1, 2].includes(k) ? k : 1; });
   G.lineup = G.teams.map(t => t.spot.slice());
@@ -43,6 +44,14 @@ function scStart(opts) {
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
   GD.taker = S.taker;
   return G;
+}
+// the engine's random number (util.js's R, while a match is on): mulberry32, its state in G.rng (as util.js's engRng)
+function scRand() { const a = G.rng = (G.rng + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+// a match kept as plain JSON ({ G, L, GD }) is on the pitch again, and plays on exactly as it would have. '' or why not
+function scRestore(sn) {
+  if (!sn || !sn.G || !sn.L || !sn.GD || !sn.G.teams || !Number.isFinite(sn.G.rng)) return 'Not a kept match.';
+  G = sn.G; L = sn.L; GD = sn.GD; engRand = scRand;
+  return '';
 }
 function scGo(ph) {
   GD.ph = ph; GD.t = 0;
@@ -131,8 +140,9 @@ function scSetSpots(r) {
     L.pl.forEach((p, i) => { if (p.off || p.side === s || scIsGk(p)) return; const dx = to[i][0] - a.x, dy = to[i][1] - a.y, d = hyp(dx, dy); if (d < keep) { const k = d > .1 ? keep / d : 1; to[i] = [a.x + (d > .1 ? dx : -scDir(s)) * k, a.y + (d > .1 ? dy : 0) * k]; } });
   }
   // the taker at the ball, a stride behind it
-  const tp = L.pl[taker], back = r.k === 'throw' ? 0 : .9;
-  to[taker] = [a.x - scDir(s) * back * (r.k === 'corner' ? 0 : 1), a.y + (r.k === 'corner' ? Math.sign(a.y) * .8 : 0)];
+  // (inside the pitch, so the ball at their feet is too: a keeper on their own goal line, a thrower on the touchline)
+  const back = r.k === 'throw' ? 0 : .9;
+  to[taker] = [clamp(a.x - scDir(s) * back * (r.k === 'corner' ? 0 : 1), .6, L0 - .6), clamp(a.y + (r.k === 'corner' ? -Math.sign(a.y) * .6 : 0), -hw + .6, hw - .6)];
   for (const t of to) { t[0] = clamp(t[0], -1, L0 + 1); t[1] = clamp(t[1], -hw - 1, hw + 1); }
   return { to, taker };
 }
@@ -150,6 +160,8 @@ function scTakeNow(pk) {
   if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: SC_CHOICES[r.k].slice() }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
+  // (the taker faces into the pitch, so the ball at their feet is in it)
+  { const fx = SC_RULES.len / 2 - p.x, fy = -p.y, n = hyp(fx, fy) || 1; p.fx = fx / n; p.fy = fy / n; }
   scGain(h, 'restart'); L.ball.x = r.at.x; L.ball.y = r.at.y;
   scGo('live');
   const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === s && !L.pl[j].off);
@@ -255,7 +267,7 @@ function scEndMatch() {
 }
 function scSummary() {
   const c = a => a.slice();
-  return { score: G.score.slice(), teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
+  return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
     corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
     poss: G.possT.map(t => Math.round(t)), taken: Object.assign({}, G.taken), on: G.on.slice(), goals: G.log.filter(e => e.k === 'goal').map(e => Object.assign({}, e)),

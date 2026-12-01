@@ -27,7 +27,10 @@
    waiting: { k, opts }), choose({ pick, pow }) ('' or why not), choices (SC_CHOICES); the penalty and the shoot-out
    (pen: SC_PEN; so: the shoot-out's beat, { cur, wait: 'kick' | 'dive' | null, last }), soPick({ aim, pow } | { dive,
    early }), swipe(dx, dy); show, hide, on, pause, paused, speed and render drive the canvas; scr(x, y, z) is where a
-   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play). */
+   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play).
+   Phase 1's review: G.rng is the random stream's state (so a match kept as plain JSON plays on exactly), restore({ G, L,
+   GD }) puts a kept match back on the pitch ('' or why not; phase 5's save and resume builds on it); summary() has the
+   result's score (a short side's award) and played (the score as it stood, or null). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -54,6 +57,6 @@ return {
   get so() { return GD && GD.so ? JSON.parse(JSON.stringify({ cur: GD.so.cur, wait: GD.so.wait, last: GD.so.last })) : null; }, soPick: o => scSoPick(o), swipe: (dx, dy) => scSwipe(dx, dy),
   get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
   render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
-  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'),
+  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'), restore: sn => scRestore(sn),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };

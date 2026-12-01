@@ -37,11 +37,26 @@ async def main():
         d = await pg.evaluate("""(() => { const a = JSON.stringify(wSC.simMatch({ seed: 11 })), b = JSON.stringify(wSC.simMatch({ seed: 11 })), c = JSON.stringify(wSC.simMatch({ seed: 12 }));
           const snap = n => { wSC.start({ seed: 5 }); for (let i = 0; i < n; i++) wSC.tick(1 / 30); return JSON.stringify({ G: wSC.G, L: wSC.L, GD: wSC.GD }); };
           const s1 = snap(2400), s2 = snap(2400), live = wSC.phase;
-          const plain = ['G', 'L', 'GD'].every(k => { const v = wSC[k], j = JSON.stringify(v); return j === JSON.stringify(JSON.parse(j)); });
+          // (walked: no function, no object that isn't plain, no undefined, NaN or Infinity anywhere in the match, the play or the beat)
+          const bad = []; const walk = (v, at) => { if (bad.length > 4) return; if (v === null) return; const t = typeof v;
+            if (t === 'function' || t === 'undefined' || t === 'symbol' || t === 'bigint') return bad.push(at + ': ' + t);
+            if (t === 'number') { if (!Number.isFinite(v)) bad.push(at + ': ' + v); return; }
+            if (t !== 'object') return;
+            if (Array.isArray(v)) { v.forEach((x, i) => walk(x, at + '[' + i + ']')); return; }
+            if (Object.getPrototypeOf(v) !== Object.prototype) return bad.push(at + ': not plain');
+            for (const k of Object.keys(v)) walk(v[k], at + '.' + k); };
+          for (const k of ['G', 'L', 'GD']) walk(wSC[k], k);
+          const plain = !bad.length;
           const was = JSON.stringify(wSC.G); wSC.simMatch({ seed: 99, keep: true }); const kept = JSON.stringify(wSC.G) === was;
-          return { same: a === b, differs: a !== c, mid: s1 === s2, plain, live, kept, n: wSC.L.pl.length, sides: [0, 1].map(s => wSC.L.pl.filter(q => q.side === s).length) }; })()""")
+          return { same: a === b, differs: a !== c, mid: s1 === s2, plain, bad, live, kept, n: wSC.L.pl.length, sides: [0, 1].map(s => wSC.L.pl.filter(q => q.side === s).length) }; })()""")
         check(d['same'] and d['differs'], 'a seeded match plays the same every time, and another seed plays another match', d)
         check(d['mid'] and d['plain'], 'the same seed gives the same state mid-match, and the match, the play and the beat are plain JSON', d)
+        # (phase 1's review: the random stream's state is in the match, so a mid-match round trip through JSON plays on exactly)
+        rt = await pg.evaluate("""(() => { const run = n => { for (let i = 0; i < n; i++) wSC.tick(1 / 30); }, snap = () => JSON.stringify({ G: wSC.G, L: wSC.L, GD: wSC.GD });
+          wSC.start({ seed: 8 }); run(1500); const mid = snap(); run(1500); const a = snap();
+          wSC.start({ seed: 999 }); run(50); const why = wSC.restore ? wSC.restore(JSON.parse(mid)) : 'no restore'; run(1500); const b = snap();
+          return { same: a === b, why, rng: typeof wSC.G.rng }; })()""")
+        check(rt['same'] and rt['rng'] == 'number', 'the random stream is kept in the match: a mid-match round trip through JSON plays on exactly as before', rt)
         check(d['kept'] and d['n'] == 22 and d['sides'] == [11, 11], 'eleven a side; a headless match with keep leaves the match on show as it was', d)
 
         # ---------- calibration at the middle skill ----------
@@ -78,6 +93,55 @@ async def main():
         check(ends['golden'] > 0 and ends['so'] > 0, 'some matches go to extra time and are won by a golden goal, and some to a shoot-out that resolves', ends)
         taken = {k: sum(m['taken'][k] for m in M) for k in M[0]['taken']}
         check(all(taken[k] > 0 for k in ('kickoff', 'throw', 'goalkick', 'corner', 'free', 'penalty')), 'every restart happens and is taken: kick-off, throw-in, goal kick, corner, free kick and penalty', taken)
+
+        # ---------- a side left too short ends the match (phase 1's review) ----------
+        sh = await pg.evaluate("""(() => { const F = wSC.model.fouls, was = { red: F.red, slide: F.slide, stand: F.stand }; Object.assign(F, { red: .9, slide: .6, stand: .4 });
+          let over = 0; wSC.onOver = () => over++;
+          const out = []; try { for (let i = 0; i < 6; i++) { const s = wSC.simMatch({ seed: i }); out.push({ s: { score: s.score, played: s.played, win: s.win, by: s.by, watch: s.watch, on: s.on }, text: wSC.matchText(s.win), sw: wSC.scoreText(s.win), phase: wSC.phase }); } }
+          finally { Object.assign(F, was); wSC.onOver = null; }
+          wSC.start({ seed: 3 }); const t0 = performance.now(); let n = 0; wSC.onOver = () => n++;
+          Object.assign(F, { red: .9, slide: .6, stand: .4 }); for (let k = 0; k < 40000 && wSC.phase !== 'over'; k++) wSC.tick(1 / 30); Object.assign(F, was); wSC.onOver = null;
+          return { out, live: { phase: wSC.phase, heard: n, by: wSC.G.over && wSC.G.over.by } }; })()""")
+        shorts = [o for o in sh['out'] if o['s']['by'] == 'short']
+        check(len(shorts) >= 3 and all(o['phase'] == 'over' and o['s']['watch'] < 900 for o in sh['out']) and sh['live']['phase'] == 'over' and sh['live']['heard'] == 1,
+              'a side sent off below seven ends the match at once: the match is over and onOver hears it (it never hangs)', {'ends': [(o['s']['by'], o['s']['watch'], o['phase']) for o in sh['out']], 'live': sh['live']})
+        check(all(o['s']['score'][o['s']['win']] > o['s']['score'][1 - o['s']['win']] and o['s']['played'] is not None and o['text'].startswith('Won ' + o['sw']) for o in shorts),
+              'the summary of a short side\'s match has the awarded score (the winner ahead, the played score beside it), as the words do', shorts[:2])
+
+        # ---------- restarts at the edges stay in play; no stalls; boots and clearances are judged for offside (phase 1's review) ----------
+        ed = await pg.evaluate("""(() => { const out = { own: 0, outside: [], n: 0 };
+          const cases = [['free', 1, 100, 0], ['free', 1, 100, 2], ['free', 0, 0, -2], ['throw', 0, 50, 32.5], ['throw', 1, 30, -32.5], ['free', 1, 99.5, 3]];
+          for (let i = 0; i < 24; i++) { const [k, side, x, y] = cases[i % cases.length]; wSC.start({ seed: 300 + i });
+            for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); for (let t = 0; t < 60; t++) wSC.tick(1 / 30); if (wSC.phase !== 'live') continue;
+            const G = wSC.G, L = wSC.L, sc = G.score.slice(); Object.assign(L.ball, { st: 'dead', h: -1, x, y, z: 0, vx: 0, vy: 0, vz: 0, k: '' }); G.restart = { k, side, at: { x, y }, why: 'test' }; Object.assign(wSC.GD, { ph: 'dead', t: 0, deadT: .1 });
+            // (whoever takes it keeps it a moment: a keeper does, and a thrower with nobody near)
+            for (let t = 0; t < 75 && !(wSC.phase === 'live' && L.ball.st === 'feet'); t++) wSC.tick(1 / 30);
+            for (let t = 0; t < 30; t++) { wSC.tick(1 / 30); const B = L.ball; if (B.st === 'feet' && (B.x <= 0 || B.x >= 100 || Math.abs(B.y) >= 32.5)) { out.outside.push([k, side, x, y, +B.x.toFixed(2), +B.y.toFixed(2)]); break; } }
+            out.n++; if (G.score[0] > sc[0] || G.score[1] > sc[1]) out.own++; }
+          return out; })()""")
+        check(ed['n'] >= 18 and ed['own'] == 0 and not ed['outside'], 'a free kick on a keeper\'s own goal line, or a throw-in from the touchline, is taken from inside the pitch: never an own goal, never carried out', ed)
+        st = await pg.evaluate("""(() => { let worst = 0, at = null;
+          for (let m = 0; m < 10; m++) { wSC.start({ seed: 777 + m, skill: [2, 2] }); let hold = -1, t = 0;
+            for (let k = 0; k < 40000 && wSC.phase !== 'over'; k++) { wSC.tick(1 / 30); const L = wSC.L, B = L.ball, h = B.st === 'feet' ? B.h : -1, still = h >= 0 && Math.hypot(L.pl[h].vx, L.pl[h].vy) < .3;
+              if (wSC.phase === 'live' && h >= 0 && h === hold && still) { t += 1 / 30; if (t > worst) { worst = t; at = { seed: 777 + m, clock: wSC.clockText(), role: L.pl[h].role }; } } else { hold = h; t = 0; } } }
+          return { worst, at }; })()""")
+        check(st['worst'] < 4, f"a carrier never stands still on the ball for long: an Archmage near goal passes, turns or finds a new angle (longest {st['worst']:.1f}s in 10 matches)", st)
+        ob = await pg.evaluate("""(() => { const res = {};
+          // a punt: the keeper's long kick upfield, every teammate beyond the last defender
+          wSC.start({ seed: 61, skill: [0, 1] }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30);
+          let L = wSC.L; const put = (i, x, y) => { const p = L.pl[i]; p.x = x; p.y = y; p.vx = p.vy = 0; };
+          for (let k = 1; k < 11; k++) { put(k, 86 + k * .3, -25 + k * 5); put(11 + k, 38 + k, -25 + k * 5); } put(11, 99, 0); put(0, 3, 0);
+          wSC.give(0); const o0 = wSC.G.offs[0]; for (let t = 0; t < 120 && wSC.phase === 'live' && wSC.G.offs[0] === o0 && !(L.ball.st === 'feet' && L.ball.h !== 0); t++) wSC.tick(1 / 30);
+          res.punt = { offs: wSC.G.offs[0] - o0, restart: wSC.G.restart, phase: wSC.phase };
+          // a headed clearance, every teammate of the header beyond the line
+          wSC.start({ seed: 62 }); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30); L = wSC.L;
+          for (let k = 1; k < 11; k++) { put(k, 70 + k, -25 + k * 5); put(11 + k, 30 - k * .3, -25 + k * 5); } put(0, 1, 0); put(11, 99, 0); put(12, 85, 0);
+          Object.assign(L.ball, { st: 'free', h: -1, x: 85.2, y: 0, z: 1.8, vx: 4, vy: 0, vz: -1, k: 'pass', from: 5, to: 9, tried: [], head: [], skip: -1, go: 9, cross: false }); L.last = 0;
+          const o1 = wSC.G.offs[1]; for (let t = 0; t < 120 && wSC.phase === 'live' && wSC.G.offs[1] === o1 && !(L.ball.st === 'feet'); t++) wSC.tick(1 / 30);
+          res.head = { offs: wSC.G.offs[1] - o1, restart: wSC.G.restart, phase: wSC.phase };
+          return res; })()""")
+        check(ob['punt']['offs'] == 1 and ob['punt']['restart'] and ob['punt']['restart']['why'] == 'offside', 'a keeper\'s punt to a teammate in an offside place is offside, as any pass is', ob['punt'])
+        check(ob['head']['offs'] == 1 and ob['head']['restart'] and ob['head']['restart']['why'] == 'offside', 'a headed clearance to a teammate in an offside place is offside too', ob['head'])
 
         # ---------- a shoot-out, kicker against keeper ----------
         so = await pg.evaluate("""(() => { for (let i = 0; i < 400; i++) { const s = wSC.simMatch({ seed: 7000 + i, skill: [1, 1] }); if (s.by === 'so') return { seed: 7000 + i, s }; } return null; })()""")

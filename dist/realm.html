@@ -51022,7 +51022,8 @@ function scSoKick(scored, side) {
 }
 
 /* ---------- in words ---------- */
-const scScoreText = s => G ? `${G.score[s]}-${G.score[1 - s]}` : '';
+// (the result's score once it's over: a short side's match is the award, never the score as it stood)
+const scScoreText = s => { if (!G) return ''; const S = G.over ? G.over.score : G.score; return `${S[s]}-${S[1 - s]}`; };
 // the match from side s's point of view
 function scMatchText(s) {
   if (!G || !scIsSide(s)) return '';
@@ -51204,7 +51205,7 @@ function scKeeperSpot(side, x, y) {
 function scKeeper(g, i, dt) {
   const B = L.ball, E = L.eye[g.side], lag = .34 - g.r.keep * .013;
   E[0] += (B.x - E[0]) * Math.min(1, dt / lag); E[1] += (B.y - E[1]) * Math.min(1, dt / lag);
-  if (scHand() === i) { g.vx *= .8; g.vy *= .8; return scGlide(g, dt); }
+  if (scHand() === i) { g.vx *= .8; g.vy *= .8; scGlide(g, dt); g.x = clamp(g.x, .4, SC_RULES.len - .4); return; }
   // (a loose ball in their box that they get to first: they come for it)
   if (L.chase[g.side] === i && B.st === 'free') { const m = scMeet(g, i); return scMove(g, i, m[0], m[1], dt); }
   const [tx, ty] = scKeeperSpot(g.side, E[0], E[1]), d = hyp(tx - g.x, ty - g.y);
@@ -51392,6 +51393,8 @@ function scFoulCall(di, ci, k, behind) {
   const roll = R(), card = roll < pr ? 'r' : roll < pr + py ? 'y' : null;
   const r = scFoul({ side: d.side, ri: d.ri, at, k, card });
   if (!r.ok) return;
+  // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
+  if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
   G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
@@ -51412,7 +51415,8 @@ function scLoose(x, y, a, v, skip, side) {
 function scMoveEnd() { L.move = { side: G.poss, n: 0, sw: 0 }; }
 function scBall(dt) {
   const B = L.ball;
-  if (B.st === 'feet') { const p = L.pl[B.h]; B.x = p.x + p.fx * .8; B.y = p.y + p.fy * .8; B.z = 0; B.vx = p.vx; B.vy = p.vy; return scBallOut(); }
+  // (a keeper holds it in their hands, at their body; anyone else has it a stride ahead)
+  if (B.st === 'feet') { const p = L.pl[B.h], held = scIsGk(p) && scInBox(p.side, p); B.x = p.x + (held ? 0 : p.fx * .8); B.y = p.y + (held ? 0 : p.fy * .8); B.z = 0; B.vx = p.vx; B.vy = p.vy; return scBallOut(); }
   if (B.st !== 'free') return;
   const sp = hyp(B.vx, B.vy), n = Math.max(1, Math.ceil(sp * dt / .5)), h = dt / n;
   for (let k = 0; k < n; k++) {
@@ -51496,6 +51500,9 @@ function scHeaders() {
   if (scUp(s, p.x) < 40 || (B.from >= 0 && L.pl[B.from].side !== s)) {
     // a clearance: up and away from their own goal
     const a = Math.atan2(-p.y * .3, scDir(s) * 1) + (R() - .5) * 1.4; L.last = s;
+    // (judged for offside as a pass is: the teammate nearest where it comes down)
+    const T = 2 * 5 / SC_GRAV, lx = B.x + Math.cos(a) * 15 * T, ly = B.y + Math.sin(a) * 15 * T;
+    if (!scLongJudged(win, lx, ly)) return true;
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, vz: 5, k: 'loose', from: win, to: -1, go: 0, tried: [], shot: null, skip: win });
     scEv('header', p.n, 'clear'); scMoveEnd(); return true;
   }
@@ -51558,8 +51565,22 @@ function scPassTo(h, j, kind, tx, ty, o) {
 // a ground pass's pace for d yards: enough to get there with about SC_PASS.arrive yards a second left on it
 const SC_PASS = { arrive: 8, drag: 4.6, max: 28 };
 const scPassV = d => Math.min(SC_PASS.max, Math.sqrt(SC_PASS.arrive * SC_PASS.arrive + 2 * SC_PASS.drag * d));
+/* a ball played long by player h to come down at (tx, ty), with nobody in particular in mind (a punt, a clearance, a
+   headed clearance), goes through the rules as a pass does: to the teammate nearest where it comes down, judged for
+   offside at the kick (and taking a goal kick that waits). False: offside, and the play has stopped */
+function scLongJudged(h, tx, ty) {
+  const p = L.pl[h], s = p.side; let q = null, qd = 1e9;
+  for (const o of L.pl) { if (o.side !== s || o.off || o === p || scIsGk(o)) continue; const d = hyp(o.x - tx, o.y - ty); if (d < qd) { qd = d; q = o; } }
+  if (!q) return true;
+  const r = scPass({ side: s, ball: { x: L.ball.x, y: L.ball.y }, to: { x: q.x, y: q.y }, opp: scOn(1 - s).map(d => ({ x: d.x, y: d.y })) });
+  if (!r.ok) return true;
+  if (r.took) G.taken[r.took]++;
+  if (r.offside) { G.offs[s]++; scEv('offside', q.n); scWhistle(`Offside: ${q.n} was beyond the last defender when it was played.`, 'offside'); return false; }
+  return true;
+}
 // a long ball forward with nobody in mind: a clearance, or a keeper's punt, to (tx, ty)
 function scBoot(h, tx, ty, why) {
+  if (!scLongJudged(h, tx, ty)) return false;
   const p = L.pl[h], d = hyp(tx - L.ball.x, ty - L.ball.y) || 1, T = clamp(.8 + d / 28, 1, 2.6), a = Math.atan2(ty - L.ball.y, tx - L.ball.x) + gauss() * .12, hv = d / T;
   Object.assign(L.ball, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'loose', from: h, to: -1, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
   L.last = p.side; p.act = 'pass'; p.actT = .2; L.carry = null; scMoveEnd();
@@ -51570,7 +51591,7 @@ function scBoot(h, tx, ty, why) {
 /* what a shot of this kind ('shot', 'volley', 'head', 'fk', 'pen') by p from (x, y) is up against: { ok (in front of
    the goal line), dist, ang (0 dead on), onT (on target), q (on target, it beats the keeper), set (how set the keeper
    is, 0 to 1), block (the first defender in its lane: [index, yards along] or null), blockP } */
-const SC_SHOT = { onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .36, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
+const SC_SHOT = { onT: .47, onTd: .011, onTa: .2, onTk: .022, move: .09, volley: -.1, head: -.08, q: .38, qd: .011, qk: .02, keep: .024, unset: .4, sw: .15, swMax: .45, qVolley: .07, qHead: .02, block: .26, blockK: .02 };
 function scShotOdds(p, kind, x, y) {
   const s = p.side, gx = scGoalX(s), dir = scDir(s), dx = (gx - x) * dir, dist = hyp(dx, y), ang = Math.atan2(Math.abs(y), Math.max(.01, dx));
   if (dx < .5) return { ok: false, dist, ang, onT: 0, q: 0, set: 1, block: null, blockP: 0 };
@@ -51672,7 +51693,7 @@ const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
   { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
   { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 2, lane: .6, short: .9, aim: true },
+  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 2, sharp: 2, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
 const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };
@@ -51768,6 +51789,8 @@ function scThink(h) {
   if (up < 25 && nd < 3.5) add(.6 + (up < 12 ? .8 : 0), () => scLong(h, 'clear'));
   // the carry
   add((nd > 6 ? 1 : nd > 3 ? .55 : .2) * SC_THINK.carry * (held < .5 ? 1.4 : 1), () => scCarry(h));
+  // (on the ball too long: the best pass, whatever else is on)
+  if (held > 3 && pc.length) return pc[0][1]();
   if (!opts.length) return scCarry(h);
   let sum = 0; for (const o of opts) sum += o[0];
   let r = R() * sum; for (const o of opts) { r -= o[0]; if (r <= 0) return o[1](); }
@@ -51780,7 +51803,9 @@ function scCarry(h) {
   let tx, ty;
   if (up < 70) { const ahead = nd && (nd.x - p.x) * dir > 0 && ndd < 8, sd = ahead ? Math.sign(p.y - nd.y) || (R() < .5 ? -1 : 1) : 0; tx = p.x + dir * 10; ty = clamp(p.y + sd * 5, -28, 28); }
   else if (Math.abs(p.y) > 16 && up < 92) { tx = gx - dir * 4; ty = p.y * .9; }
-  else { tx = gx - dir * 10; ty = p.y * .5; }
+  else { tx = gx - dir * 6; ty = p.y * .4; }
+  // (where they were going is where they are: a new angle, across the box and a step back)
+  if (hyp(tx - p.x, ty - p.y) < 2.5 || (L.carry && hyp(L.carry[0] - p.x, L.carry[1] - p.y) < 1.5)) { tx = p.x - dir * (1 + R() * 3); ty = clamp(p.y + (p.y > 0 ? -1 : 1) * (6 + R() * 6), -22, 22); }
   L.carry = [tx, ty];
 }
 // the keeper has it: an open defender close by (a Knight and up), or a long kick upfield
@@ -51835,8 +51860,9 @@ let GD = null;
 
 function scStart(opts) {
   const o = opts || {}, T = o.teams || [];
-  engSeed(o.seed == null ? null : o.seed);
   scNewMatch({ mins: o.mins, offside: o.offside, first: o.first, soFirst: o.soFirst });
+  // (the random stream's state is in the match, G.rng, so a match kept and resumed plays on exactly: scRand)
+  G.rng = (o.seed == null ? Math.random() * 4294967296 : +o.seed) >>> 0; engRand = scRand;
   G.teams = [scTeam(T[0] || SC_CLUBS.home), scTeam(T[1] || SC_CLUBS.away)];
   G.skill = [0, 1].map(s => { const k = Array.isArray(o.skill) ? o.skill[s] : o.skill; return [0, 1, 2].includes(k) ? k : 1; });
   G.lineup = G.teams.map(t => t.spot.slice());
@@ -51852,6 +51878,14 @@ function scStart(opts) {
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
   GD.taker = S.taker;
   return G;
+}
+// the engine's random number (util.js's R, while a match is on): mulberry32, its state in G.rng (as util.js's engRng)
+function scRand() { const a = G.rng = (G.rng + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+// a match kept as plain JSON ({ G, L, GD }) is on the pitch again, and plays on exactly as it would have. '' or why not
+function scRestore(sn) {
+  if (!sn || !sn.G || !sn.L || !sn.GD || !sn.G.teams || !Number.isFinite(sn.G.rng)) return 'Not a kept match.';
+  G = sn.G; L = sn.L; GD = sn.GD; engRand = scRand;
+  return '';
 }
 function scGo(ph) {
   GD.ph = ph; GD.t = 0;
@@ -51940,8 +51974,9 @@ function scSetSpots(r) {
     L.pl.forEach((p, i) => { if (p.off || p.side === s || scIsGk(p)) return; const dx = to[i][0] - a.x, dy = to[i][1] - a.y, d = hyp(dx, dy); if (d < keep) { const k = d > .1 ? keep / d : 1; to[i] = [a.x + (d > .1 ? dx : -scDir(s)) * k, a.y + (d > .1 ? dy : 0) * k]; } });
   }
   // the taker at the ball, a stride behind it
-  const tp = L.pl[taker], back = r.k === 'throw' ? 0 : .9;
-  to[taker] = [a.x - scDir(s) * back * (r.k === 'corner' ? 0 : 1), a.y + (r.k === 'corner' ? Math.sign(a.y) * .8 : 0)];
+  // (inside the pitch, so the ball at their feet is too: a keeper on their own goal line, a thrower on the touchline)
+  const back = r.k === 'throw' ? 0 : .9;
+  to[taker] = [clamp(a.x - scDir(s) * back * (r.k === 'corner' ? 0 : 1), .6, L0 - .6), clamp(a.y + (r.k === 'corner' ? -Math.sign(a.y) * .6 : 0), -hw + .6, hw - .6)];
   for (const t of to) { t[0] = clamp(t[0], -1, L0 + 1); t[1] = clamp(t[1], -hw - 1, hw + 1); }
   return { to, taker };
 }
@@ -51959,6 +51994,8 @@ function scTakeNow(pk) {
   if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: SC_CHOICES[r.k].slice() }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
+  // (the taker faces into the pitch, so the ball at their feet is in it)
+  { const fx = SC_RULES.len / 2 - p.x, fy = -p.y, n = hyp(fx, fy) || 1; p.fx = fx / n; p.fy = fy / n; }
   scGain(h, 'restart'); L.ball.x = r.at.x; L.ball.y = r.at.y;
   scGo('live');
   const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === s && !L.pl[j].off);
@@ -52064,7 +52101,7 @@ function scEndMatch() {
 }
 function scSummary() {
   const c = a => a.slice();
-  return { score: G.score.slice(), teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
+  return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
     corners: c(G.corners), offsides: c(G.offs), passes: c(G.passes), passTry: c(G.passTry), through: c(G.through), crosses: c(G.crosses), headers: c(G.headers), og: c(G.og),
     poss: G.possT.map(t => Math.round(t)), taken: Object.assign({}, G.taken), on: G.on.slice(), goals: G.log.filter(e => e.k === 'goal').map(e => Object.assign({}, e)),
@@ -52670,7 +52707,10 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    waiting: { k, opts }), choose({ pick, pow }) ('' or why not), choices (SC_CHOICES); the penalty and the shoot-out
    (pen: SC_PEN; so: the shoot-out's beat, { cur, wait: 'kick' | 'dive' | null, last }), soPick({ aim, pow } | { dive,
    early }), swipe(dx, dy); show, hide, on, pause, paused, speed and render drive the canvas; scr(x, y, z) is where a
-   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play). */
+   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play).
+   Phase 1's review: G.rng is the random stream's state (so a match kept as plain JSON plays on exactly), restore({ G, L,
+   GD }) puts a kept match back on the pitch ('' or why not; phase 5's save and resume builds on it); summary() has the
+   result's score (a short side's award) and played (the score as it stood, or null). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -52697,7 +52737,7 @@ return {
   get so() { return GD && GD.so ? JSON.parse(JSON.stringify({ cur: GD.so.cur, wait: GD.so.wait, last: GD.so.last })) : null; }, soPick: o => scSoPick(o), swipe: (dx, dy) => scSwipe(dx, dy),
   get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
   render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
-  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'),
+  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'), restore: sn => scRestore(sn),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
 
