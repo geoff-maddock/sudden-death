@@ -82,8 +82,11 @@ async def main():
         # Anvil Ring a boxing card, in test/realm_ring_cup.py, and one at the Charter Court a basketball game, in
         # test/realm_court_cup.py, one at the Pond Rink a hockey game, in test/realm_rink_kettle.py, and one at Mossgate
         # Links a golf match, in test/realm_links_cup.py, and one at the Tilting Lists a jousting match, in
-        # test/realm_lists_game.py; each has its own engine and its own card)
+        # test/realm_lists_game.py, and one at the Hoarfrost Pitch a soccer match, in test/realm_pitch_cup.py; each has its own engine and its own card)
+        # Since soccer (#122) every ground but the Ballpark has its own engine, so the card match's fixture is tested at the
+        # Hoarfrost Pitch with soccer's own fixture row turned off for this page (W_SCFIX.g), leaving the card game's row.
         OWN = "['g_bowl', 'g_ring', 'g_court', 'g_rink', 'g_links', 'g_lanes', 'g_shed', 'g_lists']"
+        await pg.evaluate("W_SCFIX.g = null")
         mine = await pg.evaluate(f"""(() => {{ const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me'), own = {OWN};
           if (own.includes(f.g)) f.g = W_GRDS.find(g => !own.includes(g.id) && g.sport !== 'baseball').id; return wMyFixture(); }})()""")
         # (another card ground if there is one; since jousting, the sheet is the only one, so any other ground: its card
@@ -97,7 +100,7 @@ async def main():
         at = await pg.evaluate(ENTER + f"('{mine['g']}')")
         await pg.evaluate(f"(() => {{ const id = 'gk_' + '{mine['g']}'.slice(2), r = wSay(id, 'game'); wRunAct(r.act, id); }})()")
         card = await pg.evaluate("({ fix: !!document.querySelector('[data-gfix]') && !document.querySelector('[data-gfix]').disabled, rows: document.querySelectorAll('#modalBox .wbcl').length, text: document.getElementById('modalBox').textContent })")
-        check(at == mine['g'] and card['fix'] and card['rows'] == 3, 'at the fixture\'s ground, the keeper\'s card has a League fixture row as well as Friendly and Challenge', card)
+        check(at == mine['g'] and card['fix'] and card['rows'] == (4 if mine['g'] == 'g_sheet' else 3), 'at the fixture\'s ground, the keeper\'s card has a League fixture row as well as Friendly and Challenge (and, at the Pitch, the exhibition)', card)
         await pg.screenshot(path='/tmp/realm-fixtures-card.png')
         L0 = await pg.evaluate(f"({{ me: wLeague().me, club: wLeague().table['{mine['club']}'], fans: RUN.fans || 0, h2h: (WG.h2h || {{}})['{mine['club']}'] || null }})")
         await pg.click('[data-gfix]')
