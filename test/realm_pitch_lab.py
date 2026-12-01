@@ -5,6 +5,7 @@
   python3 test/realm_pitch_lab.py 300 '' tiers,gaps   only some parts (tiers, gaps, skills, powers, forms, tacs, subs, ground,
                                                       kits, callups, cups, exhib, single, umbral)
   python3 test/realm_pitch_lab.py 100 '' single goblin,phoenix   only those kinds' rows of single
+  python3 test/realm_pitch_lab.py 400 'PLAB_OFF = 5000' single behemoth   single on another set of seeds
   python3 test/realm_pitch_lab.py 2 '' smoke          two matches of a few parts: a quick look that the lab still runs
 
 Every match is the soccer engine played to a result, headless (wSC.simMatch), as Simulate plays it: the standard match
@@ -118,7 +119,7 @@ window.PLAB = {
   single(i, k, pw) {
     const T = wPitchTeams(), A = JSON.parse(JSON.stringify(T[0])), B = JSON.parse(JSON.stringify(T[1]));
     A.roster.forEach(p => { p.pw = null; }); A.roster[9] = { n: 'Carrier', kind: k, num: 10, pw };
-    const t0 = performance.now(), g = wSC.simMatch({ teams: [A, B], skill: [1, 1], mins: wSC.rules.mins, offside: true, powers: [true, false], ground: false, seed: 70000 + i });
+    const t0 = performance.now(), g = wSC.simMatch({ teams: [A, B], skill: [1, 1], mins: wSC.rules.mins, offside: true, powers: [true, false], ground: false, seed: 70000 + (window.PLAB_OFF || 0) + i });
     return PLAB.row(g, t0);
   },
 };

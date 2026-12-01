@@ -1984,7 +1984,18 @@ The safe pass is the strongest single thing a power can do on this pitch (a pass
 going), and it was the stars' strongest. Tentacle Pass stays the strongest power alone: the Kraken is the best keeper
 there is and the coach puts it in goal, where its passing power is nearly all it brings to the side's play, and cut to
 -0.07 alone its star fell to 3.6 points over the control in the stars lab. Two of its own keeper's powers grew instead
-(Eight Arms in Goal: save 0.25 to 0.32; From the Depths: cut 0.08 to 0.12). The Behemoth, a back line player whose side-wide Landslide was most of what it brought, has its other attacking power and its curse grown instead (Rockfall: shots +0.04 to +0.07, now +13.3 points and +0.51 goals alone; Stomp: legs 0.82 to 0.74, +10.7 and +0.18). Boulder Wall reads +19 points with +0.52 goals: over the lab's win flag, under its goal one, and it was so before; left as it is. The league kinds' powers alone run from
+(Eight Arms in Goal: save 0.25 to 0.32; From the Depths: cut 0.08 to 0.12). The Behemoth, a back line player whose side-wide Landslide was most of what it brought, has its other attacking power and its curse grown instead (Rockfall: shots +0.04 to +0.07, now +13.3 points and +0.51 goals alone; Stomp: legs 0.82 to 0.74, +10.7 and +0.18). Boulder Wall read +19 points and +0.52 goals on the lab's seeds and +19.0 and +0.66 on a second set (400, the seeds 5,000 on, `PLAB_OFF = 5000`): over both flags. Trimmed (phase 13's review) from a block of 0.4 and save +0.15 to 0.25 and +0.08, with the Behemoth's touch and passing a point higher (7 and 7) so its star keeps its lead:
+
+| the Behemoth's powers alone (400 a row) | the lab's seeds | the second set |
+|---|---|---|
+| (none) | 58.0% | 60.8% |
+| Landslide (slow 0.94) | +13.0 points, +0.42 goals | +11.2, +0.51 |
+| Rockfall (shots +0.07) | +12.5, +0.72 | +8.2, +0.49 |
+| Boulder Wall (block 0.25, save +0.08) | +11.0, +0.42 | +9.7, +0.45 |
+| Stomp | +5.2, +0.24 | +1.5, +0.11 |
+| Earthquake | +2.5, +0.17 | +2.7, +0.08 |
+
+Rockfall reads over the goal flag on the lab's seeds and under it on the second set (+0.69 and +0.36 at +0.06, where the Behemoth fell behind the control in one stars run, 44.0 to 45.3%); kept at +0.07, the borderline power of the Behemoth's set. Stars lab after (300, two runs): control 46.7 / 46.7%, Behemoth 54.0 / 52.0%, every star ahead in both (Phoenix 58.0 / 57.0, Kraken 56.0 / 50.7, Djinn 58.3 / 60.7, Hydra 54.3 / 61.3, Frost Wyrm 61.0 / 58.0). The league kinds' powers alone run from
 about -0.2 to +0.5 goals a match. Thrall (the vampire's curse) read -0.18 at 300, within about one noise of nothing.
 
 **The superstars** (`python3 test/realm_stars_lab.py 300 '' sc`, against the control's ordinary player; their tier 2

@@ -18,8 +18,8 @@
    Tips. TIPS.w_pitch once your team can play soccer (W_PCU.minOwn players of your own), TIPS.w_fboot once you have won
    a soccer match, TIPS.w_pitchplay the first time you play a match of your own by hand.
    Medals, on SD's ACH, from matches from the world (exhibitions and the wall don't count; a conceded one doesn't):
-   soccer matches won (realmPitchWins), Frost Boots (realmFrostBoots), hat-tricks by one of your eleven
-   (realmScHatTricks), clean sheets (realmCleanSheets: they score nothing, whoever wins the shoot-out), shoot-outs won
+   soccer matches won (realmPitchWins), Frost Boots (realmFrostBoots), hat-tricks by one of your own players (a call-up's
+   don't count: the match's own lines, WG.scg.games[0].line, as hockey's medal reads them) (realmScHatTricks), clean sheets (realmCleanSheets: they score nothing, whoever wins the shoot-out), shoot-outs won
    (realmShootouts) and goals of yours at the end of a move of ten passes or more (realmTenPassGoals: the goal's log
    line keeps its move, the engine's own count of completed passes).
    The Quick start: soccer's four steps (on the ball, the shot, without it, the shoot-out; the screenshots from
@@ -122,7 +122,8 @@ wPitchSettle = function (sum) {
   if (S.win === 0) achAdd('realmPitchWins', 1);
   if (S.win === 0 && S.by === 'so') achAdd('realmShootouts', 1);
   if (sc[1] === 0) achAdd('realmCleanSheets', 1);
-  const hat = ((S.box && S.box[0]) || []).filter(r => (r.g || 0) >= 3).length; if (hat) achAdd('realmScHatTricks', hat);
+  // (a hat-trick is one of your own players': the match's own lines, as hockey's medal reads them; a call-up has none)
+  const L = (WG.scg && WG.scg.games[0] && WG.scg.games[0].line) || {}, hat = Object.values(L).filter(r => (r.g || 0) >= 3).length; if (hat) achAdd('realmScHatTricks', hat);
   const ten = (S.goals || []).filter(g => g.side === 0 && !g.own && (g.move || 0) >= 10).length; if (ten) achAdd('realmTenPassGoals', ten);
   return m;
 };

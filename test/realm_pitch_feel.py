@@ -54,19 +54,21 @@ async def main():
         # ---------- sound: a whole match, watched ----------
         s = await pg.evaluate("""(() => { SET.sfx = true; let crowd = 0; const c0 = sfx.crowd; sfx.crowd = () => { crowd++; };
           W_PITCH_MODE = 'watch'; wPitchGame({ seed: 7, mode: 'watch' }); wSC.pause(false); __snd.length = 0; const ticks = __run(); wSC.pause(true);
-          const G = wSC.G, a = __snd.slice(), goals = G.log.filter(e => e.k === 'goal'), fouls = G.fouls[0] + G.fouls[1], offs = G.offsides ? G.offsides[0] + G.offsides[1] : 0;
+          const G = wSC.G, a = __snd.slice(), goals = G.log.filter(e => e.k === 'goal'), fouls = G.fouls[0] + G.fouls[1], offs = G.offs[0] + G.offs[1], breaks = G.log.filter(e => e.k === 'half' || e.k === 'et').length;
           sfx.crowd = c0;
           return { view: UI.view, over: !!G.over, ticks, passes: G.passTry[0] + G.passTry[1], pass: __count(a, 'noise', 220), shots: G.shots[0] + G.shots[1], so: G.so ? 1 : 0, shot: __count(a, 'noise', 260),
             goals: goals.length, mine: goals.filter(e => e.side === 0).length, theirs: goals.filter(e => e.side === 1).length, net: __count(a, 'noise', 3200), groans: __count(a, 'noise', 480),
-            whistle: __count(a, 'tone', 2900), fouls, offs, et: !!G.et || G.half >= 3, bell: __count(a, 'tone', 330), crowd }; })()""")
+            whistle: __count(a, 'tone', 2900), fouls, offs, breaks, et: !!G.et || G.half >= 3, bell: __count(a, 'tone', 330), crowd }; })()""")
         check(s['view'] == 'pitch' and s['over'] and s['pass'] >= .8 * s['passes'] and s['pass'] <= s['passes'] and s['passes'] > 40, 'at the Pitch with Sound effects on: a thump for every pass struck', s)
         check(s['shot'] >= s['shots'] and s['net'] == s['goals'], 'a harder thump for every shot (and each kick of a shoot-out), the swish of the net for every goal', s)
-        check(s['whistle'] >= s['fouls'] + 2 + 3 and s['bell'] == 4, 'the whistle for fouls and offsides, two blasts at half time, three at full time; the abbey bell at half time and at full time', s)
+        check(s['whistle'] == s['fouls'] + s['offs'] + 2 * (2 if s['et'] else 1) + 3 and s['bell'] == 4, 'the whistle for fouls and offsides, two blasts at half time, three at full time; the abbey bell at half time and at full time', s)
         check(s['groans'] == s['theirs'] and s['crowd'] >= s['mine'] + 1, 'the terrace roars for a goal of yours and groans at theirs, and roars at the end of a match watched', s)
         off = await pg.evaluate("""(() => { const out = {}; SET.sfx = false; wPitchGame({ seed: 8, mode: 'watch' }); wSC.pause(false); __snd.length = 0; __run(4000); out.off = __snd.length;
           SET.sfx = true; LAB = true; wPitchGame({ seed: 8, mode: 'watch' }); wSC.pause(false); __snd.length = 0; __run(4000); out.lab = __snd.length; LAB = false;
-          wPitchGame({ seed: 8, mode: 'watch' }); wSC.pause(false); __snd.length = 0; __run(4000); out.on = __snd.length; wSC.pause(true); SET.sfx = false; return out; })()""")
-        check(off['off'] == 0 and off['lab'] == 0 and off['on'] > 0, 'Sound effects off, or in LAB (the bots): nothing at all', off)
+          wPitchGame({ seed: 8, mode: 'watch' }); wSC.pause(false); __snd.length = 0; __run(4000); out.on = __snd.length;
+          // (off the Pitch view: a match still on the engine, and nothing heard)
+          const v0 = UI.view; UI.view = 'world'; __snd.length = 0; __run(4000); wSC.onEv({ k: 'shot' }); wSC.onEv({ k: 'goal', side: 0 }); out.away = __snd.length; UI.view = v0; wSC.pause(true); SET.sfx = false; return out; })()""")
+        check(off['off'] == 0 and off['lab'] == 0 and off['on'] > 0 and off['away'] == 0, 'Sound effects off, in LAB (the bots), or off the Pitch view: nothing at all', off)
         yd = await pg.evaluate("""(() => { SET.sfx = true; let crowd = 0; const c0 = sfx.crowd; sfx.crowd = () => { crowd++; }; wPitchPractice(); wSC.pause(true); __snd.length = 0;
           const yard = !!wSC.G.yard; wSC.onEv({ k: 'foul' }); wSC.onEv({ k: 'shot' }); wSC.onEv({ k: 'goal', side: 0 }); const a = __snd.slice(); sfx.crowd = c0; SET.sfx = false; WSC = null; wLeavePitch();
           return { yard, whistle: __count(a, 'tone', 2900), shot: __count(a, 'noise', 260), net: __count(a, 'noise', 3200), crowd }; })()""")
@@ -95,13 +97,18 @@ async def main():
         check(len(mv['moves']) >= 6 and all(isinstance(m, int) and m >= 0 for m in mv['moves']) and any(m > 0 for m in mv['moves']), 'a goal\'s log line keeps the move it ended (its completed passes)', mv)
         m = await pg.evaluate("""(() => { const st0 = Object.assign({}, ACHS.stats), sim0 = wSC.simMatch, d = k => (ACHS.stats[k] || 0) - (st0[k] || 0);
           // (a 3-0 win: a hat-trick, a clean sheet and a goal from a move of ten passes; then a 1-1 won in the shoot-out)
-          wSC.simMatch = o => { const g = sim0(o); g.win = 0; g.score = [3, 0]; g.by = 'full'; g.box[0][0].g = 3; g.goals = [{ k: 'goal', side: 0, ri: 0, min: 10, move: 11 }, { k: 'goal', side: 0, ri: 0, min: 50, move: 2 }, { k: 'goal', side: 0, ri: 0, min: 80 }]; return g; };
+          // (the hat-trick: one of your own players, by the match's ids; a call-up's three are checked below)
+          const own = g => { const ids = WG.scg.live.world.ids; return g.box[0].find(r => typeof ids[r.ri] === 'number'); }, cu = g => { const ids = WG.scg.live.world.ids; return g.box[0].find(r => ids[r.ri] == null); };
+          wSC.simMatch = o => { const g = sim0(o); g.win = 0; g.score = [3, 0]; g.by = 'full'; g.box[0].forEach(x => { x.g = 0; }); own(g).g = 3; g.goals = [{ k: 'goal', side: 0, ri: 0, min: 10, move: 11 }, { k: 'goal', side: 0, ri: 0, min: 50, move: 2 }, { k: 'goal', side: 0, ri: 0, min: 80 }]; return g; };
           wScg().met = {}; const r1 = wStartPitch({ club: 'local', how: 'sim' });
           wSC.simMatch = o => { const g = sim0(o); g.win = 0; g.score = [1, 1]; g.by = 'so'; g.so = [4, 3]; g.box[0].forEach(x => { x.g = Math.min(x.g || 0, 1); }); g.goals = [{ k: 'goal', side: 0, ri: 1, min: 20, move: 3 }, { k: 'goal', side: 1, ri: 2, min: 60, move: 12 }]; return g; };
-          WG.dayAbs++; wScg().met = {}; const r2 = wStartPitch({ club: 'local', how: 'sim' }); wSC.simMatch = sim0;
-          return { r: [r1, r2], wins: d('realmPitchWins'), hat: d('realmScHatTricks'), clean: d('realmCleanSheets'), ten: d('realmTenPassGoals'), so: d('realmShootouts') }; })()""")
+          WG.dayAbs++; wScg().met = {}; const r2 = wStartPitch({ club: 'local', how: 'sim' });
+          const hat0 = d('realmScHatTricks'); let hasCu = false;
+          wSC.simMatch = o => { const g = sim0(o); g.win = 0; g.score = [3, 1]; g.by = 'full'; g.box[0].forEach(x => { x.g = 0; }); const c = cu(g); hasCu = !!c; if (c) c.g = 3; g.goals = []; return g; };
+          WG.dayAbs++; wScg().met = {}; const r3 = wStartPitch({ club: 'local', how: 'sim' }); wSC.simMatch = sim0;
+          return { r: [r1, r2, r3], wins: d('realmPitchWins'), hat: hat0, cuHat: d('realmScHatTricks') - hat0, hasCu, clean: d('realmCleanSheets'), ten: d('realmTenPassGoals'), so: d('realmShootouts') }; })()""")
         await pg.evaluate(CLOSE_ALL)
-        check(m == {'r': ['', ''], 'wins': 2, 'hat': 1, 'clean': 1, 'ten': 1, 'so': 1}, 'wins from the world: each win, a hat-trick, a clean sheet, a goal from a move of ten passes (theirs doesn\'t count) and a shoot-out won, each counted', m)
+        check(m == {'r': ['', '', ''], 'wins': 3, 'hat': 1, 'cuHat': 0, 'hasCu': True, 'clean': 1, 'ten': 1, 'so': 1}, 'wins from the world: each win, a hat-trick by one of your own (a call-up\'s three earn nothing), a clean sheet, a goal from a move of ten passes (theirs doesn\'t count) and a shoot-out won, each counted', m)
         cd = await pg.evaluate("""(() => { const st0 = Object.assign({}, ACHS.stats), keys = ['realmPitchWins', 'realmScHatTricks', 'realmCleanSheets', 'realmTenPassGoals', 'realmShootouts'];
           WG.dayAbs++; wScg().met = {}; W_PITCH_MODE = 'manage'; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true);
           const s = wSC.summary(); s.win = 0; s.score = [0, 0]; s.text = 'conceded'; wPitchSettle(s); WSC = null; wLeavePitch();

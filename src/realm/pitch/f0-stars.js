@@ -30,11 +30,11 @@ scPowAdd('kraken',
 // The Behemoth: a wall that moves, the biggest thing on the pitch, every header its own; no feet. It plays at the back,
 // so its powers are the side's: the ground slides under them, every ball in the air is yours, the wall in its lane.
 // Earthquake: the pitch heaves under the other side.
-SC_KIND.behemoth = [5, 6, 6, 6, 9, 12, 12, 8, 11]; SC_SIZE.behemoth = 1.7; SC_NERVE.behemoth = .9;
+SC_KIND.behemoth = [5, 7, 7, 6, 9, 12, 12, 8, 11]; SC_SIZE.behemoth = 1.7; SC_NERVE.behemoth = .9;
 scPowAdd('behemoth',
   [scPw('landslidesc', 'Landslide', 'The pitch slides under the other side as yours goes forward: they are slower.', { fx: { slow: .94 } }),
     scPw('rockfallsc', 'Rockfall', 'Every ball in the air is your side\'s, and every shot comes down like rock: headers won far more, shots harder to keep out.', { fx: { head: 1.5, shot: .07 } })],
-  [scPw('boulderwallsc', 'Boulder Wall', 'A wall that moves: a shot through its lane hits it, every time, and their shots go in far less.', { me: { block: .4 }, fx: { save: .15 } }),
+  [scPw('boulderwallsc', 'Boulder Wall', 'A wall that moves: a shot through its lane hits it, every time, and their shots go in far less.', { me: { block: .25 }, fx: { save: .08 } }),
     scPw('stompsc', 'Stomp', 'A curse: the ground shakes under the player they mark, heavy legs until half time.', { curse: { w: 'heavy ground', fx: { spd: .74 } } })],
   scUl('earthquakesc', 'Earthquake', 'The pitch heaves under the other side: they are far slower.', { slow: .7 }), SC_POWK.star);
 
