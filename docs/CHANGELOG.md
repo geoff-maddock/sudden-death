@@ -17,7 +17,7 @@ Milestones from development, newest first. The game was built in claude.ai and p
 - **Bowling's wins count again.** Matches played by hand or managed were all recorded as losses; wins, the Gutter Cup, fixtures, medals and the Umbral's bowling piece now count right.
 - **Each ground's own music** on its match screen, calm before the match and lifting at a knockdown's count or the tilt for the crown.
 - **An older Umbral counts nine pieces** of the Seal, and says so everywhere; a new journey says ten.
-- **Every jousting mount is the best pick somewhere:** the Charger, the Destrier and the Courser each have a heat they suit.
+- **Every jousting mount is the best pick somewhere:** the Charger for a steady lance in a short heat, the Destrier for a lance that sways, and the Courser for a good rider in a long heat (it sways less the better its rider, and hits a little softer).
 
 ## Jousting at the Tilting Lists (the Realm's ninth engine)
 - **A tourney:** two clubs, two riders and two squires each, two heats of three courses (five in Settings), a lance broken on the shield or body for 1, on the helm for 2, an unhorsing for 3, and a tilt for the crown when it's level.

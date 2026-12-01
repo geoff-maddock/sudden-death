@@ -2,10 +2,16 @@
 Builds dist/realm.html, injects test/fixtures/realm_tiles.js only if the real DB/MAPS are not there yet, and asserts:
 no page errors or __sdErrs, every DB.tiles code draws visible pixels, and a cached world repaint is at least twice as fast as one with the cache cleared.
 Screenshots go to /tmp/realm-*.png."""
-import asyncio, os, subprocess, sys, base64
+import asyncio, json, os, subprocess, sys, base64
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 from paths import REALM_URL, REALM_BUILD
 from playwright.async_api import async_playwright
+
+FAILS = []
+def check(ok, what, detail=None):
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:600]))
+    if not ok: FAILS.append(what)
+    return ok
 
 HELPERS = r"""
 window.__wt = {
@@ -98,8 +104,9 @@ async def main():
             await pg.add_script_tag(path=os.path.join(ROOT, 'test/fixtures/realm_tiles.js'))
         print('data:', 'real DB/MAPS' if real else 'fixture')
         await pg.add_script_tag(content=HELPERS)
-        assert await pg.evaluate("typeof wDrawMap === 'function' && typeof wInvalidate === 'function' && typeof wDrawActor === 'function' && WTILE === 32"), 'renderer API missing'
-        assert await pg.evaluate("['plains','bloom','tide','ember','rime'].every(r => WINK[r] && WINK[r].paper && WINK[r].ink && WINK[r].accent && WINK[r].under)"), 'WINK palettes incomplete'
+        if not check(await pg.evaluate("typeof wDrawMap === 'function' && typeof wInvalidate === 'function' && typeof wDrawActor === 'function' && WTILE === 32"), 'the renderer API is there (wDrawMap, wInvalidate, wDrawActor, 32-pixel tiles)'):
+            await b.close(); print('errors:', FAILS); sys.exit(1)
+        check(await pg.evaluate("['plains','bloom','tide','ember','rime'].every(r => WINK[r] && WINK[r].paper && WINK[r].ink && WINK[r].accent && WINK[r].under)"), 'every region has its ink palette (paper, ink, accent, under)')
 
         # 1. contact sheets: every code in every region palette, plus a dungeon variant
         for reg in ['plains', 'bloom', 'tide', 'ember', 'rime']:
@@ -143,11 +150,9 @@ async def main():
           wInvalidate('world'); __wt.view('world', 18, 67, 1200, 800, 2); const a = __wt.png();
           wInvalidate('world'); for (const [x, y] of [[90, 10], [70, 40], [48, 36], [5, 60]]) __wt.view('world', x, y, 1200, 800, 2);
           __wt.view('world', 18, 67, 1200, 800, 2); return a === __wt.png(); })()""")
-        print('chunk cache order-independent:', same)
 
         # 5. every tile code draws something
         bad = await pg.evaluate('__wt.blankCheck()')
-        print('blank tiles:', bad or 'none')
 
         # 6. frame time: a cached world repaint, camera drifting inside already-built chunks
         perf = await pg.evaluate("""(() => {
@@ -172,16 +177,16 @@ async def main():
         })()""")
         print('frame ms (1200x800 at dpr %s): avg %.2f, median %.2f, p95 %.2f; night avg %.2f; uncached median %.2f (%.1fx)' % (perf['dpr'], perf['avg'], perf['median'], perf['p95'], perf['night'], perf['uncached'], perf['uncached'] / max(perf['median'], 0.01)))
         sd_errs = await pg.evaluate('window.__sdErrs || []')
-        print('errors:', errs, sd_errs)
         await b.close()
-    assert not errs, f'page errors: {errs}'
-    assert not sd_errs, f'__sdErrs: {sd_errs}'
-    assert not bad, f'tiles that drew nothing useful: {bad}'
-    assert same, 'world rendering depends on the order chunks were cached in'
+    check(not errs, 'no page errors', errs[:10])
+    check(not sd_errs, "no errors caught by the game's own handler (window.__sdErrs)", sd_errs)
+    check(not bad, 'every tile code draws something', bad)
+    check(same, 'the world draws the same whatever order its chunks were cached in')
     # (against the same repaint with the cache cleared, on the same machine: a fixed number of milliseconds failed on CI's
     # runners, which draw without a graphics card and are slower for every frame, cache or no cache; a lost or broken
     # cache makes the cached frames as slow as the uncached ones, which this still catches anywhere)
-    assert perf['median'] * 2 < perf['uncached'], f"cached world repaint isn't faster than an uncached one: median {perf['median']:.2f} ms against {perf['uncached']:.2f} uncached"
-    print('OK')
+    check(perf['median'] * 2 < perf['uncached'], f"a cached world repaint is at least twice as fast as one with the cache cleared ({perf['median']:.2f} ms against {perf['uncached']:.2f})", perf)
+    print('errors:', FAILS)
+    sys.exit(1 if FAILS else 0)
 
 asyncio.run(main())

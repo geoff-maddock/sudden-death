@@ -3401,7 +3401,7 @@ const foeHurt = () => alive().slice().sort((a, b) => (b.max - b.hp) - (a.max - a
 // a rival pet's hit: plain damage, not an attack (no gear, Spikes, Seeing Red or score is set off by it, nor your
 // pet's answers to an attack), though a big one spooks your pet as any big hit does
 const foeHit = n => { const t = hurtPlayer(n, null, { plain: 1 }); petSpook(t); return t; };
-// its debuff: Weak and Vulnerable laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
+// its debuff: Weak and Exposed laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
 // so they get that turn back
 const foeDeb = (k, n) => debuffP(k, n + ((k === 'weak' || k === 'vuln') && B.foePet && B.foePet.atEnd ? 1 : 0));
 const FOE_PETS = {
@@ -3412,11 +3412,11 @@ const FOE_PETS = {
   wisp: { n: 'Will-o\'-Wisp', from: 'will-o\'-wisp', el: 'aether', club: 'mirewood',
     trait: { d: 'You start each match Weak 1.', on: { fightStart: () => foeDeb('weak', 1) } },
     power: { d: 'At the end of each of your turns, it mends their most hurt player by 3.', on: { turnEnd: () => { const e = foeHurt(); if (e && e.hp < e.max) { const h = Math.min(3, e.max - e.hp); e.hp += h; foeSay(`mends ${e.n} by ${h}.`); } } } },
-    trick: { n: 'Lure', d: 'You are Vulnerable 2, and have 1 less Stamina next turn.', when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
+    trick: { n: 'Lure', d: `You are ${ST.vuln.n} 2, and have 1 less Stamina next turn.`, when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
   shrieker: { n: 'Shrieker Sprout', from: 'shrieker', el: 'bloom', club: 'gallowmere',
     trait: { d: 'Every one of their players starts with 4 Block.', on: { fightStart: () => { for (const e of alive()) blockE(e, 4); } } },
     power: { d: 'The fourth card you play in a turn sets it off: you are Weak 1.', on: { cardPlayed: (c, p) => { if (B.cardsThisTurn === 4 && !p.t.shriek) { p.t.shriek = 1; foeSay('SHRIEKS.'); foeDeb('weak', 1); } } } },
-    trick: { n: 'Wail', d: 'You are Weak 2 and Vulnerable 2, and your pet is spooked.', when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
+    trick: { n: 'Wail', d: `You are ${ST.weak.n} 2 and ${ST.vuln.n} 2, and your pet is spooked.`, when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
   basilisk: { n: 'Basilisk Hatchling', from: 'basilisk', el: 'rime', club: 'cragspire',
     trait: { d: 'As each of your turns begins, their players gain 2 Block.', on: { turnStart: () => { for (const e of alive()) blockE(e, 2); } } },
     power: { d: 'Its first glare each match: you have 1 less Stamina next turn.', on: { turnEnd: (a, p) => { if (!p.f.glare && B.turn >= 2) { p.f.glare = 1; foeSay('glares.'); debuffP('drained', 1); } } } },

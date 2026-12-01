@@ -16,9 +16,9 @@
    engine of its own, and each engine's part takes this card's League fixture row over and plays the fixture in its
    own game (W_GFIX w46, W_BFIX w54, W_BKFIX w84, W_HKFIX w95, W_LKFIX w110, W_LNFIX w120, W_CRFIX w129, W_JTFIX w150,
    W_SCFIX w169); your fixture is never drawn at the Ballpark (wFixGround(a, true)). The card-match path here is kept
-   all the same, and must keep working: the realm bot plays it (test/realm_lab.js, groundMode: 'fixture', straight
-   through wStartGrd(id, 'fixture')), and a save made mid-fight in an older card fixture finishes through
-   W_ON_END.ground below. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
+   all the same, and must keep working, because a save made mid-fight in an older card fixture finishes through
+   W_ON_END.ground below. The realm bot can play it too, when asked (test/realm_lab.js with { grounds: true,
+   groundMode: 'fixture' }, straight through wStartGrd(id, 'fixture')); nothing runs it that way today. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
 
    The crowd. The fans at the grounds greet you by your place in the table, and the pre-game card at a ground says
    how the crowd takes you there.

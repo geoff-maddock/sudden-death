@@ -4070,7 +4070,7 @@ const foeHurt = () => alive().slice().sort((a, b) => (b.max - b.hp) - (a.max - a
 // a rival pet's hit: plain damage, not an attack (no gear, Spikes, Seeing Red or score is set off by it, nor your
 // pet's answers to an attack), though a big one spooks your pet as any big hit does
 const foeHit = n => { const t = hurtPlayer(n, null, { plain: 1 }); petSpook(t); return t; };
-// its debuff: Weak and Vulnerable laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
+// its debuff: Weak and Exposed laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
 // so they get that turn back
 const foeDeb = (k, n) => debuffP(k, n + ((k === 'weak' || k === 'vuln') && B.foePet && B.foePet.atEnd ? 1 : 0));
 const FOE_PETS = {
@@ -4081,11 +4081,11 @@ const FOE_PETS = {
   wisp: { n: 'Will-o\'-Wisp', from: 'will-o\'-wisp', el: 'aether', club: 'mirewood',
     trait: { d: 'You start each match Weak 1.', on: { fightStart: () => foeDeb('weak', 1) } },
     power: { d: 'At the end of each of your turns, it mends their most hurt player by 3.', on: { turnEnd: () => { const e = foeHurt(); if (e && e.hp < e.max) { const h = Math.min(3, e.max - e.hp); e.hp += h; foeSay(`mends ${e.n} by ${h}.`); } } } },
-    trick: { n: 'Lure', d: 'You are Vulnerable 2, and have 1 less Stamina next turn.', when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
+    trick: { n: 'Lure', d: `You are ${ST.vuln.n} 2, and have 1 less Stamina next turn.`, when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
   shrieker: { n: 'Shrieker Sprout', from: 'shrieker', el: 'bloom', club: 'gallowmere',
     trait: { d: 'Every one of their players starts with 4 Block.', on: { fightStart: () => { for (const e of alive()) blockE(e, 4); } } },
     power: { d: 'The fourth card you play in a turn sets it off: you are Weak 1.', on: { cardPlayed: (c, p) => { if (B.cardsThisTurn === 4 && !p.t.shriek) { p.t.shriek = 1; foeSay('SHRIEKS.'); foeDeb('weak', 1); } } } },
-    trick: { n: 'Wail', d: 'You are Weak 2 and Vulnerable 2, and your pet is spooked.', when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
+    trick: { n: 'Wail', d: `You are ${ST.weak.n} 2 and ${ST.vuln.n} 2, and your pet is spooked.`, when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
   basilisk: { n: 'Basilisk Hatchling', from: 'basilisk', el: 'rime', club: 'cragspire',
     trait: { d: 'As each of your turns begins, their players gain 2 Block.', on: { turnStart: () => { for (const e of alive()) blockE(e, 2); } } },
     power: { d: 'Its first glare each match: you have 1 less Stamina next turn.', on: { turnEnd: (a, p) => { if (!p.f.glare && B.turn >= 2) { p.f.glare = 1; foeSay('glares.'); debuffP('drained', 1); } } } },
@@ -56477,9 +56477,9 @@ WOBJ['!'] = (c, P, r, e) => {
    engine of its own, and each engine's part takes this card's League fixture row over and plays the fixture in its
    own game (W_GFIX w46, W_BFIX w54, W_BKFIX w84, W_HKFIX w95, W_LKFIX w110, W_LNFIX w120, W_CRFIX w129, W_JTFIX w150,
    W_SCFIX w169); your fixture is never drawn at the Ballpark (wFixGround(a, true)). The card-match path here is kept
-   all the same, and must keep working: the realm bot plays it (test/realm_lab.js, groundMode: 'fixture', straight
-   through wStartGrd(id, 'fixture')), and a save made mid-fight in an older card fixture finishes through
-   W_ON_END.ground below. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
+   all the same, and must keep working, because a save made mid-fight in an older card fixture finishes through
+   W_ON_END.ground below. The realm bot can play it too, when asked (test/realm_lab.js with { grounds: true,
+   groundMode: 'fixture' }, straight through wStartGrd(id, 'fixture')); nothing runs it that way today. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
 
    The crowd. The fans at the grounds greet you by your place in the table, and the pre-game card at a ground says
    how the crowd takes you there.
@@ -57383,16 +57383,16 @@ const W_CAPTAIN = {
   minotaur: { n: 'Stampede', d: '4 damage to every enemy at kickoff.', on: { fightStart: () => { for (const e of alive()) hurtEnemy(e, 4, { raw: true }); } } },
   troll:    { n: 'Thick Hide', d: 'Heal 1 HP at the end of every turn.', on: { turnEndHeal: () => healP(1) } },
   golem:    { n: 'Bedrock', d: '1 Dexterity at kickoff.', on: { fightStart: () => addSt(B.P, 'dex', 1) } },
-  harpy:    { n: 'Shriek', d: 'Every enemy starts Vulnerable for a turn.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
+  harpy:    { n: 'Shriek', d: `Every enemy starts ${ST.vuln.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
   elf:      { n: 'Light Feet', d: '4 Block at the start of each of the first three turns.', on: { turnStart: () => { if (B.turn <= 3) B.P.block += 4; } } },
   wraith:   { n: 'Dread', d: 'The toughest enemy starts Weak for two turns.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e) addSt(e, 'weak', 2); } } },
   vampire:  { n: 'Bloodthirst', d: 'Heal 3 HP whenever an enemy falls.', on: { enemyFalls: () => healP(3) } },
-  lich:     { n: 'Rot', d: 'Every enemy starts with 3 Poison.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
+  lich:     { n: 'Rot', d: `Every enemy starts with 3 ${ST.psn.n}.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
   zombie:   { n: 'Shamble', d: '2 Strength at the start of turn 3.', on: { turnStart: () => { if (B.turn === 3) addSt(B.P, 'str', 2); } } },
   gorgon:   { n: 'Stone Gaze', d: 'The toughest enemy starts Stunned: it loses its first turn.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e && !isBoss(e)) addSt(e, 'stun', 1); } } },
-  spider:   { n: 'Web', d: 'Every enemy starts with 1 Poison and Weak for a turn.', on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
+  spider:   { n: 'Web', d: `Every enemy starts with 1 ${ST.psn.n} and ${ST.weak.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
   skeleton: { n: 'Bone Armour', d: '2 Block at the start of every turn.', on: { turnStart: () => { B.P.block += 2; } } },
-  witch:    { n: 'Hex', d: 'One enemy starts Vulnerable for two turns.', on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
+  witch:    { n: 'Hex', d: `One enemy starts ${ST.vuln.n} for two turns.`, on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
 };
 const W_CAPT = { off: false };
 
@@ -57472,7 +57472,7 @@ const wW29RenderHelp = renderHelp;
 renderHelp = function () {
   wW29RenderHelp();
   const sec = $('wHelpTeam'); if (!sec || $('wHelpCaptain')) return;
-  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 Poison on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
+  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 ${ST.psn.n} on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
 };
 /* w30: weather (epic 2, phase 7). Loads after w29-captain.js; changes earlier parts only by reassignment (saved
    originals carry the wW30 prefix).

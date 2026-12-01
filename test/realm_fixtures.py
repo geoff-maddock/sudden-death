@@ -6,8 +6,9 @@
 # post the FIXTURES; the save keeps the draw; How to play says so; the audit is clean.
 # Your fixture here is w24's card match, the path players no longer reach: every ground but the Ballpark plays its
 # fixture in its own engine (each tested in that engine's own check, named below), and yours is never at the Ballpark.
-# The path is kept because the realm bot (test/realm_lab.js, groundMode: 'fixture') and an older save made mid-fight in
-# a card fixture still use it, so it is tested at the Hoarfrost Pitch with soccer's own fixture row switched off.
+# The path is kept because an older save made mid-fight in a card fixture finishes through it (and the realm bot can play
+# it when asked: test/realm_lab.js with grounds and groundMode 'fixture'), so it is tested at the Hoarfrost Pitch with
+# soccer's own fixture row switched off.
 # Asserts; exits nonzero on failure. Screenshots: /tmp/realm-fixtures-*.png.
 import asyncio, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -86,7 +87,7 @@ async def main():
         # Links a golf match, in test/realm_links_cup.py, and one at the Tilting Lists a jousting match, in
         # test/realm_lists_game.py, and one at the Hoarfrost Pitch a soccer match, in test/realm_pitch_cup.py; each has its own engine and its own card)
         # Since soccer (#122) every ground but the Ballpark has its own engine, so players never get the card match's
-        # fixture; it is kept for the realm bot and older mid-fight saves (w24's header), and tested here at the Hoarfrost
+        # fixture; it is kept for older mid-fight saves (w24's header), and tested here at the Hoarfrost
         # Pitch with soccer's own fixture row turned off for this page (W_SCFIX.g), leaving the card game's row.
         OWN = "['g_bowl', 'g_ring', 'g_court', 'g_rink', 'g_links', 'g_lanes', 'g_shed', 'g_lists']"
         await pg.evaluate("W_SCFIX.g = null")

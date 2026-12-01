@@ -98,6 +98,15 @@ async def main():
         check(await pg.evaluate("WG.captain") == cap, 'the save keeps the captain')
         help_ = await pg.evaluate("(() => { renderHelp(); const h = document.getElementById('wHelpCaptain'); return h ? h.textContent : ''; })()")
         check('captain' in help_ and 'Shield Wall' in help_, 'How to play explains the captain', help_)
+        # a status is named as the game names it (ST[k].n): Plague and Exposed, never Poison or Vulnerable, in the
+        # captains' bonuses, How to play, and the pets' and rival pets' words
+        st = await pg.evaluate("""(() => { renderHelp(); const words = [], say = (who, t) => { if (typeof t === 'string') words.push([who, t]); };
+          for (const k in W_CAPTAIN) say('captain ' + k, W_CAPTAIN[k].d); say('How to play', (document.getElementById('wHelpCaptain') || {}).textContent || '');
+          for (const T of [PETS, FOE_PETS]) for (const k in T) { const P = T[k]; say('pet ' + k, P.trait && P.trait.d); say('pet ' + k, P.trick && P.trick.d); for (const w of P.powers || []) say('pet ' + k, typeof w.d === 'function' ? w.d({ bond: 5 }) : w.d); }
+          const wrong = words.filter(([w, t]) => /\\b(Poison|Poisoned|Vulnerable)\\b/.test(t)).map(([w, t]) => w + ': ' + t);
+          const has = (k, ...n) => n.every(x => W_CAPTAIN[k].d.includes(x));
+          return { wrong, named: has('lich', ST.psn.n) && has('spider', ST.psn.n, ST.weak.n) && has('harpy', ST.vuln.n) && has('witch', ST.vuln.n) }; })()""")
+        check(not st['wrong'] and st['named'], 'the captains, How to play and the pets name each status as the game does (Plague, Exposed)', st)
         check(not errs and await pg.evaluate("window.__sdErrs.length === 0"), 'no page errors or drawing errors', errs + await pg.evaluate("window.__sdErrs"))
         await br.close()
     if FAILS:

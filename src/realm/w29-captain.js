@@ -20,16 +20,16 @@ const W_CAPTAIN = {
   minotaur: { n: 'Stampede', d: '4 damage to every enemy at kickoff.', on: { fightStart: () => { for (const e of alive()) hurtEnemy(e, 4, { raw: true }); } } },
   troll:    { n: 'Thick Hide', d: 'Heal 1 HP at the end of every turn.', on: { turnEndHeal: () => healP(1) } },
   golem:    { n: 'Bedrock', d: '1 Dexterity at kickoff.', on: { fightStart: () => addSt(B.P, 'dex', 1) } },
-  harpy:    { n: 'Shriek', d: 'Every enemy starts Vulnerable for a turn.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
+  harpy:    { n: 'Shriek', d: `Every enemy starts ${ST.vuln.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
   elf:      { n: 'Light Feet', d: '4 Block at the start of each of the first three turns.', on: { turnStart: () => { if (B.turn <= 3) B.P.block += 4; } } },
   wraith:   { n: 'Dread', d: 'The toughest enemy starts Weak for two turns.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e) addSt(e, 'weak', 2); } } },
   vampire:  { n: 'Bloodthirst', d: 'Heal 3 HP whenever an enemy falls.', on: { enemyFalls: () => healP(3) } },
-  lich:     { n: 'Rot', d: 'Every enemy starts with 3 Poison.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
+  lich:     { n: 'Rot', d: `Every enemy starts with 3 ${ST.psn.n}.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
   zombie:   { n: 'Shamble', d: '2 Strength at the start of turn 3.', on: { turnStart: () => { if (B.turn === 3) addSt(B.P, 'str', 2); } } },
   gorgon:   { n: 'Stone Gaze', d: 'The toughest enemy starts Stunned: it loses its first turn.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e && !isBoss(e)) addSt(e, 'stun', 1); } } },
-  spider:   { n: 'Web', d: 'Every enemy starts with 1 Poison and Weak for a turn.', on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
+  spider:   { n: 'Web', d: `Every enemy starts with 1 ${ST.psn.n} and ${ST.weak.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
   skeleton: { n: 'Bone Armour', d: '2 Block at the start of every turn.', on: { turnStart: () => { B.P.block += 2; } } },
-  witch:    { n: 'Hex', d: 'One enemy starts Vulnerable for two turns.', on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
+  witch:    { n: 'Hex', d: `One enemy starts ${ST.vuln.n} for two turns.`, on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
 };
 const W_CAPT = { off: false };
 
@@ -109,5 +109,5 @@ const wW29RenderHelp = renderHelp;
 renderHelp = function () {
   wW29RenderHelp();
   const sec = $('wHelpTeam'); if (!sec || $('wHelpCaptain')) return;
-  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 Poison on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
+  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 ${ST.psn.n} on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
 };

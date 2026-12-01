@@ -323,10 +323,12 @@ async def live_checks(pg):
     check(cap['live'] <= cap['cap'], 'the bed never goes over its cap of live voices', cap)
     check(await pg.evaluate("WAMB.peak <= W_AMB.voices"), 'nor did it while playing', await pg.evaluate("[WAMB.peak, W_AMB.voices]"))
     # after the tab slept for an hour: the plan picks up where it was, in one step, and nothing plays late
-    # (every event played is watched, grains too: the log keeps no grains, so a grain due first was once read as a miss)
+    # (every event played is watched, grains too: the log keeps no grains, so a grain due first was once read as a miss;
+    # late is read on the plan's clock after the tick, WAMB.t0 + e.t: the time an event is played at is never earlier
+    # than now, so a backlog left behind would only show there)
     cu = await pg.evaluate("""(() => { const ev = WAMB.ev, got = [], play = wAmbPlay; wAmbPlay = (c, e, at) => { got.push({ e, at }); return play(c, e, at); };
       WAMB.t0 -= 3600; const now = SND.ctx.currentTime, t = performance.now(); try { wAmbTick(); } finally { wAmbPlay = play; }
-      return { first: got.length ? got[0].e === ev : false, k: ev && ev.k, n: got.length, late: got.filter(g => g.at < now - W_AMB.late).length, at: got.length ? got[0].at - now : null, ms: performance.now() - t, live: WAMB.live, cap: W_AMB.voices }; })()""")
+      return { first: got.length ? got[0].e === ev : false, k: ev && ev.k, n: got.length, late: got.filter(g => WAMB.t0 + g.e.t < now - W_AMB.late).length, at: got.length ? got[0].at - now : null, ms: performance.now() - t, live: WAMB.live, cap: W_AMB.voices }; })()""")
     check(cu['first'] and cu['at'] is not None and cu['at'] <= .05 and cu['late'] == 0 and cu['n'] < 30 and cu['ms'] < 50 and cu['live'] <= cu['cap'], 'after an hour asleep, the plan picks up where it was, at once, and nothing bursts out', cu)
     st = await pg.evaluate("""(() => { const n0 = WAMB.log.length; WAMB.t0 -= 2.5; const now = SND.ctx.currentTime; wAmbTick();
       const got = WAMB.log.slice(n0), late = e => WAMB.t0 + e.t < now - W_AMB.late;
