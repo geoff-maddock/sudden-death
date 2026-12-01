@@ -96,7 +96,9 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' else None)
         await pg.goto(REALM_URL)
-        await pg.wait_for_timeout(500)
+        # (the title up, the fonts in and two frames drawn: boot's own errors, the title's frame and fonts-loaded among them, are caught)
+        await pg.wait_for_function("typeof UI !== 'undefined' && UI.screen === 'title' && !!document.getElementById('bNew')")
+        await pg.evaluate("document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
         # the real maps exist only once w2 has built them
         await pg.evaluate("typeof buildAllMaps === 'function' && !(MAPS.world) && buildAllMaps()")
         real =await pg.evaluate("typeof DB !== 'undefined' && typeof MAPS !== 'undefined' && !!(MAPS.world)")

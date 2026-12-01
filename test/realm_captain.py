@@ -100,12 +100,17 @@ async def main():
         check('captain' in help_ and 'Shield Wall' in help_, 'How to play explains the captain', help_)
         # a status is named as the game names it (ST[k].n): Plague and Exposed, never Poison or Vulnerable, in the
         # captains' bonuses, How to play, and the pets' and rival pets' words
-        st = await pg.evaluate("""(() => { renderHelp(); const words = [], say = (who, t) => { if (typeof t === 'string') words.push([who, t]); };
+        # (a description may be a function of the pet: each is called, so none is skipped, and the count of texts read
+        # must be the count of descriptions there are)
+        st = await pg.evaluate("""(() => { renderHelp(); const words = [], txt = d => typeof d === 'function' ? d({ bond: 5 }) : d;
+          let want = 0; const say = (who, d) => { if (d == null) return; want++; const t = txt(d); if (typeof t === 'string' && t) words.push([who, t]); };
           for (const k in W_CAPTAIN) say('captain ' + k, W_CAPTAIN[k].d); say('How to play', (document.getElementById('wHelpCaptain') || {}).textContent || '');
-          for (const T of [PETS, FOE_PETS]) for (const k in T) { const P = T[k]; say('pet ' + k, P.trait && P.trait.d); say('pet ' + k, P.trick && P.trick.d); for (const w of P.powers || []) say('pet ' + k, typeof w.d === 'function' ? w.d({ bond: 5 }) : w.d); }
+          for (const T of [PETS, FOE_PETS]) for (const k in T) { const P = T[k]; say('pet ' + k, P.trait && P.trait.d); say('pet ' + k, P.trick && P.trick.d); for (const w of P.powers || []) say('pet ' + k, w.d); }
+          const fns = [PETS, FOE_PETS].flatMap(T => Object.values(T).flatMap(P => [P.trait && P.trait.d, P.trick && P.trick.d].concat((P.powers || []).map(w => w.d)))).filter(d => typeof d === 'function').length;
           const wrong = words.filter(([w, t]) => /\\b(Poison|Poisoned|Vulnerable)\\b/.test(t)).map(([w, t]) => w + ': ' + t);
           const has = (k, ...n) => n.every(x => W_CAPTAIN[k].d.includes(x));
-          return { wrong, named: has('lich', ST.psn.n) && has('spider', ST.psn.n, ST.weak.n) && has('harpy', ST.vuln.n) && has('witch', ST.vuln.n) }; })()""")
+          return { wrong, read: words.length, want, fns, named: has('lich', ST.psn.n) && has('spider', ST.psn.n, ST.weak.n) && has('harpy', ST.vuln.n) && has('witch', ST.vuln.n) }; })()""")
+        check(st['read'] == st['want'] and st['fns'] > 0, f"every captain's and pet's description is read, the ones written as functions too ({st['read']} of {st['want']}, {st['fns']} functions)", {k: st[k] for k in ('read', 'want', 'fns')})
         check(not st['wrong'] and st['named'], 'the captains, How to play and the pets name each status as the game does (Plague, Exposed)', st)
         check(not errs and await pg.evaluate("window.__sdErrs.length === 0"), 'no page errors or drawing errors', errs + await pg.evaluate("window.__sdErrs"))
         await br.close()
