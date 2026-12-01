@@ -469,3 +469,21 @@ body.wgwide main,body.wgwide .top{max-width:max(1240px,min(2400px,calc((100vh - 
 .wjtcard{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline;min-width:0;overflow-wrap:anywhere}
 .wjtcard .wjtcl,.wjtcard .hint{flex-basis:100%}
 .wjtlast{flex-basis:100%;margin:2px 0;padding-left:18px;font-size:.92em}
+/* the Hoarfrost Pitch (issue #122, phase 2): the pad in You play, a stick on the left and the buttons on the right;
+   the card for a set piece or a shoot-out kick */
+.wppad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;max-width:100%}
+.wpstick{flex:0 0 auto;width:96px;height:96px;border-radius:50%;background:rgba(243,234,214,.08);border:2px solid var(--seam);position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.wpstick i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(243,234,214,.35);border:2px solid rgba(243,234,214,.6);pointer-events:none}
+.wppadb{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:0}
+.wppadb button{min-width:68px;min-height:44px;touch-action:none;user-select:none;-webkit-user-select:none}
+.wppadb button[data-key]::after{content:attr(data-key);display:block;margin-top:1px;font:600 11px/1.1 var(--body,"Alegreya Sans",sans-serif);color:var(--dim);opacity:.85}
+@media (hover:none){.wppadb button[data-key]::after{display:none}}
+@media (hover:hover) and (min-width:761px){.wpstick{display:none}.wppad{justify-content:center}}
+.wpcpow{display:inline-flex;gap:4px;margin-left:8px}
+#wPitchCard .wccrow>span:last-child{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.wpgo{margin:0 0 8px;list-style:none}
+@media (max-width: 760px){
+  #wPitchPad{position:sticky;bottom:0;z-index:40;background:#0d0907;border-top:1px solid var(--seam);padding:8px 10px;margin:0}
+  #wPitchCard{position:sticky;bottom:0;z-index:41;background:#0d0907;border-top:1px solid var(--seam);padding:8px 10px;margin:0}
+  .wppadb button{min-width:62px}
+}

@@ -20,7 +20,14 @@
    skill: n | [2], mins, offside, first, soFirst, seed }), tick(dt) moves it on, phase (intro, live, dead, set, take,
    break, so, over), msg, L (the play: players, ball, move; plain JSON), summary(), simMatch(opts) (a whole match
    headless; keep: true leaves the match on show and the random stream as they were); shotOdds(i, kind) (player i's
-   shot from where they are); onOver hears the summary, onPhase a new beat, onEv each of the play's events. */
+   shot from where they are); onOver hears the summary, onPhase a new beat, onEv each of the play's events.
+   Phase 2 is the page and by hand: start(opts) also takes mode ('watch' | 'play') and you (0); setMode(m), mode,
+   input({ steer: [x, y], pass, shoot, press (true | false: down and up), lob: true, act: 'switch' }) (your keys;
+   answers what happened), me (the player you play), yoursNow(i), hands (SC_HANDS); choice (a set piece of yours
+   waiting: { k, opts }), choose({ pick, pow }) ('' or why not), choices (SC_CHOICES); the penalty and the shoot-out
+   (pen: SC_PEN; so: the shoot-out's beat, { cur, wait: 'kick' | 'dive' | null, last }), soPick({ aim, pow } | { dive,
+   early }), swipe(dx, dy); show, hide, on, pause, paused, speed and render drive the canvas; scr(x, y, z) is where a
+   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -40,5 +47,13 @@ return {
   rate: k => scRate(k), team: t => scTeam(t), start: o => scStart(o), tick: dt => scTick(dt), summary: () => G && G.teams ? scSummary() : null, simMatch: o => scSimMatch(o),
   get phase() { return GD ? GD.ph : null; }, get msg() { return GD ? GD.msg : ''; }, get L() { return L; }, get GD() { return GD; },
   shotOdds: (i, kind) => L && L.pl[i] ? scShotOdds(L.pl[i], kind || 'shot', L.pl[i].x, L.pl[i].y) : null,
+  // the page and by hand (phase 2)
+  get mode() { return GD ? GD.mode : null; }, setMode: m => scSetMode(m), input: o => scInput(o || {}), get me() { return L && GD ? scMe() : -1; }, yoursNow: i => !!L && !!GD && scYoursNow(i),
+  hands: JSON.parse(JSON.stringify(SC_HANDS)), choices: JSON.parse(JSON.stringify(SC_CHOICES)), pen: SC_PEN,
+  get choice() { return GD && GD.choice ? JSON.parse(JSON.stringify(GD.choice)) : null; }, choose: o => scChoose(o), get picked() { return GD ? GD.picked : null; },
+  get so() { return GD && GD.so ? JSON.parse(JSON.stringify({ cur: GD.so.cur, wait: GD.so.wait, last: GD.so.last })) : null; }, soPick: o => scSoPick(o), swipe: (dx, dy) => scSwipe(dx, dy),
+  get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
+  render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
+  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };

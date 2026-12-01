@@ -14,7 +14,7 @@ const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
   { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
   { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .078, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 1.2, lane: .35, short: .9, aim: true },
+  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
 const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };

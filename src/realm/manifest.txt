@@ -208,6 +208,8 @@ src/realm/w157-listscup.js
 # the feel of jousting: sound at the Lists, the Lists' music, tips, medals (issue #117, phase 13; its Quick start is w112's)
 src/realm/w158-listsfeel.js
 src/realm/w160-groundmusic.js
+# the Hoarfrost Pitch, soccer on its own engine (issue #122): the view, playing it by hand, the set pieces' cards, Sister Hogline's GAME
+src/realm/w161-pitch.js
 src/realm/w132-pets.js
 src/realm/w133-petegg.js
 src/realm/w134-petshop.js

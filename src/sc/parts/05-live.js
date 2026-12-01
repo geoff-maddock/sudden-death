@@ -83,6 +83,7 @@ function scMove(p, i, tx, ty, dt, cap) {
 function scGlide(p, dt) {
   p.x = clamp(p.x + p.vx * dt, -3, SC_RULES.len + 3); p.y = clamp(p.y + p.vy * dt, -SC_RULES.wid / 2 - 3, SC_RULES.wid / 2 + 3);
   const v = hyp(p.vx, p.vy); if (v > .6) { p.fx = p.vx / v; p.fy = p.vy / v; }
+  p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
   if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * dt);
@@ -131,14 +132,16 @@ function scStep(dt) {
   L.t += dt;
   for (const p of L.pl) { if (p.stun > 0) p.stun -= dt; if (p.cd > 0) p.cd -= dt; if (p.actT > 0 && (p.actT -= dt) <= 0) p.act = ''; }
   const h = scHand();
-  if (h >= 0) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  // (the CPU keeps its hands off a player you are playing)
+  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  scHandsStep(dt);
   if ((L.chaseT -= dt) <= 0) { L.chaseT = .1; scChase(); }
   if ((L.markT -= dt) <= 0) { L.markT = .3; scLines(); scMarks(); scRuns(); }
   L.pl.forEach((p, i) => {
     if (p.off) return;
     if (scIsGk(p)) return scKeeper(p, i, dt);
     if (p.act === 'slide' || p.stun > 0) { p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); return scGlide(p, dt); }
-    const tg = scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
+    const tg = scYoursNow(i) ? scSteerAim(p) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
   });
   scSeparate();
   scTackles();
@@ -256,7 +259,7 @@ function scRuns() {
     const pu = scUp(s, p.x), pv = p.y * scDir(s);
     if (pu < L.line[s] - 12) return;
     const [x, y] = scAt(s, Math.min(L.line[s] + 12 + R() * 8, SC_RULES.len - 8), clamp(pv * .7, -22, 22));
-    L.runs[i] = { x, y, t: L.t + 1.8 + R() };
+    L.runs[i] = { x, y, t: L.t + 1.8 + R(), t0: L.t };
   });
 }
 
@@ -266,7 +269,7 @@ function scTackles() {
   const c = L.pl[h]; if (scIsGk(c) && scInBox(c.side, c)) return;
   for (let i = 0; i < L.pl.length; i++) {
     const d = L.pl[i];
-    if (d.side === c.side || d.off || scIsGk(d) || d.cd > 0 || d.stun > 0) continue;
+    if (d.side === c.side || d.off || scIsGk(d) || d.cd > 0 || d.stun > 0 || scYoursNow(i)) continue;
     const dx = c.x - d.x, dy = c.y - d.y, dist = hyp(dx, dy); if (dist > SC_TACKLE.slideAt) continue;
     const cv = hyp(c.vx, c.vy) || 1, behind = (dx * c.vx + dy * c.vy) / (dist * cv) > .55 && cv > 3;
     // (out of reach, a slide or nothing: the choice is made a few times a second, not every step)
@@ -303,7 +306,8 @@ function scFoulCall(di, ci, k, behind) {
   G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
-  scWhistle(r.pen ? `Penalty! ${d.n} brings down ${c.n} in the box.` : `Foul by ${d.n} on ${c.n}: ${SC_FOUL[k]}. A free kick.`, r.pen ? 'penalty' : 'foul');
+  const red = r.card && r.card.card === 'r';
+  scWhistle(`${r.pen ? `Penalty! ${d.n} brings down ${c.n} in the box.` : `Foul by ${d.n} on ${c.n}: ${SC_FOUL[k]}. A free kick.`}${red ? ` ${r.card.second ? 'A second yellow, and' : 'A straight red:'} ${d.n} is off.` : r.card ? ` A yellow card for ${d.n}.` : ''}`, red ? 'red' : r.pen ? 'penalty' : 'foul');
 }
 // a player sent off leaves the pitch for good
 function scSendOff(i) { const p = L.pl[i]; p.off = true; p.x = SC_RULES.len / 2; p.y = -SC_RULES.wid / 2 - 4; p.vx = p.vy = 0; }
@@ -498,16 +502,26 @@ function scShotOdds(p, kind, x, y) {
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
 const scShotEv = O => O.ok ? (1 - (O.block ? O.blockP : 0)) * O.onT * O.q : 0;
 // the strike: settled now (blocked, wide, over, saved and held, pushed wide, saved and loose, or in); the flight shows it
-function scShoot(i, kind) {
-  const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)];
+/* o (by hand and the penalty): { aim: -1 | 0 | 1 (a post or the middle, in the kicker's frame), pow (0 to 1: power
+   against accuracy), res (a penalty settled by SC_PEN: 'goal', 'save' or 'miss') } */
+function scShoot(i, kind, o) {
+  const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)], H = o || {};
   // (no shot from on or behind the goal line: it's knocked back across instead)
   if (!O.ok) return scLoose(p.x, p.y, Math.atan2(-p.y, -dir * 6), 8, i, s);
+  // by hand: the corner against where the keeper stands (the far post open, the near one shut), and power against accuracy
+  if (H.aim != null && O.ok && kind !== 'pen') {
+    const ay = H.aim * dir * 2.9, open = clamp(Math.abs(ay - g.y) / SC_RULES.goal, 0, 1), pw = H.pow == null ? .6 : H.pow;
+    O.q = clamp(O.q * (.55 + open * .95) + (pw - .6) * .2, .02, .96); O.onT = clamp(O.onT - (H.aim ? .05 : 0) - (pw - .6) * .3, .05, .95);
+  }
   let res;
-  if (O.block && R() < O.blockP) res = 'block';
+  const hold = clamp(.42 + (g.r.keep - 6) * .04 - (kind === 'pen' ? .25 : 0), .1, .85), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
+  if (H.res) res = H.res === 'goal' ? 'goal' : H.res === 'save' ? saved() : R() < .5 ? 'wide' : 'over';
+  else if (O.block && R() < O.blockP) res = 'block';
   else if (R() > O.onT) res = R() < .6 ? 'wide' : 'over';
   else if (R() < O.q || g.off) res = 'goal';
-  else { const hold = clamp(.42 + (g.r.keep - 6) * .04 - (kind === 'pen' ? .25 : 0), .1, .85); res = R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb'; }
-  const side = R() < .5 ? -1 : 1, ty = res === 'wide' ? side * (SC_RULES.goal / 2 + .6 + R() * 3) : res === 'goal' ? clamp(-g.y * .5 + side * (1.5 + R() * 2), -3.6, 3.6) : clamp(g.y + (R() - .5) * 1.5, -3.6, 3.6);
+  else res = saved();
+  const side = H.aim ? H.aim * dir : R() < .5 ? -1 : 1, aimY = H.aim != null ? H.aim * dir * 2.9 + (H.aim ? 0 : (R() - .5) * 1.4) : null;
+  const ty = res === 'wide' ? side * (SC_RULES.goal / 2 + .6 + R() * 3) : res === 'goal' ? (aimY != null ? aimY : clamp(-g.y * .5 + side * (1.5 + R() * 2), -3.6, 3.6)) : clamp((aimY != null ? aimY : g.y) + (R() - .5) * 1.2, -3.6, 3.6);
   const d = hyp(gx - p.x, ty - p.y) || 1, V = SC_V.shot + p.r.shoot * SC_V.shotK, T = d / V;
   Object.assign(L.ball, { st: 'free', h: -1, x: p.x + (gx - p.x) / d * .5, y: p.y + (ty - p.y) / d * .5, vx: (gx - p.x) / d * V, vy: (ty - p.y) / d * V, z: kind === 'head' ? 1.8 : .1,
     vz: res === 'over' ? (SC_BAR + 1 + R() * 2) / T + SC_GRAV * T / 2 : kind === 'head' ? -.5 : SC_GRAV * T / 2 * .7, k: 'shot', from: i, to: -1, go: 0, tried: [], skip: i, head: [],

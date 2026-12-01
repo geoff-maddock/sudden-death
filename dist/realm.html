@@ -1000,6 +1000,24 @@ body.wgwide main,body.wgwide .top{max-width:max(1240px,min(2400px,calc((100vh - 
 .wjtcard{display:flex;flex-wrap:wrap;gap:3px 10px;align-items:baseline;min-width:0;overflow-wrap:anywhere}
 .wjtcard .wjtcl,.wjtcard .hint{flex-basis:100%}
 .wjtlast{flex-basis:100%;margin:2px 0;padding-left:18px;font-size:.92em}
+/* the Hoarfrost Pitch (issue #122, phase 2): the pad in You play, a stick on the left and the buttons on the right;
+   the card for a set piece or a shoot-out kick */
+.wppad{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0;max-width:100%}
+.wpstick{flex:0 0 auto;width:96px;height:96px;border-radius:50%;background:rgba(243,234,214,.08);border:2px solid var(--seam);position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+.wpstick i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:rgba(243,234,214,.35);border:2px solid rgba(243,234,214,.6);pointer-events:none}
+.wppadb{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:0}
+.wppadb button{min-width:68px;min-height:44px;touch-action:none;user-select:none;-webkit-user-select:none}
+.wppadb button[data-key]::after{content:attr(data-key);display:block;margin-top:1px;font:600 11px/1.1 var(--body,"Alegreya Sans",sans-serif);color:var(--dim);opacity:.85}
+@media (hover:none){.wppadb button[data-key]::after{display:none}}
+@media (hover:hover) and (min-width:761px){.wpstick{display:none}.wppad{justify-content:center}}
+.wpcpow{display:inline-flex;gap:4px;margin-left:8px}
+#wPitchCard .wccrow>span:last-child{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.wpgo{margin:0 0 8px;list-style:none}
+@media (max-width: 760px){
+  #wPitchPad{position:sticky;bottom:0;z-index:40;background:#0d0907;border-top:1px solid var(--seam);padding:8px 10px;margin:0}
+  #wPitchCard{position:sticky;bottom:0;z-index:41;background:#0d0907;border-top:1px solid var(--seam);padding:8px 10px;margin:0}
+  .wppadb button{min-width:62px}
+}
 /* w9: Realm phase 4 styles (road events, levels, ambush, meals, enchanter, card shops), added after w0.css */
 .wpglv{font-size:15px;color:var(--dim)}
 .wambush{font-size:17px;color:#ff8a7a;border-left:3px solid #ff5a4a;padding-left:10px}
@@ -50068,6 +50086,643 @@ function wpick(w) { let s = 0; for (const k in w) s += Math.max(0, w[k]); let r 
 function gauss() { let u = 0, v = 0; while (!u) u = R(); while (!v) v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 function txt(c, s, x, y, font, col, align = 'left', base = 'alphabetic') { c.font = font; c.fillStyle = col; c.textAlign = align; c.textBaseline = base; c.fillText(s, x, y); }
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+/* The players, drawn: one file for the scoped engines (issue #85). Boxing (src/bx), football (src/gf), basketball
+   (src/bk), hockey (src/hk), bowling (src/bl, issue #100) and curling (src/cr, issue #102) each load this inside their own scope, so its names (KIND, BACK, HEAD, BODY, ink,
+   drawFig, ...) are that engine's own; it names no engine. It came from Brimstone Diamond's figures
+   (src/bd/parts/14-rendering.js), which keeps its own.
+   The animation clock is figClock(): seconds, a function each engine defines beside its drawing clock (BXT.t, GFT.t,
+   BKT.t, HKT.t, BLC.t, CRC.t).
+   drawFig(c, kind, x, y, hpx, team, o): an inked, cel-shaded player standing at (x, y), hpx tall, facing right (o.flip
+   faces left); team { color, light, short }; o { num, run (a stride phase), flip, alpha, throwK (0..1, the throwing or
+   shooting arm), lift, noShadow, stone, shade, pose, glove, bare }. A pose moves the arms (armL, the rear hand, and armR, the
+   lead), the legs (legL, legR), and lean, shift, drop and scale. o.glove (boxing): gloves in that colour, and no mitt
+   or ember in the hands; o.bare (bowling): no mitt on a pose's rear hand. What a player holds (a stick, a ball) is drawn by the engine.
+   o.shade, or a team sent with shade (an Umbral side, issue #111): the player in shadow, drained and violet, pale glowing
+   eyes, horns and cracks of light (shadeOf, shadeHorns, shadeCracks). A team without it is drawn as it always was. */
+const INK = '#17100e';
+const KIND = {
+  goblin:   { skin: '#7fae4e', h: .8,  w: .9,  cap: true, eye: '#ffe04a' },
+  kobold:   { skin: '#c85a32', h: .74, w: .86, cap: true, eye: '#ffd34a' },
+  werewolf: { skin: '#7a6653', h: 1.06, w: 1.08, eye: '#ffc02e' },
+  dwarf:    { skin: '#e3a47d', h: .8,  w: 1.28, eye: '#2a1a12' },
+  ogre:     { skin: '#8f9d58', h: 1.28, w: 1.6, cap: true, eye: '#3a2412', belly: true },
+  minotaur: { skin: '#70442a', h: 1.16, w: 1.28, eye: '#ff5a3a' },
+  troll:    { skin: '#5f7f8a', h: 1.14, w: 1.35, eye: '#f2e59a', hunch: true },
+  golem:    { skin: '#8e8d86', h: 1.12, w: 1.5, eye: '#7ff0ff' },
+  harpy:    { skin: '#dcc3a2', h: .96, w: .9,  eye: '#d9f25a', talon: true },
+  elf:      { skin: '#eed3b0', h: 1.03, w: .86, eye: '#3fae7a' },
+  wraith:   { skin: '#221c35', h: 1.03, w: .96, eye: '#9ff6ff', robe: '#2b2442' },
+  vampire:  { skin: '#ece7f1', h: 1,   w: .9,  eye: '#ff2a44' },
+  lich:     { skin: '#e6dfc6', h: 1.03, w: .95, eye: '#7fd4ff', robe: '#3d2553', bony: true },
+  zombie:   { skin: '#7f9c79', h: 1.05, w: 1.16, cap: true, eye: '#f2f2d2' },
+  gorgon:   { skin: '#6fa57d', h: 1,   w: .95, eye: '#ffe14a' },
+  spider:   { skin: '#4b2f55', h: .96, w: 1,   eye: '#ff3a4a' },
+  skeleton: { skin: '#ebe5d2', h: 1,   w: .95, eye: '#ff9a3a', bony: true },
+  witch:    { skin: '#bfd9e8', h: .98, w: .88, eye: '#6ad8ff' },
+};
+function rgbOf(h) {
+  if (h[0] === 'r') return h.match(/\d+/g).slice(0, 3).map(Number);
+  h = h.slice(1); if (h.length === 3) h = h.split('').map(x => x + x).join('');
+  const n = parseInt(h, 16); return [n >> 16 & 255, n >> 8 & 255, n & 255];
+}
+function tint(h, f) { const [r, g, b] = rgbOf(h), t = f < 0 ? 0 : 255, k = Math.abs(f); return `rgb(${Math.round(r + (t - r) * k)},${Math.round(g + (t - g) * k)},${Math.round(b + (t - b) * k)})`; }
+// a figure drawn in shadow (o.shade, or a team sent with shade: an Umbral side, issue #111): drained, darkened, turned
+// toward violet, pale eyes that glow, two short curved horns over the head (not on a kind that has its own) and two or
+// three thin cracks of light across the body, placed by a seed (the kind and the number) so they stay put
+function shadeOf(h) { const [r, g, b] = rgbOf(h), l = .3 * r + .59 * g + .11 * b, m = (v, k) => Math.max(0, Math.min(255, Math.round((v + (l - v) * .6) * .55 + k))); return `rgb(${m(r, 20)},${m(g, 8)},${m(b, 30)})`; }
+const SHADE_HORNED = ['minotaur', 'dwarf', 'kobold', 'fiend', 'behemoth', 'frostwyrm', 'hydra']; // (horns of their own, or no one head to put them on)
+function shadeRnd(d) { let h = 7; for (const ch of d.kind + ':' + (d.o.num ?? '') + ':' + (d.o.seed || 0)) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return i => { const x = Math.sin(h * 12.9898 + i * 78.233) * 43758.5453; return x - Math.floor(x); }; }
+function shadeCracks(c, d, torso) {
+  const r = shadeRnd(d), n = 2 + Math.floor(r(0) * 2), col = d.o.crack || '#c8b8ff';
+  c.save(); c.clip(torso); c.shadowColor = col; c.shadowBlur = Math.max(2, 4 * FSC); c.strokeStyle = col; c.lineWidth = Math.max(.8, LW * .55); c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let k = 0; k < n; k++) {
+    const x0 = (r(k * 7 + 1) - .5) * d.shw * 1.4, y0 = d.shY + 6 + r(k * 7 + 2) * 26, a = (r(k * 7 + 3) - .5) * 2.2 + Math.PI / 2, L = 10 + r(k * 7 + 4) * 9;
+    c.beginPath(); c.moveTo(x0, y0);
+    for (let j = 1; j <= 3; j++) { const t = L * j / 3, jit = (r(k * 7 + 4 + j) - .5) * 5; c.lineTo(x0 + Math.cos(a) * t - Math.sin(a) * jit, y0 + Math.sin(a) * t + Math.cos(a) * jit); }
+    c.stroke();
+  }
+  c.restore();
+}
+function shadeHorns(c, d) {
+  if (SHADE_HORNED.includes(d.kind)) return;
+  const { hy, hr } = d, col = shadeOf('#efe3c6');
+  for (const s of [-1, 1]) {
+    const p = new Path2D(); p.moveTo(s * hr * .35, hy - hr * .8); p.quadraticCurveTo(s * hr * 1.25, hy - hr * 1.15, s * hr * 1.2, hy - hr * 1.95);
+    p.quadraticCurveTo(s * hr * .95, hy - hr * 1.2, s * hr * .72, hy - hr * .55); p.closePath();
+    ink(c, p, col, 0, true);
+  }
+}
+function grey(h) { const [r, g, b] = rgbOf(h), l = .3 * r + .59 * g + .11 * b, v = Math.round(92 + l * .42); return `rgb(${v},${v},${v - 4})`; }
+function pRR(x, y, w, h, r) { const p = new Path2D(); r = Math.min(r, w / 2, h / 2); p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r); p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath(); return p; }
+function pEl(x, y, rx, ry, rot = 0) { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); return p; }
+function pPoly(pts) { const p = new Path2D(); pts.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); return p; }
+let LW = 2, FSC = 1, FLIPPED = false;
+// fill + cel shadow (light from upper left) + ink outline
+function ink(c, path, fill, sx = 0, noShade) {
+  c.fillStyle = fill; c.fill(path);
+  if (!noShade) {
+    c.save(); c.clip(path); c.fillStyle = 'rgba(26,10,36,.3)';
+    c.beginPath(); c.moveTo(sx + 2, -300); c.lineTo(sx + 300, -300); c.lineTo(sx + 300, 80); c.lineTo(sx - 10, 80); c.closePath(); c.fill(); c.restore();
+  }
+  c.lineWidth = LW; c.strokeStyle = INK; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(path);
+}
+function inkLine(c, pts, col = INK, w = 1) { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.strokeStyle = col; c.lineWidth = LW * w; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); }
+function glowEye(c, x, y, r, col, st) {
+  if (st) { circ(c, x, y, r, '#5a5a56'); return; }
+  c.save(); c.shadowColor = col; c.shadowBlur = Math.max(2, r * 3.2 * FSC); circ(c, x, y, r, col); c.restore();
+  circ(c, x - r * .35, y - r * .35, r * .38, 'rgba(255,255,255,.95)');
+}
+function slit(c, x, y, r) { c.fillStyle = INK; c.fillRect(x - r * .18, y - r * .8, r * .36, r * 1.6); }
+function cap(c, d, tilt = 0, scale = 1) {
+  const { hy, hr } = d, R = (hr + 1) * scale;
+  c.save(); c.translate(tilt * 8, hy - 3.5 * scale); c.rotate(tilt);
+  const dome = new Path2D(); dome.moveTo(-R, 0); dome.arc(0, 0, R, Math.PI, 0); dome.closePath();
+  ink(c, dome, d.jer);
+  c.fillStyle = d.jerD; c.fillRect(-.8, -R, 1.6, R);
+  ink(c, pEl(0, .6, R + 3.5, 3.1), d.jerD, 0, true);
+  if (FSC * scale > .35) { c.font = `900 ${8.5 * scale}px "Alegreya Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = d.trimL; if (FLIPPED) { c.save(); c.scale(-1, 1); } c.fillText(d.letter, 0, -3.2 * scale); if (FLIPPED) c.restore(); }
+  c.restore();
+}
+
+/* things drawn behind the body */
+const BACK = {
+  harpy(c, d) {
+    const f = d.o.fly ? Math.sin(figClock() * 18) * 12 : Math.sin(figClock() * 2) * 2, col = d.C('#6b567c'), col2 = d.C('#8b76a0');
+    for (const s of [-1, 1]) {
+      const p = new Path2D(); p.moveTo(s * 8, d.shY + 4); p.quadraticCurveTo(s * 40, d.shY - 34 - f, s * 64, d.shY - 26 - f);
+      p.lineTo(s * 56, d.shY - 10 - f * .6); p.lineTo(s * 62, d.shY + 2 - f * .3); p.lineTo(s * 50, d.shY + 12); p.lineTo(s * 54, d.shY + 26); p.lineTo(s * 38, d.shY + 26); p.lineTo(s * 36, d.shY + 36); p.quadraticCurveTo(s * 20, d.shY + 20, s * 8, d.shY + 18); p.closePath();
+      ink(c, p, col, s > 0 ? -999 : 999);
+      for (let i = 0; i < 4; i++) inkLine(c, [[s * (14 + i * 9), d.shY + 4 + i * 2], [s * (26 + i * 9), d.shY - 12 - f * .5 + i * 7]], col2, .7);
+    }
+  },
+  vampire(c, d) {
+    const cape = pPoly([[-d.shw - 2, d.shY], [-d.shw - 12, -8], [0, -12], [d.shw + 12, -8], [d.shw + 2, d.shY]]);
+    ink(c, cape, d.C('#15101a'));
+    ink(c, pPoly([[-d.shw - 3, d.shY - 1], [-d.shw - 6, -14], [-d.shw + 2, d.shY + 4]]), d.C('#8e1426'), 0, true);
+    ink(c, pPoly([[d.shw + 3, d.shY - 1], [d.shw + 6, -14], [d.shw - 2, d.shY + 4]]), d.C('#8e1426'), 0, true);
+    // high collar
+    ink(c, pPoly([[-9, d.shY + 1], [-22, d.hy - 14], [-12, d.hy + 4]]), d.C('#8e1426'));
+    ink(c, pPoly([[9, d.shY + 1], [22, d.hy - 14], [12, d.hy + 4]]), d.C('#8e1426'));
+  },
+  spider(c, d) {
+    const k = d.o.run ? Math.sin(d.o.run) * 6 : Math.sin(figClock() * 3) * 1.5;
+    ink(c, pEl(0, -30, 20, 17), d.C('#2c1a34'));
+    ink(c, pPoly([[-4, -40], [4, -40], [0, -32], [4, -24], [-4, -24], [0, -32]]), d.C('#d83a4a'), 0, true);
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+      const y0 = d.shY + 10 + i * 7, kk = (i % 2 ? k : -k) * s;
+      inkLine(c, [[s * 10, y0], [s * (34 + i * 3), y0 - 18 + kk], [s * (44 + i * 2), y0 + 30 - i * 4]], INK, 2.6);
+      inkLine(c, [[s * 10, y0], [s * (34 + i * 3), y0 - 18 + kk], [s * (44 + i * 2), y0 + 30 - i * 4]], d.C('#4b2f55'), 1.3);
+    }
+  },
+  gorgon(c, d) { for (let i = 0; i < 5; i++) snake(c, d, Math.PI * (1.05 + i * .225), 24, i); },
+  witch(c, d) { ink(c, pRR(-15, d.hy - 6, 30, 34, 10), d.C('#eef2f8')); },
+  wraith(c, d) { robeBody(c, d, d.C('#2b2442'), true); },
+  lich(c, d) { robeBody(c, d, d.C('#3d2553'), false); },
+};
+function robeBody(c, d, col, tattered) {
+  const p = new Path2D(); p.moveTo(-d.shw + 2, d.shY); p.lineTo(-d.shw - 7, -4);
+  if (tattered) { for (let i = 0; i <= 8; i++) { const x = -d.shw - 7 + i * (2 * d.shw + 14) / 8; p.lineTo(x, i % 2 ? -10 - Math.sin(figClock() * 4 + i) * 2 : -1); } }
+  else p.lineTo(d.shw + 7, -4);
+  p.lineTo(d.shw - 2, d.shY); p.closePath();
+  ink(c, p, col);
+  if (!tattered) { c.fillStyle = d.C('#d8b64a'); c.fillRect(-d.shw - 6, -8, 2 * d.shw + 12, 2.4); }
+}
+function snake(c, d, a, len, i) {
+  const wv = Math.sin(figClock() * 5 + i * 1.7) * 4, x0 = Math.cos(a) * 10, y0 = d.hy + Math.sin(a) * 10;
+  const x1 = Math.cos(a) * len + wv, y1 = d.hy + Math.sin(a) * len - 2;
+  const body = [[x0, y0], [(x0 + x1) / 2 - wv, (y0 + y1) / 2 + 3], [x1, y1]];
+  inkLine(c, body, INK, 3.4); inkLine(c, body, d.C('#3f8a4f'), 2);
+  ink(c, pEl(x1, y1, 3.4, 2.6, a), d.C('#4f9a5d'), 0, true);
+  if (FSC > .4) { circ(c, x1 + Math.cos(a) * 1.2, y1 - 1, .8, d.C('#ffe14a')); }
+}
+
+/* heads and faces */
+const HEAD = {
+  goblin(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) { ink(c, pPoly([[s * 9, hy - 4], [s * 35, hy - 15], [s * 29, hy - 6], [s * 10, hy + 5]]), skin); c.fillStyle = C('#c9807a'); c.fill(pPoly([[s * 12, hy - 3], [s * 29, hy - 11], [s * 26, hy - 7], [s * 12, hy + 2]])); }
+    ink(c, pEl(0, hy, 12.5, 12), skin);
+    cap(c, d, -.08);
+    glowEye(c, -5, hy + 1, 2.7, d.eye, d.st); glowEye(c, 5, hy + 1, 2.7, d.eye, d.st); slit(c, -5, hy + 1, 2.7); slit(c, 5, hy + 1, 2.7);
+    ink(c, pPoly([[-1.5, hy + 1], [5, hy + 7.5], [-1, hy + 8]]), tint(skin, -.18));
+    c.beginPath(); c.arc(0, hy + 5, 6.5, .35, Math.PI - .35); c.fillStyle = INK; c.fill();
+    for (const x of [-3.5, 2.5]) tri(c, [x, hy + 9.6], [x + 1.6, hy + 9.6], [x + .8, hy + 7.4], '#f4ecd6');
+  },
+  kobold(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) ink(c, pPoly([[s * 7, hy - 8], [s * 18, hy - 24], [s * 12, hy - 7]]), C('#efe2c2'));
+    ink(c, pEl(0, hy - 1, 12, 11), skin);
+    cap(c, d, .06, .92);
+    ink(c, pEl(0, hy + 6.5, 9, 5.5), tint(skin, .18));
+    circ(c, -2.5, hy + 5, .9, INK); circ(c, 2.5, hy + 5, .9, INK);
+    inkLine(c, [[-5, hy + 9], [0, hy + 10], [5, hy + 9]], INK, .7);
+    glowEye(c, -5, hy - 1, 2.5, d.eye, d.st); glowEye(c, 5, hy - 1, 2.5, d.eye, d.st); slit(c, -5, hy - 1, 2.5); slit(c, 5, hy - 1, 2.5);
+    for (const [x, y] of [[-9, hy + 2], [8, hy + 3], [-7, hy - 5], [9, hy - 4]]) circ(c, x, y, .9, tint(skin, -.25));
+  },
+  werewolf(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) { ink(c, pPoly([[s * 4, hy - 9], [s * 11, hy - 27], [s * 14, hy - 6]]), skin); c.fillStyle = C('#b88878'); c.fill(pPoly([[s * 7, hy - 10], [s * 11, hy - 22], [s * 12, hy - 9]])); }
+    const fur = []; for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2, r = i % 2 ? 13 : 16; fur.push([Math.cos(a) * r, hy + 1 + Math.sin(a) * r * .95]); }
+    ink(c, pPoly(fur), skin);
+    ink(c, pEl(0, hy + 6, 8, 6.5), C('#c7b299'));
+    ink(c, pEl(0, hy + 2.5, 3, 2), INK, 0, true);
+    tri(c, [-3, hy + 10], [-1.6, hy + 10], [-2.3, hy + 13.5], '#fff'); tri(c, [1.6, hy + 10], [3, hy + 10], [2.3, hy + 13.5], '#fff');
+    inkLine(c, [[-9, hy - 6], [-3, hy - 3]], INK, .9); inkLine(c, [[9, hy - 6], [3, hy - 3]], INK, .9);
+    glowEye(c, -5.5, hy - 1.5, 2.4, d.eye, d.st); glowEye(c, 5.5, hy - 1.5, 2.4, d.eye, d.st);
+  },
+  dwarf(c, d) {
+    const { hy, C, skin } = d, beard = C('#d4692a');
+    ink(c, pEl(0, hy + 1, 12.5, 12), skin);
+    // beard with braids
+    const b = new Path2D(); b.moveTo(-13, hy + 1); b.quadraticCurveTo(-15, hy + 22, -6, hy + 30); b.lineTo(-4, hy + 38); b.lineTo(0, hy + 31); b.lineTo(4, hy + 38); b.lineTo(6, hy + 30); b.quadraticCurveTo(15, hy + 22, 13, hy + 1); b.quadraticCurveTo(0, hy + 10, -13, hy + 1); b.closePath();
+    ink(c, b, beard);
+    for (const x of [-4, 4]) { c.fillStyle = C('#e8c04a'); c.fillRect(x - 2, hy + 29, 4, 2.4); }
+    inkLine(c, [[-5, hy + 7], [0, hy + 9], [5, hy + 7]], tint(beard, -.3), .8);
+    ink(c, pEl(0, hy + 4.5, 3.6, 3), tint(skin, -.1));
+    // helm
+    const hm = new Path2D(); hm.moveTo(-14, hy - 1); hm.arc(0, hy - 1, 14, Math.PI, 0); hm.closePath();
+    for (const s of [-1, 1]) { const p = new Path2D(); p.moveTo(s * 12, hy - 7); p.quadraticCurveTo(s * 26, hy - 8, s * 25, hy - 24); p.quadraticCurveTo(s * 19, hy - 12, s * 10, hy - 3); p.closePath(); ink(c, p, C('#efe3c6')); }
+    ink(c, hm, C('#8f9aa4'));
+    c.fillStyle = C(d.teamColor); c.fillRect(-14, hy - 3, 28, 2.6);
+    ink(c, pRR(-1.8, hy - 3, 3.6, 8, 1), C('#8f9aa4'));
+    inkLine(c, [[-9, hy - 1], [-3, hy]], beard, 1.6); inkLine(c, [[9, hy - 1], [3, hy]], beard, 1.6);
+    glowEye(c, -5, hy + 1.5, 1.6, '#1e140e', true); glowEye(c, 5, hy + 1.5, 1.6, '#1e140e', true);
+  },
+  ogre(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) ink(c, pEl(s * 11.5, hy + 1, 3.2, 4), skin);
+    ink(c, pEl(0, hy, 11, 11.5), skin);
+    ink(c, pEl(0, hy + 7, 10, 5.5), tint(skin, -.05));
+    cap(c, d, .32, .72);
+    ink(c, pRR(-10, hy - 4, 20, 4, 2), tint(skin, -.15));
+    glowEye(c, -4.5, hy + 1, 1.5, '#2a1a0e', true); glowEye(c, 4.5, hy + 1, 1.5, '#2a1a0e', true);
+    ink(c, pEl(0, hy + 4, 4, 2.6), tint(skin, -.12));
+    for (const s of [-1, 1]) ink(c, pPoly([[s * 5, hy + 8], [s * 6.5, hy + 1.5], [s * 3, hy + 8]]), C('#f4ecd6'), 0, true);
+    inkLine(c, [[-6, hy + 9], [6, hy + 9]], INK, .8);
+    circ(c, 7, hy - 5, 1, tint(skin, -.3)); circ(c, -6, hy + 6, .8, tint(skin, -.3));
+  },
+  minotaur(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) { const p = new Path2D(); p.moveTo(s * 9, hy - 9); p.quadraticCurveTo(s * 32, hy - 8, s * 31, hy - 33); p.quadraticCurveTo(s * 24, hy - 14, s * 9, hy - 3); p.closePath(); ink(c, p, C('#efe3c6')); c.fillStyle = C('#b7a78a'); c.fill(pPoly([[s * 29, hy - 26], [s * 31, hy - 33], [s * 25, hy - 22]])); }
+    for (const s of [-1, 1]) ink(c, pEl(s * 16, hy - 2, 6, 2.8, s * .4), skin);
+    ink(c, pEl(0, hy, 13.5, 14), skin);
+    ink(c, pEl(0, hy + 8, 9.5, 7), C('#9a6a4a'));
+    circ(c, -3.5, hy + 8, 1.4, INK); circ(c, 3.5, hy + 8, 1.4, INK);
+    c.beginPath(); c.arc(0, hy + 12, 4, .1, Math.PI - .1); c.strokeStyle = C('#e8c04a'); c.lineWidth = LW * 1.2; c.stroke();
+    ink(c, pPoly([[-5, hy - 13], [0, hy - 6], [5, hy - 13], [0, hy - 16]]), C('#3a2415'), 0, true);
+    glowEye(c, -6, hy - 3, 2.2, d.eye, d.st); glowEye(c, 6, hy - 3, 2.2, d.eye, d.st);
+  },
+  troll(c, d) {
+    const { hy, C, skin } = d;
+    for (let i = -3; i <= 3; i++) inkLine(c, [[i * 3, hy - 10], [i * 6 + Math.sin(figClock() * 2 + i) * 1.5, hy - 22 - Math.abs(i)]], C('#3f5a2a'), 1.8);
+    ink(c, pEl(0, hy, 13, 12), skin);
+    ink(c, pPoly([[-3, hy - 3], [3, hy - 3], [4, hy + 12], [0, hy + 15], [-2, hy + 11]]), tint(skin, -.1));
+    for (const s of [-1, 1]) ink(c, pPoly([[s * 4, hy + 9], [s * 6, hy + 4], [s * 2.5, hy + 9]]), C('#f0e6cc'), 0, true);
+    glowEye(c, -6, hy - 3, 2, d.eye, d.st); glowEye(c, 6, hy - 3, 2, d.eye, d.st);
+    inkLine(c, [[-10, hy - 7], [-3, hy - 5]], INK, .9); inkLine(c, [[10, hy - 7], [3, hy - 5]], INK, .9);
+    circ(c, -8, hy + 4, 1.1, tint(skin, -.3)); circ(c, 9, hy + 2, .9, tint(skin, -.3));
+  },
+  golem(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) ink(c, pEl(s * (d.shw + 1), d.shY + 3, 9, 7), tint(skin, -.06));
+    ink(c, pRR(-14, hy - 13, 28, 25, 4), skin);
+    ink(c, pRR(-15, hy - 6, 30, 5, 2), tint(skin, -.12));
+    inkLine(c, [[-8, hy - 13], [-4, hy - 6]], INK, .6); inkLine(c, [[6, hy + 3], [11, hy + 10]], INK, .6); inkLine(c, [[-11, hy + 5], [-6, hy + 9], [-7, hy + 12]], INK, .6);
+    for (const x of [-6, 6]) { if (d.st) { c.fillStyle = '#5a5a56'; c.fillRect(x - 3, hy - 1, 6, 3); } else { c.save(); c.shadowColor = d.eye; c.shadowBlur = Math.max(2, 7 * FSC); c.fillStyle = d.eye; c.fillRect(x - 3.2, hy - 1, 6.4, 3); c.restore(); } }
+    c.fillStyle = INK; c.fillRect(-5, hy + 7, 10, 2);
+    // glowing chest rune
+    if (!d.st) { c.save(); c.shadowColor = d.eye; c.shadowBlur = Math.max(2, 6 * FSC); inkLine(c, [[-4, d.shY + 12], [0, d.shY + 7], [4, d.shY + 12], [0, d.shY + 17], [-4, d.shY + 12]], d.eye, .9); c.restore(); }
+  },
+  harpy(c, d) {
+    const { hy, C, skin } = d, fe = C('#6b4f86');
+    for (let i = 0; i < 7; i++) { const a = Math.PI * (1.08 + i * .14); ink(c, pEl(Math.cos(a) * 14, hy - 2 + Math.sin(a) * 14, 3, 8, a + Math.PI / 2), i % 2 ? fe : tint(fe, .15)); }
+    ink(c, pPoly([[-11, hy - 4], [-12, hy + 4], [-5, hy + 12], [0, hy + 13], [5, hy + 12], [12, hy + 4], [11, hy - 4], [0, hy - 11]]), skin);
+    ink(c, pPoly([[-1.5, hy + 1], [2.5, hy + 5], [0, hy + 7.5], [-2, hy + 5]]), C('#e8b43a'), 0, true);
+    glowEye(c, -5, hy - 1, 2.3, d.eye, d.st); glowEye(c, 5, hy - 1, 2.3, d.eye, d.st);
+    inkLine(c, [[-8, hy - 5], [-2.5, hy - 3.5]], INK, .8); inkLine(c, [[8, hy - 5], [2.5, hy - 3.5]], INK, .8);
+  },
+  elf(c, d) {
+    const { hy, C, skin } = d, hood = C('#2e5a34');
+    ink(c, pPoly([[0, hy - 25], [15, hy - 6], [17, hy + 12], [0, hy + 17], [-17, hy + 12], [-15, hy - 6]]), hood);
+    for (const s of [-1, 1]) ink(c, pPoly([[s * 9, hy - 1], [s * 29, hy - 12], [s * 11, hy + 5]]), skin);
+    ink(c, pEl(0, hy + 2, 10.5, 11.5), skin);
+    c.fillStyle = C('#caa25a'); c.beginPath(); c.moveTo(-10, hy - 2); c.quadraticCurveTo(0, hy - 13, 10, hy - 2); c.quadraticCurveTo(0, hy - 7, -10, hy - 2); c.fill();
+    for (const s of [-1, 1]) { ink(c, pEl(s * 4.5, hy + 2.5, 2.4, 1.7), '#fff', 0, true); circ(c, s * 4.5, hy + 2.5, 1.3, d.st ? '#555' : d.eye); }
+    inkLine(c, [[-7, hy - .5], [-2.5, hy]], INK, .7); inkLine(c, [[7, hy - .5], [2.5, hy]], INK, .7);
+    inkLine(c, [[-2, hy + 9], [2, hy + 9]], C('#9a5a4a'), .7);
+    ink(c, pEl(0, d.shY + 1, 3.2, 3.2), C('#7fc05a'));
+  },
+  wraith(c, d) {
+    const { hy, C } = d;
+    ink(c, pPoly([[0, hy - 22], [14, hy - 8], [17, hy + 14], [0, hy + 12], [-17, hy + 14], [-14, hy - 8]]), C('#2b2442'));
+    ink(c, pEl(0, hy + 2, 9.5, 10.5), '#05040a', 0, true);
+    glowEye(c, -3.8, hy + 1, 2.2, d.eye, d.st); glowEye(c, 3.8, hy + 1, 2.2, d.eye, d.st);
+    if (!d.st && FSC > .4) for (let i = 0; i < 3; i++) { c.globalAlpha *= .5; circ(c, Math.sin(figClock() * 2 + i * 2) * 8, hy - 26 - ((figClock() * 10 + i * 6) % 18), 1.6, '#9ff6ff'); c.globalAlpha *= 2; }
+  },
+  vampire(c, d) {
+    const { hy, C, skin } = d;
+    for (const s of [-1, 1]) ink(c, pPoly([[s * 11, hy - 3], [s * 18, hy - 10], [s * 12, hy + 3]]), skin);
+    ink(c, pEl(0, hy + 1, 11.5, 13), skin);
+    const hair = new Path2D(); hair.moveTo(-12, hy + 1); hair.quadraticCurveTo(-13, hy - 14, 0, hy - 13); hair.quadraticCurveTo(13, hy - 14, 12, hy + 1); hair.lineTo(8, hy - 6); hair.lineTo(0, hy - 2); hair.lineTo(-8, hy - 6); hair.closePath();
+    ink(c, hair, C('#141019'));
+    glowEye(c, -4.5, hy + 1, 2, d.eye, d.st); glowEye(c, 4.5, hy + 1, 2, d.eye, d.st);
+    inkLine(c, [[-8, hy - 2.5], [-2, hy - 1]], INK, .8); inkLine(c, [[8, hy - 2.5], [2, hy - 1]], INK, .8);
+    inkLine(c, [[-3.5, hy + 8], [3.5, hy + 8]], C('#7a1020'), .9);
+    tri(c, [-3, hy + 8.2], [-1.6, hy + 8.2], [-2.3, hy + 11.5], '#fff'); tri(c, [1.6, hy + 8.2], [3, hy + 8.2], [2.3, hy + 11.5], '#fff');
+  },
+  lich(c, d) {
+    const { hy, C, skin } = d;
+    ink(c, pEl(0, hy - 1, 12.5, 12.5), skin);
+    ink(c, pRR(-7, hy + 6, 14, 8, 3), skin);
+    for (const s of [-1, 1]) { ink(c, pEl(s * 4.8, hy, 3.6, 4), '#0d0d14', 0, true); glowEye(c, s * 4.8, hy, 1.5, d.eye, d.st); }
+    ink(c, pPoly([[0, hy + 3], [-1.8, hy + 6.5], [1.8, hy + 6.5]]), '#0d0d14', 0, true);
+    for (let i = -2; i <= 2; i++) inkLine(c, [[i * 2.6, hy + 9], [i * 2.6, hy + 13]], INK, .45);
+    inkLine(c, [[3, hy - 12], [5, hy - 7], [3, hy - 5]], INK, .5);
+    const cr = new Path2D(); cr.moveTo(-12, hy - 8); for (let i = 0; i <= 6; i++) cr.lineTo(-12 + i * 4, hy - (i % 2 ? 13 : 22)); cr.lineTo(12, hy - 8); cr.closePath();
+    ink(c, cr, C('#d8b64a'));
+    glowEye(c, 0, hy - 11, 1.8, '#9d7bff', d.st);
+    ink(c, pPoly([[-d.shw + 2, d.shY], [0, d.shY + 12], [d.shw - 2, d.shY], [d.shw - 6, d.shY - 6], [0, d.shY + 3], [-d.shw + 6, d.shY - 6]]), C('#d8b64a'), 0);
+  },
+  zombie(c, d) {
+    const { hy, C, skin } = d;
+    ink(c, pEl(-11.5, hy + 1, 2.5, 3.5), skin);
+    ink(c, pEl(0, hy, 12.5, 12.5), skin);
+    cap(c, d, -.34, .95);
+    inkLine(c, [[-10, hy - 3], [3, hy - 7]], C('#3a2a2a'), .6);
+    for (let x = -8; x < 3; x += 3) inkLine(c, [[x, hy - 5.5], [x + 1.4, hy - 3.2]], C('#3a2a2a'), .5);
+    glowEye(c, -5, hy + 1, 3, d.eye, d.st); circ(c, -5, hy + 1, 1, INK);
+    inkLine(c, [[3, hy], [7, hy + 2]], INK, .8); inkLine(c, [[3, hy + 2], [7, hy]], INK, .8);
+    ink(c, pRR(-5, hy + 6, 10, 4.5, 2), '#2a1414', 0, true);
+    for (let x = -3.5; x < 4; x += 2.4) c.fillStyle = '#e9e2c6', c.fillRect(x, hy + 6, 1.4, 1.8);
+  },
+  gorgon(c, d) {
+    const { hy, C, skin } = d;
+    ink(c, pEl(0, hy + 1, 12, 13), skin);
+    for (let i = 0; i < 4; i++) snake(c, d, Math.PI * (1.18 + i * .22), 19, i + 7);
+    for (const [x, y] of [[-8, hy + 5], [8, hy + 5], [-6, hy - 6], [7, hy - 6], [0, hy - 9]]) inkLine(c, [[x - 1, y], [x, y - 1], [x + 1, y]], tint(skin, -.25), .5);
+    glowEye(c, -4.8, hy + 1, 2.4, d.eye, d.st); glowEye(c, 4.8, hy + 1, 2.4, d.eye, d.st); slit(c, -4.8, hy + 1, 2.4); slit(c, 4.8, hy + 1, 2.4);
+    inkLine(c, [[0, hy + 8], [0, hy + 12], [-1.2, hy + 13.5]], C('#d83a4a'), .7); inkLine(c, [[0, hy + 12], [1.2, hy + 13.5]], C('#d83a4a'), .7);
+  },
+  spider(c, d) {
+    const { hy, C, skin } = d;
+    ink(c, pEl(0, hy, 12.5, 12), skin);
+    const cr = new Path2D(); cr.moveTo(-10, hy - 8); cr.lineTo(-8, hy - 20); cr.lineTo(-4, hy - 12); cr.lineTo(0, hy - 22); cr.lineTo(4, hy - 12); cr.lineTo(8, hy - 20); cr.lineTo(10, hy - 8); cr.closePath();
+    ink(c, cr, C('#b89ad0'));
+    for (const [x, y, r] of [[-4, hy - 1, 2.2], [4, hy - 1, 2.2], [-8, hy - 3, 1.5], [8, hy - 3, 1.5], [-2, hy - 5, 1.2], [2, hy - 5, 1.2]]) glowEye(c, x, y, r, d.eye, d.st);
+    for (const s of [-1, 1]) { const p = new Path2D(); p.moveTo(s * 2.5, hy + 5); p.quadraticCurveTo(s * 7, hy + 9, s * 3, hy + 13); p.quadraticCurveTo(s * 4, hy + 9, s * 1, hy + 7); p.closePath(); ink(c, p, C('#e9e2f2'), 0, true); }
+  },
+  skeleton(c, d) {
+    const { hy, C } = d, steel = C('#7c8490');
+    const pl = new Path2D(); pl.moveTo(0, hy - 14); pl.quadraticCurveTo(10, hy - 34, 20, hy - 30); pl.quadraticCurveTo(10, hy - 26, 4, hy - 13); pl.closePath();
+    ink(c, pl, d.jer);
+    ink(c, pRR(-13, hy - 14, 26, 27, 9), steel);
+    ink(c, pRR(-11, hy - 3, 22, 4.5, 2), '#0b0b10', 0, true);
+    glowEye(c, -4.5, hy - .8, 1.6, d.eye, d.st); glowEye(c, 4.5, hy - .8, 1.6, d.eye, d.st);
+    c.fillStyle = INK; c.fillRect(-.8, hy + 2, 1.6, 9);
+    for (const y of [hy + 5, hy + 8]) for (const x of [-6, -3.5, 3.5, 6]) circ(c, x, y, .8, INK);
+    for (const x of [-10, 10]) circ(c, x, hy - 8, 1, C('#b8c0ca'));
+  },
+  witch(c, d) {
+    const { hy, C, skin } = d;
+    ink(c, pEl(0, hy + 1, 11, 12), skin);
+    c.fillStyle = C('#eef2f8'); for (const s of [-1, 1]) c.fill(pPoly([[s * 11, hy - 4], [s * 13, hy + 14], [s * 7, hy + 6], [s * 8, hy - 6]]));
+    ink(c, pEl(0, hy - 8, 23, 5), C('#16132a'));
+    const cone = new Path2D(); cone.moveTo(-11, hy - 9); cone.quadraticCurveTo(-5, hy - 30, 8, hy - 47); cone.quadraticCurveTo(4, hy - 30, 11, hy - 9); cone.closePath();
+    ink(c, cone, C('#16132a'));
+    c.fillStyle = d.jer; c.fill(pPoly([[-11, hy - 10], [11, hy - 10], [10, hy - 14], [-10, hy - 14]]));
+    ink(c, pRR(-2.5, hy - 14.5, 5, 5, 1), C('#d8b64a'), 0, true);
+    glowEye(c, -4.3, hy + 2, 2, d.eye, d.st); glowEye(c, 4.3, hy + 2, 2, d.eye, d.st);
+    inkLine(c, [[-2.5, hy + 8.5], [2.5, hy + 8.5]], C('#4a7aa8'), .8);
+    if (!d.st && FSC > .4) for (let i = 0; i < 3; i++) { const a = figClock() * 1.5 + i * 2.1; txt(c, '✦', Math.cos(a) * 20, hy - 18 + Math.sin(a) * 6, '6px sans-serif', 'rgba(200,240,255,.8)', 'center'); }
+  },
+};
+
+/* ---------- bodies: tapered, jointed limbs and a shaped torso, with flourishes per creature ---------- */
+// per-kind body details: feet, socks, muscle, tails, fur, armour and trinkets
+const BODY = {
+  goblin:   { foot: 'claw', musc: 0, slim: true, strap: '#5a3a22', wrist: true },
+  kobold:   { foot: 'claw', slim: true, tail: 'lizard', scales: true },
+  werewolf: { foot: 'claw', musc: .65, tail: 'bushy', tuft: '#4f3d2e', clawHand: true, fur: true },
+  dwarf:    { foot: 'boot', musc: .55, bracer: '#6b4a2a', stout: true },
+  ogre:     { foot: 'claw', musc: .85, torn: true, bone: true },
+  minotaur: { foot: 'hoof', musc: 1, tail: 'tuft', tuft: '#3e2718', bracer: '#6b4a2a', shinFur: '#4a2e1c' },
+  troll:    { foot: 'claw', musc: .7, armLen: 1.16, moss: true, clawHand: true },
+  golem:    { foot: 'stone', musc: .45, stone: true },
+  harpy:    { foot: 'talon', slim: true, birdLeg: true, feathers: true, clawHand: true },
+  elf:      { foot: 'boot', slim: true, cloak: '#2e5a34', bracer: '#7a5a34', quiver: true },
+  wraith:   { robe: true, clawHand: true, slim: true },
+  vampire:  { foot: 'pointy', slim: true, lace: true },
+  lich:     { robe: true, slim: true },
+  zombie:   { foot: 'cleat', musc: .3, stitches: true, torn: true },
+  gorgon:   { foot: 'cleat', slim: true, scales: true, snakeBelt: true },
+  spider:   { foot: 'cleat', slim: true, clawHand: true },
+  skeleton: { foot: 'sabaton', armor: true, slim: true },
+  witch:    { foot: 'pointy', slim: true, stripes: true },
+};
+// a limb segment: round ends, tapered, with optional bulges on either side (muscle, calf)
+function capsule(x1, y1, r1, x2, y2, r2, b1 = 0, b2 = 0) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+  const an = Math.atan2(ny, nx), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, rm = (r1 + r2) / 2;
+  const p = new Path2D();
+  p.moveTo(x1 + nx * r1, y1 + ny * r1);
+  p.quadraticCurveTo(mx + nx * (rm + 2 * b1), my + ny * (rm + 2 * b1), x2 + nx * r2, y2 + ny * r2);
+  p.arc(x2, y2, r2, an, an - Math.PI, true);
+  p.quadraticCurveTo(mx - nx * (rm + 2 * b2), my - ny * (rm + 2 * b2), x1 - nx * r1, y1 - ny * r1);
+  p.arc(x1, y1, r1, an - Math.PI, an - 2 * Math.PI, true);
+  p.closePath(); return p;
+}
+const lerpP = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+function bands(c, path, list) { c.save(); c.clip(path); for (const [y0, h, col] of list) { c.fillStyle = col; c.fillRect(-60, y0, 120, h); } c.restore(); c.lineWidth = LW; c.strokeStyle = INK; c.stroke(path); }
+
+// a leg in its own frame: hip at the origin, foot on the ground 36 below; lift raises the knee and foot
+function leg(c, x, a, w, d, side, lift = 0) {
+  const B = d.B, det = FSC > .45;
+  c.save(); c.translate(x, -36); c.rotate(a);
+  const hip = { x: 0, y: -2 }, knee = { x: side * lift * 3, y: 16 - lift * 5 }, ank = { x: side * lift * 1.2, y: 30 - lift * 14 };
+  const rH = w * .47, rK = w * .38, rA = w * (B.birdLeg ? .16 : .25);
+  // shin: sock, stocking, fur, bird leg, stone or greave
+  const shinCol = B.birdLeg ? d.C('#d9a74a') : B.stone ? d.skin : B.armor ? d.C('#8a929c') : B.shinFur ? d.C(B.shinFur) : B.fur ? d.skin : B.stripes ? d.C('#1a1426') : d.jer;
+  const shin = capsule(knee.x, knee.y, rK * (B.birdLeg ? .5 : .95), ank.x, ank.y, rA, w * (B.birdLeg ? 0 : .08), w * (B.birdLeg ? 0 : .06));
+  ink(c, shin, shinCol);
+  if (B.stripes) bands(c, shin, [0, 1, 2, 3].map(i => [knee.y + 2 + i * 3.6, 1.8, d.C('#8a5ad0')]));
+  else if (!B.birdLeg && !B.stone && !B.armor && !B.shinFur && !B.fur) bands(c, shin, [[knee.y + 5, 1.7, d.trimL], [knee.y + 8.2, 1.7, d.trimL]]);
+  if (det) {
+    if (B.birdLeg) for (let i = 1; i < 4; i++) { const p = lerpP(knee, ank, i / 4); inkLine(c, [[p.x - 1.6, p.y], [p.x + 1.6, p.y]], d.C('#9a6a2a'), .5); }
+    if (B.stone) inkLine(c, [[knee.x - 2, knee.y + 5], [knee.x + 1, knee.y + 9], [knee.x - 1, knee.y + 12]], INK, .5);
+    if (B.armor) ink(c, pEl(knee.x, knee.y + 1, rK * 1.05, rK * .9), d.C('#b8c0ca'), 0, true);
+    if (B.fur || B.shinFur) for (const t of [.35, .6]) { const p = lerpP(knee, ank, t); inkLine(c, [[p.x - rK * .6, p.y], [p.x - rK * .2, p.y + 2.5]], INK, .45); inkLine(c, [[p.x + rK * .6, p.y - 1], [p.x + rK * .25, p.y + 1.8]], INK, .45); }
+    if (B.torn && !B.fur) ink(c, pEl(knee.x + side * .6, knee.y + 8, rK * .45, 2.2), d.skin, 0, true);
+  }
+  // thigh in baseball knickers, gathered below the knee
+  const thigh = capsule(hip.x, hip.y, rH, knee.x, knee.y + 1.5, rK * 1.08, w * .07, w * .05);
+  ink(c, thigh, B.stone ? d.skin : d.pants);
+  ink(c, pEl(knee.x, knee.y + 2.6, rK * 1.14, 2.6), B.stone ? tint(d.skin, -.08) : d.pants, 0, true);
+  if (det) inkLine(c, [[knee.x - rK * .9, knee.y + 3.2], [knee.x + rK * .9, knee.y + 3.2]], tint(d.pants, -.25), .45);
+  // team piping down the outer seam
+  if (!B.stone) inkLine(c, [[side * rH * .82, hip.y + 1], [knee.x + side * rK * .95, knee.y]], d.jer, .9);
+  foot(c, ank, w, d, side);
+  c.restore();
+}
+function foot(c, a, w, d, side) {
+  const B = d.B, f = B.foot || 'cleat', x = a.x, y = a.y + 2.4;
+  if (f === 'talon') { for (const dx of [-3.5, 0, 3.5]) ink(c, pPoly([[x + dx - 1.5, a.y + 1], [x + dx + 1.5, a.y + 1], [x + dx + .5, a.y + 6]]), d.C('#e8b43a'), 0, true); return; }
+  if (f === 'hoof') { for (const s of [-1, 1]) ink(c, pEl(x + s * w * .27, y + .4, w * .3, 3.4), d.C('#1b1410'), 0, true); c.fillStyle = d.C('#4a3a30'); c.fillRect(x - w * .5, a.y - 1.2, w, 1.6); return; }
+  if (f === 'stone') { ink(c, pRR(x - w * .62, a.y - 1, w * 1.24, 6.6, 2.4), tint(d.skin, -.1)); return; }
+  if (f === 'claw') {
+    ink(c, pEl(x + side * .6, y, w * .6, 3.6), B.fur ? tint(d.skin, -.1) : d.skin);
+    if (FSC > .35) for (const dx of [-.34, 0, .34]) ink(c, pPoly([[x + dx * w - 1.2, y + 2], [x + dx * w + 1.2, y + 2], [x + dx * w + side * .4, y + 4.8]]), d.C('#efe6cf'), 0, true);
+    return;
+  }
+  const col = f === 'sabaton' ? d.C('#8a929c') : f === 'boot' ? d.C('#4a2e1c') : '#1d1714';
+  if (f === 'boot') ink(c, pRR(x - w * .46, a.y - 4, w * .92, 7, 2.5), col, 0, true);
+  ink(c, pEl(x + side * .9, y, w * .64, 3.8), col, 0, true);
+  if (f === 'pointy') { const p = new Path2D(); p.moveTo(x + side * w * .4, y - 2.4); p.quadraticCurveTo(x + side * w * 1.1, y - .5, x + side * w * 1.05, y - 4.5); p.quadraticCurveTo(x + side * w * .9, y + 2.6, x + side * w * .3, y + 2.6); p.closePath(); ink(c, p, col, 0, true); }
+  if (FSC > .45 && f === 'cleat') inkLine(c, [[x - w * .25, y - 1.8], [x + w * .25, y - 1.8]], '#e8e0cc', .6);
+  if (FSC > .45 && f === 'sabaton') inkLine(c, [[x - w * .4, y - .6], [x + w * .4, y - .6]], d.C('#b8c0ca'), .5);
+}
+
+// an arm from shoulder to hand target, bent at an elbow found by two-bone IK; the old callers pass the same arguments
+function arm(c, sx, sy, hx, hy, d, opt = {}) {
+  const B = d.B, det = FSC > .45, musc = B.musc || 0, bony = d.bony;
+  const aw = 7.2 * clamp(d.w, .9, 1.5) * (bony ? .78 : 1) * (B.slim ? .92 : 1);
+  let Lu = 17.5 * (B.armLen || 1), Lf = 16.5 * (B.armLen || 1);
+  let dx = hx - sx, dy = hy - sy, D = Math.hypot(dx, dy);
+  if (D < 10) { dx = 0; dy = 10; D = 10; }
+  const reach = (Lu + Lf) * .995; if (D > reach) { const k = D / reach; Lu *= k; Lf *= k; }
+  const th = Math.atan2(dy, dx), al = Math.acos(clamp((Lu * Lu + D * D - Lf * Lf) / (2 * Lu * D), -1, 1));
+  const out = sx < 0 ? -1 : 1, E = s => ({ x: sx + Lu * Math.cos(th + s * al), y: sy + Lu * Math.sin(th + s * al) });
+  const e1 = E(1), e2 = E(-1), sc = e => e.x * out + .35 * e.y, el = sc(e1) >= sc(e2) ? e1 : e2;
+  const S = { x: sx, y: sy }, H = { x: sx + dx, y: sy + dy };
+  const skin = d.armC;
+  // forearm, then upper arm over the elbow
+  const fore = capsule(el.x, el.y, aw * .48, H.x, H.y, aw * .34, aw * (.06 + .14 * musc), aw * (.04 + .06 * musc));
+  const upper = capsule(S.x, S.y, aw * .56, el.x, el.y, aw * .46, aw * .14 * musc, aw * .1 * musc);
+  if (d.robe) {
+    ink(c, fore, skin); ink(c, upper, skin);
+    const tip = lerpP(el, H, .82);
+    ink(c, capsule(S.x, S.y, aw * .66, el.x, el.y, aw * .62), d.robe);
+    ink(c, capsule(el.x, el.y, aw * .6, tip.x, tip.y, aw * .86, aw * .06, aw * .06), d.robe);
+    if (det) inkLine(c, [[tip.x - aw * .7, tip.y], [tip.x + aw * .7, tip.y]], d.C('#d8b64a'), .8);
+  } else {
+    ink(c, fore, skin); ink(c, upper, skin);
+    if (bony && det) { inkLine(c, [[el.x, el.y], [lerpP(el, H, .85).x, lerpP(el, H, .85).y]], tint(skin, -.25), .5); circ(c, el.x, el.y, aw * .3, tint(skin, -.08)); }
+    if (B.stone && det) { const m = lerpP(el, H, .5); inkLine(c, [[m.x - 2, m.y - 2], [m.x + 1, m.y], [m.x - 1, m.y + 3]], INK, .5); if (!d.st) { c.save(); c.shadowColor = d.eye; c.shadowBlur = 5 * FSC; circ(c, el.x, el.y, 1.4, d.eye); c.restore(); } }
+    if (B.stitches && det) { const a0 = lerpP(el, H, .25), a1 = lerpP(el, H, .7); inkLine(c, [[a0.x, a0.y], [a1.x, a1.y]], INK, .5); for (let i = 1; i < 4; i++) { const p = lerpP(a0, a1, i / 4); inkLine(c, [[p.x - 1.6, p.y - .6], [p.x + 1.6, p.y + .6]], INK, .45); } }
+    if (B.scales && det) for (const t of [.3, .55, .8]) { const p = lerpP(el, H, t); c.beginPath(); c.arc(p.x, p.y, 1.2, 0, Math.PI); c.strokeStyle = tint(skin, -.3); c.lineWidth = LW * .45; c.stroke(); }
+    if (B.tuft && det) { const w2 = lerpP(el, H, .78), dir = Math.atan2(H.y - el.y, H.x - el.x) + Math.PI / 2; for (let i = -1; i <= 1; i++) { const bx = w2.x + Math.cos(dir) * aw * .45 * i, by = w2.y + Math.sin(dir) * aw * .45 * i; ink(c, pPoly([[bx - 1.4, by - 1], [bx + 1.4, by - 1], [bx + (H.x - el.x) * .06, by + 4]]), d.C(B.tuft), 0, true); } }
+    if (B.feathers && det) for (let i = 0; i < 4; i++) { const p = lerpP(el, H, .1 + i * .22); ink(c, pEl(p.x + out * aw * .55, p.y + 2, 1.8, 5, out * .5), d.C((B.fea || ['#6b4f86', '#8b76a0'])[i % 2 ? 0 : 1]), 0, true); }
+    if (B.bracer) { const b0 = lerpP(el, H, .5), b1 = lerpP(el, H, .9); ink(c, capsule(b0.x, b0.y, aw * .46, b1.x, b1.y, aw * .42), d.C(B.bracer), 0, true); if (det) inkLine(c, [[lerpP(b0, b1, .5).x - aw * .4, lerpP(b0, b1, .5).y], [lerpP(b0, b1, .5).x + aw * .4, lerpP(b0, b1, .5).y]], d.C('#d8b64a'), .5); }
+    if (B.wrist) { const b0 = lerpP(el, H, .72), b1 = lerpP(el, H, .9); ink(c, capsule(b0.x, b0.y, aw * .4, b1.x, b1.y, aw * .38), d.trimL, 0, true); }
+    // sleeve: short baseball sleeve over the top of the upper arm, torn for the brutes
+    if (!opt.glove) {
+    const sEnd = lerpP(S, el, .55);
+    const sl = capsule(S.x, S.y - 1, aw * .7, sEnd.x, sEnd.y, aw * .62, aw * .05, aw * .05);
+    ink(c, sl, d.jer);
+    if (det) { const ang = Math.atan2(el.y - S.y, el.x - S.x) + Math.PI / 2, cx = Math.cos(ang) * aw * .6, cy = Math.sin(ang) * aw * .6, t2 = lerpP(S, el, .44);
+      if (B.torn) { const pts = []; for (let i = 0; i <= 4; i++) { const k = i / 4 - .5; pts.push([sEnd.x + cx * 2 * k + (i % 2 ? (el.x - S.x) * .08 : 0), sEnd.y + cy * 2 * k + (i % 2 ? (el.y - S.y) * .08 : 0)]); } inkLine(c, pts, INK, .6); }
+      else inkLine(c, [[t2.x - cx, t2.y - cy], [t2.x + cx, t2.y + cy]], d.trimL, 1.3); }
+    }
+    if (B.lace && det) { const p = lerpP(el, H, .9); for (let i = -1; i <= 1; i++) circ(c, p.x + i * aw * .32, p.y + 1.2, aw * .2, '#f2eee6'); }
+  }
+  // hand, turned along the forearm
+  const ang = Math.atan2(-(H.x - el.x), H.y - el.y);
+  c.save(); c.translate(H.x, H.y); c.rotate(ang);
+  if (opt.glove) { ink(c, pEl(0, 3, aw * 1.08, aw * 1.2), d.C(opt.glove)); if (det) { ink(c, pEl(-out * aw * .55, 1.5, aw * .38, aw * .55, out * .4), d.C(tint(opt.glove, -.18)), 0, true); circ(c, out * aw * .3, 1, aw * .22, 'rgba(255,255,255,.35)'); } ink(c, pRR(-aw * .62, -2.2, aw * 1.24, 3, 1), d.C('#efe6d4'), 0, true); }
+  else if (opt.mitt) { ink(c, pEl(0, 2.5, aw * .95, aw * 1.1), d.C('#8a5530')); inkLine(c, [[-aw * .5, 1.5], [aw * .5, 1.5]], d.C('#5a3218'), .6); if (det) inkLine(c, [[-aw * .3, 4.2], [0, 5.4], [aw * .3, 4.2]], d.C('#5a3218'), .5); }
+  else if (!opt.noHand) {
+    ink(c, pEl(0, 1.2, aw * .6, aw * .64), bony ? tint(skin, -.05) : skin);
+    if (det && !opt.ball) ink(c, pEl(-out * aw * .5, .2, aw * .22, aw * .36, out * .5), skin, 0, true);
+    if (bony && det) for (const fx of [-.3, 0, .3]) inkLine(c, [[fx * aw, aw * .5], [fx * aw * 1.2, aw * 1.3]], INK, .45);
+    if ((B.clawHand || B.fur) && det) for (const fx of [-.32, 0, .32]) ink(c, pPoly([[fx * aw - 1, aw * .55], [fx * aw + 1, aw * .55], [fx * aw * 1.25, aw * .55 + 3.2]]), d.C('#efe6cf'), 0, true);
+  }
+  if (opt.ball) ink(c, pEl(0, 3, 3.4, 3.4), '#f6f0e0', 0, true);
+  if (opt.ember && !d.st) { c.save(); c.shadowColor = '#ff8a2a'; c.shadowBlur = Math.max(2, 8 * FSC); circ(c, 0, 4, 2.2 + Math.sin(figClock() * 20) * .5, '#ffcf5a'); c.restore(); }
+  c.restore();
+  // shoulder pieces sit on top of the sleeve
+  if (B.armor) { ink(c, pEl(S.x + out * 1.5, S.y - 1, aw * .95, aw * .72, out * .3), d.C('#8a929c')); if (det) inkLine(c, [[S.x - aw * .6 + out * 1.5, S.y + 1], [S.x + aw * .6 + out * 1.5, S.y + 1]], d.C('#b8c0ca'), .6); }
+  if (B.stone) ink(c, pEl(S.x + out * 1.5, S.y - 2, aw * .95, aw * .8), tint(d.skin, -.06));
+  if (B.moss && det) { for (let i = 0; i < 4; i++) ink(c, pEl(S.x - aw * .5 + i * aw * .34, S.y - 3 - (i % 2) * 1.5, 2.4, 1.8), d.C(i % 2 ? '#4f7a2e' : '#6a9a3a'), 0, true); circ(c, S.x + out * aw * .4, S.y - 6, 1.6, d.C('#d8c9a0')); }
+}
+
+/* tails and cloaks drawn behind the body */
+function tailChain(c, pts, col, tipCol) {
+  for (let i = 0; i < pts.length - 1; i++) ink(c, capsule(pts[i][0], pts[i][1], pts[i][2], pts[i + 1][0], pts[i + 1][1], pts[i + 1][2]), i === pts.length - 2 && tipCol ? tipCol : col, 0, true);
+}
+BACK.werewolf = (c, d) => {
+  const s = Math.sin(figClock() * 3 + (d.o.run || 0)) * 4, x = d.shw;
+  const p = new Path2D(); p.moveTo(4, -42); p.bezierCurveTo(x + 6, -46, x + 22 + s, -34, x + 18 + s, -10); p.bezierCurveTo(x + 14 + s, -18, x + 8, -30, 2, -34); p.closePath();
+  ink(c, p, d.C('#5d4a3a')); if (FSC > .45) ink(c, pEl(x + 17 + s, -13, 3.5, 5), d.C('#d8cbb4'), 0, true);
+};
+BACK.minotaur = (c, d) => {
+  const s = Math.sin(figClock() * 2.4 + (d.o.run || 0)) * 5, x = d.shw;
+  const tl = [[4, -40], [x + 6, -38], [x + 13 + s, -30], [x + 15 + s * 1.3, -22]];
+  inkLine(c, tl, INK, 2.6); inkLine(c, tl, d.skin, 1.4);
+  ink(c, pEl(x + 15 + s * 1.3, -19, 2.8, 4.6, s * .05), d.C('#2a1a10'));
+};
+BACK.kobold = (c, d) => {
+  const s = Math.sin(figClock() * 3.4 + (d.o.run || 0)) * 4, x = d.shw;
+  tailChain(c, [[2, -38, 5], [x + 6, -26, 4], [x + 16 + s, -10, 2.4], [x + 24 + s * 1.4, -12, .8]], d.skin);
+  if (!d.st && FSC > .3) { c.save(); c.shadowColor = '#ff8a2a'; c.shadowBlur = 8 * FSC; const f = Math.sin(figClock() * 18) * .8; ink(c, pPoly([[x + 21 + s * 1.4, -13], [x + 27 + s * 1.4, -13], [x + 24 + s * 1.4 + f, -21]]), '#ffb03a', 0, true); c.restore(); }
+};
+BACK.elf = (c, d) => {
+  const fl = Math.sin(figClock() * 2.2 + (d.o.run || 0)) * (d.o.run ? 5 : 1.5), col = d.C(d.B.cloak);
+  const p = new Path2D(); p.moveTo(-d.shw + 1, d.shY); p.quadraticCurveTo(-d.shw - 9, -30, -d.shw - 7 - fl, -10); p.quadraticCurveTo(0, -4 + fl, d.shw + 7 + fl, -10); p.quadraticCurveTo(d.shw + 9, -30, d.shw - 1, d.shY); p.closePath();
+  ink(c, p, col); if (FSC > .45) inkLine(c, [[-d.shw - 5, -12], [-d.shw + 4, -24]], tint(d.B.cloak, -.3), .5);
+};
+
+// a shaped torso: sloped shoulders, chest, waist and hips; bellies for the big eaters
+function torsoPath(d, K) {
+  const B = d.B, shw = d.shw, shY = d.shY, hipY = -36;
+  const waist = shw * (K.belly ? .92 : B.slim ? .7 : B.stout ? .86 : .76), chest = shw * (B.musc ? 1 + .06 * B.musc : .98), belly = K.belly ? 11 * d.w : B.stout ? 3 : 0;
+  const t = new Path2D();
+  t.moveTo(-7, shY - 2);
+  t.quadraticCurveTo(-shw + 5, shY - 3.5, -shw, shY + 4);
+  t.bezierCurveTo(-chest - 1, shY + 14, -waist - belly, hipY - 12, -waist, hipY);
+  t.quadraticCurveTo(0, hipY + 3, waist, hipY);
+  t.bezierCurveTo(waist + belly, hipY - 12, chest + 1, shY + 14, shw, shY + 4);
+  t.quadraticCurveTo(shw - 5, shY - 3.5, 7, shY - 2);
+  t.quadraticCurveTo(0, shY + 1, -7, shY - 2);
+  t.closePath();
+  return { t, waist, belly };
+}
+
+function drawFig(c, kind, x, y, hpx, team, o = {}) {
+  const K = KIND[kind] || KIND.goblin, s = hpx * K.h / 100, w = K.w, st = !!o.stone, sh = !!(o.shade || team.shade);
+  const C = v => st ? (sh ? shadeOf(grey(v)) : grey(v)) : sh ? shadeOf(v) : v; // (stone in shadow: an Umbral player turned to stone keeps its look)
+  const hunch = K.hunch ? 6 : 0, shY = -70 + hunch, hipY = -36;
+  const shw = 17 * w * (kind === 'ogre' ? .9 : 1);
+  const hy = kind === 'ogre' ? -80 : kind === 'golem' ? -80 : -83 + hunch * 1.4;
+  const hr = kind === 'ogre' ? 11 : kind === 'minotaur' ? 14 : 12.5;
+  const B = BODY[kind] || {};
+  const d = {
+    o, C, st, w, shY, shw, hy, hr, kind, eye: sh ? '#c8fff0' : K.eye, skin: C(K.skin), jer: C(team.color), jerD: C(tint(team.color, -.38)), trimL: C(team.light || '#fff'),
+    teamColor: team.color, letter: (team.short || '?')[0], pants: C('#e4dbc6'), armC: C(K.bony ? '#ebe5d2' : K.skin), bony: K.bony, robe: K.robe ? C(K.robe) : null, B,
+  };
+  c.save(); c.translate(x, y); c.scale(o.flip ? -s : s, s);
+  LW = Math.max(1.25, 1 / s); FSC = s; FLIPPED = !!o.flip;
+  const pose = o.pose || null, det = s > .45;
+  if (o.alpha != null) c.globalAlpha *= o.alpha;
+  if (!o.noShadow) ell(c, 0, 0, 24 * w, 5, 'rgba(0,0,0,.35)');
+  if (o.lift) c.translate(0, -o.lift);
+  const run = o.run || 0, sw = Math.sin(run);
+  if (run) c.translate(0, -Math.abs(Math.cos(run)) * 2.5);
+  if (pose) { c.translate(pose.shift || 0, pose.drop || 0); if (pose.scale && pose.scale !== 1) c.scale(pose.scale, pose.scale); }
+  if (BACK[kind]) BACK[kind](c, d);
+  // legs: running lifts the leading leg; poses drive them directly
+  if (!K.robe) {
+    const lw = 10.5 * w, lx = 6.2 * w;
+    const lL = pose ? pose.legL : { a: sw * .55, lift: run ? Math.max(0, sw) * .4 : 0 }, lR = pose ? pose.legR : { a: -sw * .55, lift: run ? Math.max(0, -sw) * .4 : 0 };
+    leg(c, -lx, lL.a, lw, d, -1, lL.lift || 0); leg(c, lx, lR.a, lw, d, 1, lR.lift || 0);
+    { const sw2 = shw * (K.belly ? .7 : .52), seat = new Path2D(); seat.moveTo(-sw2, hipY - 2); seat.quadraticCurveTo(-sw2 * .9, hipY + 7, 0, hipY + 6); seat.quadraticCurveTo(sw2 * .9, hipY + 7, sw2, hipY - 2); seat.closePath(); ink(c, seat, d.pants, 0, true); } // seat of the knickers
+  } else if (kind === 'lich') { for (const s2 of [-1, 1]) ink(c, pEl(s2 * 6, -2, 5, 3), '#1d1714', 0, true); }
+  c.save(); if (pose && pose.lean) { c.translate(0, hipY); c.rotate(pose.lean); c.translate(0, -hipY); }
+  // torso / jersey
+  const { t, waist } = torsoPath(d, K);
+  ink(c, t, d.jer);
+  if (det) {
+    // placket and buttons, a fold at the waist
+    inkLine(c, [[1.5, shY + 7], [1.5, hipY - 4]], d.jerD, .7);
+    for (let i = 0; i < 3; i++) circ(c, 3.4, shY + 12 + i * 8, .9, d.trimL);
+    inkLine(c, [[-waist + 3, hipY - 9], [-waist + 9, hipY - 6.5]], d.jerD, .5);
+  }
+  inkLine(c, [[-7, shY - 1.5], [0, shY + 7], [7, shY - 1.5]], d.trimL, 1.6);
+  // creature trimmings on the chest
+  if (B.tuft) ink(c, pPoly([[-5, shY - 1], [-3, shY + 5], [-1, shY + 1], [1, shY + 6], [3, shY + 1], [5, shY + 5], [6, shY - 1]]), d.C(B.tuft), 0, true);
+  if (B.strap && det) { inkLine(c, [[-shw + 3, shY + 3], [waist - 2, hipY - 3]], d.C(B.strap), 2.2); for (const k of [.35, .6]) { const px = lerp(-shw + 3, waist - 2, k), py = lerp(shY + 3, hipY - 3, k); ink(c, pRR(px - 2.5, py - 2, 5, 5, 1.2), d.C('#7a5230'), 0, true); } }
+  if (B.quiver && det) inkLine(c, [[shw - 3, shY + 2], [-waist + 2, hipY - 4]], d.C('#6a4a2a'), 1.6);
+  if (B.lace) ink(c, pPoly([[-4, shY - 1], [4, shY - 1], [2.5, shY + 9], [0, shY + 11], [-2.5, shY + 9]]), d.C('#f2eee6'), 0, true);
+  if (B.torn && det) { ink(c, pPoly([[-shw * .45, shY + 20], [-shw * .2, shY + 17], [-shw * .1, shY + 24], [-shw * .3, shY + 27]]), kind === 'zombie' ? d.C('#3a2a2a') : d.skin, 0, true); if (kind === 'zombie') for (let i = 0; i < 3; i++) inkLine(c, [[-shw * .42, shY + 20.5 + i * 2], [-shw * .18, shY + 19.5 + i * 2]], d.C('#e9e2c6'), .5); }
+  if (B.stone && det) { inkLine(c, [[-shw * .5, shY + 6], [-shw * .3, shY + 14], [-shw * .45, shY + 20]], INK, .6); inkLine(c, [[shw * .55, hipY - 14], [shw * .35, hipY - 8]], INK, .6); }
+  if (B.scales && det) for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(-shw * .55 + i * 2.5, shY + 8 + (i % 2) * 2, 1.2, 0, Math.PI); c.strokeStyle = d.jerD; c.lineWidth = LW * .5; c.stroke(); }
+  // belt, and whatever is tucked in it
+  ink(c, pRR(-waist - .5, hipY - 3.5, 2 * waist + 1, 5.5, 1.5), B.snakeBelt ? d.C('#3f8a4f') : '#2a1d17', 0, true);
+  if (B.snakeBelt && det) { ink(c, pEl(waist - 1, hipY - 1, 3.4, 2.6), d.C('#4f9a5d'), 0, true); circ(c, waist, hipY - 1.6, .7, d.C('#ffe14a')); }
+  else ink(c, pRR(B.stout ? -4 : -2.2, hipY - (B.stout ? 4.5 : 3.2), B.stout ? 8 : 4.4, B.stout ? 7 : 4.8, .8), C('#d8b64a'), 0, true);
+  if (B.bone && det) { ink(c, pRR(waist - 8, hipY - 7, 3, 11, 1.4), d.C('#efe6cf'), 0, true); circ(c, waist - 6.5, hipY - 7, 2, d.C('#efe6cf')); }
+  // number
+  if (s * 100 > 26) {
+    c.font = `900 ${16}px "Alegreya Sans", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    if (o.flip) { c.save(); c.scale(-1, 1); }
+    c.lineWidth = LW * 1.1; c.strokeStyle = INK; c.strokeText(String(o.num ?? ''), 0, shY + 25); c.fillStyle = st ? '#ddd' : '#fbf6ea'; c.fillText(String(o.num ?? ''), 0, shY + 25);
+    if (o.flip) c.restore();
+  }
+  if (sh) shadeCracks(c, d, t);
+  // arms
+  const swing = run ? sw * 7 : 0;
+  if (pose && pose.armR) {
+    arm(c, -shw + 2, shY + 3, pose.armL.x, pose.armL.y, d, { mitt: !o.glove && !o.bare, glove: o.glove });
+    if (pose.trailR && pose.trailR.length > 1 && !st) {
+      c.save(); c.lineCap = 'round';
+      for (let i = pose.trailR.length - 1; i > 0; i--) { const a = pose.trailR[i], b = pose.trailR[i - 1]; c.strokeStyle = `rgba(255,248,230,${.32 * (1 - i / pose.trailR.length)})`; c.lineWidth = 7 * (1 - i / pose.trailR.length) + 1; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+      c.restore();
+    }
+    arm(c, shw - 2, shY + 3, pose.armR.x, pose.armR.y, d, { ball: pose.ball, ember: kind === 'kobold' && !o.glove, glove: o.glove });
+  } else if (o.throwK != null) {
+    const k = clamp(o.throwK, 0, 1), th = lerp(2.5, -.25, k), hx2 = shw + 27 * Math.sin(th), hy2 = shY + 2 - 27 * Math.cos(th);
+    arm(c, -shw + 2, shY + 3, -shw - 5, shY + 22, d, { mitt: true });
+    arm(c, shw - 2, shY + 3, hx2, hy2, d, { ball: true, ember: kind === 'kobold' });
+  } else if (o.follow) {
+    arm(c, -shw + 2, shY + 3, -shw - 5, shY + 22, d, { mitt: true });
+    arm(c, shw - 2, shY + 3, -4, shY + 24, d, {});
+  } else if (kind === 'zombie') {
+    arm(c, -shw + 2, shY + 3, -shw + 2 + swing, shY + 24, d, { mitt: o.mitt });
+    arm(c, shw - 2, shY + 3, shw + 4 - swing, shY + 10, d, {});
+  } else {
+    arm(c, -shw + 2, shY + 3, -shw - 4 + swing, shY + 33, d, { mitt: o.mitt });
+    arm(c, shw - 2, shY + 3, shw + 4 - swing, shY + 33, d, { ember: kind === 'kobold' });
+  }
+  // neck + head
+  if (!K.robe && kind !== 'golem') ink(c, capsule(0, shY + 1, 4.2, 0, hy + 9, 4.6), d.skin, 0, true);
+  HEAD[kind] ? HEAD[kind](c, d) : ink(c, pEl(0, hy, 12, 12), d.skin);
+  if (sh) shadeHorns(c, d);
+  c.restore();
+  c.restore();
+}
+
+
+function tri(c, a, b, d, col) { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(d[0], d[1]); c.closePath(); c.fillStyle = col; c.fill(); }
+function circ(c, x, y, r, col) { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = col; c.fill(); }
+function ell(c, x, y, rx, ry, col) { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fillStyle = col; c.fill(); }
 /* The Hoarfrost Pitch: the rules (issue #122, phase 0), as pure functions on a plain-JSON match (G). The Realm takes the
    engine inside a scope (src/realm/pitch/manifest.txt, through `scope wSC ...`), so none of these names reach the page.
 
@@ -50517,6 +51172,7 @@ function scMove(p, i, tx, ty, dt, cap) {
 function scGlide(p, dt) {
   p.x = clamp(p.x + p.vx * dt, -3, SC_RULES.len + 3); p.y = clamp(p.y + p.vy * dt, -SC_RULES.wid / 2 - 3, SC_RULES.wid / 2 + 3);
   const v = hyp(p.vx, p.vy); if (v > .6) { p.fx = p.vx / v; p.fy = p.vy / v; }
+  p.run = (p.run || 0) + v * dt * 1.4;
   // stamina: running hard spends it (less with stamina), walking gets it back
   const full = SC_RUN.top + p.r.pace * SC_RUN.topK, f = v / full;
   if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * dt);
@@ -50565,14 +51221,16 @@ function scStep(dt) {
   L.t += dt;
   for (const p of L.pl) { if (p.stun > 0) p.stun -= dt; if (p.cd > 0) p.cd -= dt; if (p.actT > 0 && (p.actT -= dt) <= 0) p.act = ''; }
   const h = scHand();
-  if (h >= 0) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  // (the CPU keeps its hands off a player you are playing)
+  if (h >= 0 && !scYoursNow(h)) { L.think -= dt; if (L.think <= 0) { L.think = (.18 + R() * .18) * (G.skill[L.pl[h].side] === 0 ? 1.25 : 1); scThink(h); if (GD.ph !== 'live') return; } }
+  scHandsStep(dt);
   if ((L.chaseT -= dt) <= 0) { L.chaseT = .1; scChase(); }
   if ((L.markT -= dt) <= 0) { L.markT = .3; scLines(); scMarks(); scRuns(); }
   L.pl.forEach((p, i) => {
     if (p.off) return;
     if (scIsGk(p)) return scKeeper(p, i, dt);
     if (p.act === 'slide' || p.stun > 0) { p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); return scGlide(p, dt); }
-    const tg = scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
+    const tg = scYoursNow(i) ? scSteerAim(p) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
   });
   scSeparate();
   scTackles();
@@ -50690,7 +51348,7 @@ function scRuns() {
     const pu = scUp(s, p.x), pv = p.y * scDir(s);
     if (pu < L.line[s] - 12) return;
     const [x, y] = scAt(s, Math.min(L.line[s] + 12 + R() * 8, SC_RULES.len - 8), clamp(pv * .7, -22, 22));
-    L.runs[i] = { x, y, t: L.t + 1.8 + R() };
+    L.runs[i] = { x, y, t: L.t + 1.8 + R(), t0: L.t };
   });
 }
 
@@ -50700,7 +51358,7 @@ function scTackles() {
   const c = L.pl[h]; if (scIsGk(c) && scInBox(c.side, c)) return;
   for (let i = 0; i < L.pl.length; i++) {
     const d = L.pl[i];
-    if (d.side === c.side || d.off || scIsGk(d) || d.cd > 0 || d.stun > 0) continue;
+    if (d.side === c.side || d.off || scIsGk(d) || d.cd > 0 || d.stun > 0 || scYoursNow(i)) continue;
     const dx = c.x - d.x, dy = c.y - d.y, dist = hyp(dx, dy); if (dist > SC_TACKLE.slideAt) continue;
     const cv = hyp(c.vx, c.vy) || 1, behind = (dx * c.vx + dy * c.vy) / (dist * cv) > .55 && cv > 3;
     // (out of reach, a slide or nothing: the choice is made a few times a second, not every step)
@@ -50737,7 +51395,8 @@ function scFoulCall(di, ci, k, behind) {
   G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
-  scWhistle(r.pen ? `Penalty! ${d.n} brings down ${c.n} in the box.` : `Foul by ${d.n} on ${c.n}: ${SC_FOUL[k]}. A free kick.`, r.pen ? 'penalty' : 'foul');
+  const red = r.card && r.card.card === 'r';
+  scWhistle(`${r.pen ? `Penalty! ${d.n} brings down ${c.n} in the box.` : `Foul by ${d.n} on ${c.n}: ${SC_FOUL[k]}. A free kick.`}${red ? ` ${r.card.second ? 'A second yellow, and' : 'A straight red:'} ${d.n} is off.` : r.card ? ` A yellow card for ${d.n}.` : ''}`, red ? 'red' : r.pen ? 'penalty' : 'foul');
 }
 // a player sent off leaves the pitch for good
 function scSendOff(i) { const p = L.pl[i]; p.off = true; p.x = SC_RULES.len / 2; p.y = -SC_RULES.wid / 2 - 4; p.vx = p.vy = 0; }
@@ -50932,16 +51591,26 @@ function scShotOdds(p, kind, x, y) {
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
 const scShotEv = O => O.ok ? (1 - (O.block ? O.blockP : 0)) * O.onT * O.q : 0;
 // the strike: settled now (blocked, wide, over, saved and held, pushed wide, saved and loose, or in); the flight shows it
-function scShoot(i, kind) {
-  const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)];
+/* o (by hand and the penalty): { aim: -1 | 0 | 1 (a post or the middle, in the kicker's frame), pow (0 to 1: power
+   against accuracy), res (a penalty settled by SC_PEN: 'goal', 'save' or 'miss') } */
+function scShoot(i, kind, o) {
+  const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)], H = o || {};
   // (no shot from on or behind the goal line: it's knocked back across instead)
   if (!O.ok) return scLoose(p.x, p.y, Math.atan2(-p.y, -dir * 6), 8, i, s);
+  // by hand: the corner against where the keeper stands (the far post open, the near one shut), and power against accuracy
+  if (H.aim != null && O.ok && kind !== 'pen') {
+    const ay = H.aim * dir * 2.9, open = clamp(Math.abs(ay - g.y) / SC_RULES.goal, 0, 1), pw = H.pow == null ? .6 : H.pow;
+    O.q = clamp(O.q * (.55 + open * .95) + (pw - .6) * .2, .02, .96); O.onT = clamp(O.onT - (H.aim ? .05 : 0) - (pw - .6) * .3, .05, .95);
+  }
   let res;
-  if (O.block && R() < O.blockP) res = 'block';
+  const hold = clamp(.42 + (g.r.keep - 6) * .04 - (kind === 'pen' ? .25 : 0), .1, .85), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
+  if (H.res) res = H.res === 'goal' ? 'goal' : H.res === 'save' ? saved() : R() < .5 ? 'wide' : 'over';
+  else if (O.block && R() < O.blockP) res = 'block';
   else if (R() > O.onT) res = R() < .6 ? 'wide' : 'over';
   else if (R() < O.q || g.off) res = 'goal';
-  else { const hold = clamp(.42 + (g.r.keep - 6) * .04 - (kind === 'pen' ? .25 : 0), .1, .85); res = R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb'; }
-  const side = R() < .5 ? -1 : 1, ty = res === 'wide' ? side * (SC_RULES.goal / 2 + .6 + R() * 3) : res === 'goal' ? clamp(-g.y * .5 + side * (1.5 + R() * 2), -3.6, 3.6) : clamp(g.y + (R() - .5) * 1.5, -3.6, 3.6);
+  else res = saved();
+  const side = H.aim ? H.aim * dir : R() < .5 ? -1 : 1, aimY = H.aim != null ? H.aim * dir * 2.9 + (H.aim ? 0 : (R() - .5) * 1.4) : null;
+  const ty = res === 'wide' ? side * (SC_RULES.goal / 2 + .6 + R() * 3) : res === 'goal' ? (aimY != null ? aimY : clamp(-g.y * .5 + side * (1.5 + R() * 2), -3.6, 3.6)) : clamp((aimY != null ? aimY : g.y) + (R() - .5) * 1.2, -3.6, 3.6);
   const d = hyp(gx - p.x, ty - p.y) || 1, V = SC_V.shot + p.r.shoot * SC_V.shotK, T = d / V;
   Object.assign(L.ball, { st: 'free', h: -1, x: p.x + (gx - p.x) / d * .5, y: p.y + (ty - p.y) / d * .5, vx: (gx - p.x) / d * V, vy: (ty - p.y) / d * V, z: kind === 'head' ? 1.8 : .1,
     vz: res === 'over' ? (SC_BAR + 1 + R() * 2) / T + SC_GRAV * T / 2 : kind === 'head' ? -.5 : SC_GRAV * T / 2 * .7, k: 'shot', from: i, to: -1, go: 0, tried: [], skip: i, head: [],
@@ -51003,7 +51672,7 @@ const SC_SKILL = ['Squire', 'Knight', 'Archmage'];
 const SC_CPU = [
   { at: .025, range: 40, noise: .5, through: false, switch: false, press: 'all', legs: 1, cross: .8, shootK: 34, slide: .3, boxSlide: 1, top: 5, sharp: .8, cover: 0, lane: 0, short: 0, aim: false },
   { at: .068, range: 30, noise: .22, through: true, switch: false, press: 'ahead', legs: 1, cross: 1, shootK: 40, slide: .22, boxSlide: .25, top: 3, sharp: 1, cover: 0, lane: 0, short: .6, aim: false },
-  { at: .078, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 1.2, lane: .35, short: .9, aim: true },
+  { at: .07, range: 30, noise: .1, through: true, switch: true, press: 'smart', legs: .82, cross: 1.15, shootK: 46, slide: .18, boxSlide: .15, top: 3, sharp: 1.5, cover: 2, lane: .6, short: .9, aim: true },
 ];
 // the weights every skill shares: how many passes are weighed, how much each is worth, going forward
 const SC_THINK = { base: .05, passK: 4, fwd: .004, carry: 1.3 };
@@ -51151,16 +51820,17 @@ function scLong(h, why) {
      short to an open defender (a Knight and up) or long; a corner crossed to a post, now and then short; a free kick
      shot from close and central, crossed from wide near the box, or passed; a penalty shot at the keeper.
    - break: half time, and before extra time. Everyone gets some legs back.
-   - so: the shoot-out, a kick at a time (scSoKickNow): each side's best shooters first, kicker against keeper on the
-     same odds as a penalty.
+   - so: the shoot-out, a kick at a time (09-hands.js: scSoNext, scSoKickNow): each side's best shooters first, the
+     kicker's corner and power against the keeper's dive (SC_PEN, as every penalty).
    - over: the end; onOver hears the summary.
    The clock runs in every beat but the break and the shoot-out (a running clock). When time is up the period ends,
    except while a penalty waits or a shot is on its way (time is added for a penalty, by the rules).
    G (plain JSON) adds { teams, skill, lineup, stat (by side and roster index: g, a, sh, sot, sv, tk, pa, pt, int, fo,
    yc, rc), shots, sot, saves, blocks, fouls, cards: { y, r, y2 }, corners, offs, passes, passTry, through, crosses,
    headers, og, possT, taken (each restart kind, as taken) } to the rules' match. GD is the match on show, plain JSON. */
-const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.1 };
+const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.4, soGap: .5, soReady: .8 };
 const SC_HOOK = { onOver: null, onPhase: null, onEv: null };
+const SC_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 let GD = null;
 
 function scStart(opts) {
@@ -51175,7 +51845,9 @@ function scStart(opts) {
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
     passes: two(), passTry: two(), through: two(), crosses: two(), headers: two(), og: two(), possT: two(), taken: { kickoff: 0, throw: 0, goalkick: 0, corner: 0, free: 0, penalty: 0 } });
   scNewPlay();
-  GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null };
+  GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
+    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null };
+  scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
   GD.taker = S.taker;
@@ -51204,7 +51876,10 @@ function scWhistle(msg, big) {
 function scGoalNow(r, S) {
   const s = r.side, p = S ? L.pl[S.i] : null, as = S && S.pass >= 0 && S.pass !== p.ri ? G.teams[s].roster[S.pass].n : '';
   scEv('goal', p ? p.n : '', S ? S.kind : 'own');
-  const msg = p ? `Goal! ${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}${S.move >= 3 ? ` A move of ${S.move} passes.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
+  // (the herald: a move of three passes or more is called as it goes in)
+  const lead = S && S.move >= 3 ? `A move of ${SC_NUM[S.move] || S.move} passes... and it's in! ` : 'Goal! ';
+  const msg = p ? `${lead}${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
+  GD.net = { end: scGoalX(s) > SC_RULES.len / 2 ? 1 : 0 };
   if (r.over) { GD.msg = msg + ' A golden goal!'; return scEndMatch(); }
   scWhistle(`${msg} ${G.teams[0].short} ${G.score[0]}, ${G.teams[1].short} ${G.score[1]}.`, 'goal');
 }
@@ -51278,9 +51953,10 @@ function scSetPiece() {
   for (const p of L.pl) { p.stun = 0; p.cd = 0; if (p.act !== 'slide') { p.act = ''; p.actT = 0; } }
   scGo('set');
 }
-// the taker takes it
-function scTakeNow() {
+// the taker takes it (pk: your pick from the card, in You play; a restart of yours waits for one)
+function scTakeNow(pk) {
   const r = G.restart; if (!r) return scGo('live');
+  if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: SC_CHOICES[r.k].slice() }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
   scGain(h, 'restart'); L.ball.x = r.at.x; L.ball.y = r.at.y;
@@ -51288,8 +51964,18 @@ function scTakeNow() {
   const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === s && !L.pl[j].off);
   const best = (list, f) => list.reduce((b, j) => b < 0 || f(j) > f(b) ? j : b, -1);
   const tap = () => { if (G.restart && G.restart === r) { const t = scTake(); if (t.ok) G.taken[k]++; } };
-  if (k === 'penalty') { tap(); return scShoot(h, 'pen'); }
+  if (k === 'penalty') {
+    // (a corner and a power against a keeper who guesses: SC_PEN, the shoot-out's own odds)
+    const K = scPenKick(p, L.pl[scGk(1 - s)], pk ? { aim: pk.pick, pow: pk.pow } : null, null);
+    GD.pen = { aim: K.aim, pow: K.pow, dive: K.dive, early: K.early, res: K.res };
+    tap(); return scShoot(h, 'pen', { aim: scAimNum(K.aim), res: K.res, pow: K.pow === 'blast' ? 1 : .6 });
+  }
   if (k === 'kickoff') { const j = best(mates.filter(j => !scIsGk(L.pl[j])), j => -hyp(L.pl[j].x - (r.at.x - dir * 8), L.pl[j].y - r.at.y)); return scPassTo(h, j, 'feet'); }
+  if (k === 'throw' && pk && pk.pick === 'long') {
+    // a long throw: the furthest open teammate up the line, twenty-odd yards
+    const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 34), j => (scUp(s, L.pl[j].x) - scUp(s, p.x)) * .05 + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 8) * .05);
+    if (j >= 0) return scPassTo(h, j, 'air', L.pl[j].x, L.pl[j].y, { flat: .9 });
+  }
   if (k === 'throw') {
     const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 26), j => scSpotVal(s, L.pl[j].x, L.pl[j].y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .02 - scLaneRisk(s, p.x, p.y, L.pl[j].x, L.pl[j].y));
     if (j >= 0) return scPassTo(h, j, 'air', L.pl[j].x, L.pl[j].y, { flat: .65 });
@@ -51300,11 +51986,15 @@ function scTakeNow() {
     if (j >= 0 && R() < C.short) return scPassTo(h, j, 'feet');
     const ok = scLong(h, 'goal kick'); tap(); return ok;
   }
-  const cross = () => {
-    const post = R() < .5 ? -1 : 1, [tx, ty] = scAt(s, SC_RULES.len - 6 - R() * 6, post * (1.5 + R() * 4.5));
+  const cross = (near) => {
+    // (near or far: the post nearer the ball's side, or the other; left to the CPU, either)
+    const bs = Math.sign(p.y * dir) || 1, post = near == null ? (R() < .5 ? -1 : 1) : near ? bs : -bs, [tx, ty] = scAt(s, SC_RULES.len - (near ? 5 : near === false ? 8 : 6 + R() * 6), post * (near == null ? 1.5 + R() * 4.5 : near ? 2 : 4.5));
     const j = best(mates.filter(j => !scIsGk(L.pl[j])), j => -hyp(L.pl[j].x - tx, L.pl[j].y - ty) + L.pl[j].r.head * .3);
     return scPassTo(h, j, 'air', tx, ty, { cross: true, err: .015 });
   };
+  const short = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 20), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .3); if (j >= 0) return scPassTo(h, j, 'feet'); tap(); return true; };
+  if (k === 'corner' && pk) return pk.pick === 'short' ? short() : cross(pk.pick === 'near');
+  if (k === 'free' && pk) { if (pk.pick === 'shoot') { tap(); return scShoot(h, 'fk'); } return pk.pick === 'cross' ? cross() : short(); }
   if (k === 'corner') {
     if (G.skill[s] >= 1 && R() < .2) { const j = best(mates.filter(j => hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 15), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y)); if (j >= 0) return scPassTo(h, j, 'feet'); }
     return cross();
@@ -51329,6 +52019,8 @@ function scTick(dt) {
     while (GD.acc >= SC_DT && GD.ph === 'live') { GD.acc -= SC_DT; scStep(SC_DT); if (GD.ph === 'over') return; scClock(SC_DT); }
     return;
   }
+  // (a card of yours waiting holds the game still, the clock too)
+  if (GD.ph === 'take' && GD.choice) return;
   if (GD.ph === 'dead' || GD.ph === 'set' || GD.ph === 'take') { if (scClock(dt)) return; }
   if (GD.ph === 'dead') { if (GD.t >= GD.deadT) scSetPiece(); return; }
   if (GD.ph === 'set') {
@@ -51354,7 +52046,7 @@ function scPeriodOver() {
   scBallAt(SC_RULES.len / 2, 0); L.runs = {};
   if (r === 'shootout') {
     // each side's kickers: the best shooters first, the keeper last; round again if it lasts
-    GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null };
+    GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null, cur: null, wait: null, goals: [0, 0] };
     GD.msg = `Still level at ${G.score[0]}-${G.score[1]} after extra time. Penalties.`;
     scGo('so'); return true;
   }
@@ -51363,18 +52055,7 @@ function scPeriodOver() {
   GD.big = { k: r === 'half' ? 'half' : 'et' };
   scGo('break'); return true;
 }
-/* ---------- the shoot-out ---------- */
-// a kick: kicker against keeper, on a penalty's odds
-function scSoKickNow() {
-  const s = scSoTurn(), O = GD.so.order[s], i = O[GD.so.n[s]++ % O.length], p = L.pl[i], g = L.pl[scGk(1 - s)];
-  const od = scShotOdds(p, 'pen', scPenSpot(s).x, 0), res = R() > od.onT ? 'miss' : R() < od.q ? 'goal' : 'save';
-  const k = scSoKick(res === 'goal', s);
-  GD.so.last = { side: s, i, ri: p.ri, res };
-  GD.msg = `Penalties: ${p.n} ${res === 'goal' ? 'scores' : res === 'save' ? `is saved by ${g.n}` : 'misses'}. ${G.teams[0].short} ${k.goals[0]}, ${G.teams[1].short} ${k.goals[1]}.`;
-  scEv('so', p.n, res);
-  if (k.win != null) scEndMatch();
-}
-function scSoTick() { if (GD.t >= SC_PACE.so) { GD.t = 0; scSoKickNow(); } }
+/* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
   const O = G.over, w = O.win;
   GD.msg = `Full time: ${G.teams[w].name} win${O.by === 'golden' ? ' with a golden goal' : O.by === 'so' ? ` on penalties, ${O.so[w]}-${O.so[1 - w]}` : ''}. ${G.teams[0].short} ${O.score[0]}, ${G.teams[1].short} ${O.score[1]}.`;
@@ -51403,17 +52084,562 @@ function scSimMatch(opts) {
   } finally { Object.assign(SC_HOOK, hooks); if (was) { G = was.G; GD = was.GD; L = was.L; engRand = was.rand; } }
   return out;
 }
-/* The Pitch's page in the Realm (issue #122, phase 0). #v-pitch, after the Lists', empty for now: the view the engine
-   plays in, shown and hidden by the Realm's view switching (wEnginesShow) as every engine's is. The engine's parts
-   don't touch the page; this file is the only one that does. The canvas and its frame loop come with phase 2. */
-const SCP = { on: false, host: null };
+/* The Hoarfrost Pitch, drawn (issue #122, phase 2). The snow pitch below the abbey from above and a little to one side:
+   the far touchline narrower than the near one, the lines chalked blue, a goal at each end standing up off the snow,
+   the pines and the abbey behind, and the stove by the far touchline with its smoke. The players are the inked figures
+   (src/figures/figures.js) in their side's colours, keepers in a jersey of their own; the ball has its shadow on the
+   snow and rises off it in the air. The camera (SCT.cam) shows the whole pitch at a stoppage, follows the ball in play,
+   and closes in on the goal for a shot, a corner or a penalty; in the shoot-out it stands behind the spot. It is drawing
+   only: SCT, never G, and it stands still while the game is paused.
+   The bar at the top: each side's name, score and shots, the period and the clock, and the move: the passes strung
+   together by the side on the ball (green from three, when a shot is more accurate). Under the pitch, the herald's call (GD.msg). By hand your player has a
+   marker, a wind-up has its bar and the corner it's going for on the goal, a through ball held shows where it will go,
+   and the runs your teammates are making show as faint lines (sooner for a player with more vision). A goal, a
+   penalty, offside, a red card, half time and full time put a word on the pitch for a moment. */
+const SCT = { t: 0, bg: null, bgKey: '', cam: { k: 1, x: 480, y: 330, t: 0, g: null } };
+// the figures' animation clock (src/figures/figures.js, the file every engine's scope loads)
+function figClock() { return SCT.t; }
+const SC_FONT = '"Alegreya Sans", system-ui, sans-serif';
+// the pitch on the canvas: x along, y across (the far touchline narrower, SC_TILT), z up
+const SC_PX = 8.4, SC_PY = 5.4, SC_PZ = 7, SC_X0 = 480, SC_Y0 = 344, SC_TILT = .14;
+const scK = y => 1 - SC_TILT + SC_TILT * (y + SC_RULES.wid / 2) / SC_RULES.wid;
+const scScr = (x, y, z) => ({ x: SC_X0 + (x - SC_RULES.len / 2) * SC_PX * scK(y), y: SC_Y0 + y * SC_PY - (z || 0) * SC_PZ * scK(y), k: scK(y) });
+/* the camera: k times the size, centred on (x, y) in canvas pixels; the picture is the canvas under the bar */
+const SC_CAM = { mid: 1.45, near: 1.95, so: 2.3, rate: 1.4, pan: 3.5, top: 64, h: 536 };
+const SCC = { k: 1, left: 0, top: 64 };
+// where a pitch point is on the canvas, through the camera (the tests' handle)
+const scScrCam = (x, y, z) => { const p = scScr(x, y, z); return { x: (p.x - SCC.left) * SCC.k, y: SC_CAM.top + (p.y - SCC.top) * SCC.k }; };
+function scCamStep() {
+  const C = SCT.cam; if (C.g !== G) { C.g = G; C.k = 1; C.x = 480; C.y = SC_Y0; C.t = SCT.t; }
+  const dt = clamp(SCT.t - C.t, 0, .25), ph = GD.ph, B = L.ball; C.t = SCT.t;
+  let want = 1, at = scScr(B.x, B.y);
+  if (ph === 'so') { want = SC_CAM.so; at = scScr(SC_RULES.len - 6, 0); }
+  else if (ph === 'live' || ph === 'take' || ph === 'set' || ph === 'dead') {
+    const near = B.k === 'shot' || Math.min(B.x, SC_RULES.len - B.x) < 20 && Math.abs(B.y) < 24, r = G.restart;
+    want = near || (r && (r.k === 'corner' || r.k === 'penalty')) ? SC_CAM.near : SC_CAM.mid;
+    if ((ph === 'set' || ph === 'take') && r) at = scScr(r.at.x, r.at.y);
+    if (ph === 'set' && r && r.k === 'kickoff') want = 1;
+  }
+  C.k += (want - C.k) * Math.min(1, dt * SC_CAM.rate); C.x += (at.x - C.x) * Math.min(1, dt * SC_CAM.pan); C.y += (at.y - C.y) * Math.min(1, dt * SC_CAM.pan);
+  const w = 960 / C.k, h = SC_CAM.h / C.k;
+  SCC.k = C.k; SCC.left = clamp(C.x - w / 2, 0, 960 - w); SCC.top = clamp(C.y - h / 2, SC_CAM.top, SC_CAM.top + SC_CAM.h - h);
+}
+function scDraw(c) {
+  c.fillStyle = '#0d1418'; c.fillRect(0, 0, 960, 600);
+  if (!G || !GD || !L || !G.teams) return;
+  const dens = c.getTransform().a || 1;
+  scCamStep();
+  c.save(); c.beginPath(); c.rect(0, 64, 960, 536); c.clip();
+  c.translate(-SCC.left * SCC.k, SC_CAM.top - SCC.top * SCC.k); c.scale(SCC.k, SCC.k);
+  scDrawBack(c, dens);
+  scDrawSmoke(c);
+  scDrawGoal(c, 0, true); scDrawGoal(c, 1, true);
+  scDrawRuns(c);
+  scDrawPlayers(c);
+  scDrawBall(c);
+  scDrawGoal(c, 0, false); scDrawGoal(c, 1, false);
+  scDrawCues(c);
+  c.restore();
+  scDrawBig(c);
+  scDrawHud(c);
+  scDrawMsg(c);
+}
+// what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
+function scDrawBack(c, dens) {
+  const k = Math.min(3, dens * 1.6), key = `${k}`;
+  if (SCT.bgKey !== key) {
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(Math.round(960 * k), Math.round(600 * k)) : Object.assign(document.createElement('canvas'), { width: Math.round(960 * k), height: Math.round(600 * k) });
+    const b = cv.getContext('2d'); b.setTransform(k, 0, 0, k, 0, 0); scDrawBank(b); scDrawPitch(b);
+    SCT.bg = cv; SCT.bgKey = key;
+  }
+  c.drawImage(SCT.bg, 0, 0, 960, 600);
+}
+function scDrawBank(c) {
+  const sky = c.createLinearGradient(0, 64, 0, 170); sky.addColorStop(0, '#1b2a3a'); sky.addColorStop(1, '#5a7488');
+  c.fillStyle = sky; c.fillRect(0, 64, 960, 110);
+  // the abbey on its hill, its bell tower lit
+  c.fillStyle = '#26323e'; c.beginPath(); c.moveTo(560, 160); c.lineTo(600, 120); c.lineTo(700, 118); c.lineTo(760, 160); c.closePath(); c.fill();
+  c.fillStyle = '#1a232c'; c.fillRect(620, 96, 70, 40); c.fillRect(640, 70, 22, 30); c.beginPath(); c.moveTo(636, 72); c.lineTo(651, 52); c.lineTo(666, 72); c.closePath(); c.fill();
+  c.fillStyle = '#f0c060'; c.fillRect(647, 80, 8, 10); c.fillRect(630, 108, 7, 9); c.fillRect(674, 108, 7, 9);
+  // the pines, two rows
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 26; i++) {
+    const x = i * 38 + (row ? 19 : 0) - 10, h = 40 + ((i * 37 + row * 11) % 22), y = 168 + row * 8;
+    c.fillStyle = row ? '#1f3a33' : '#284a40'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x - 15, y); c.lineTo(x + 15, y); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(235,244,248,.85)'; c.beginPath(); c.moveTo(x, y - h); c.lineTo(x - 6, y - h + 14); c.lineTo(x + 6, y - h + 14); c.closePath(); c.fill();
+  }
+  const snow = c.createLinearGradient(0, 170, 0, 600); snow.addColorStop(0, '#dfe9ef'); snow.addColorStop(1, '#b9cad6');
+  c.fillStyle = snow; c.fillRect(0, 172, 960, 428);
+}
+// the pitch's outline (m yards in) as a path
+function scPitchPath(c, m) {
+  const L0 = SC_RULES.len, hw = SC_RULES.wid / 2, a = scScr(-m, -hw - m), b = scScr(L0 + m, -hw - m), d = scScr(L0 + m, hw + m), e = scScr(-m, hw + m);
+  c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath();
+}
+function scLine(c, pts) { c.beginPath(); pts.forEach(([x, y], i) => { const p = scScr(x, y); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); }); c.stroke(); }
+function scDrawPitch(c) {
+  const R0 = SC_RULES, L0 = R0.len, hw = R0.wid / 2;
+  // the packed snow, a little darker in stripes where it was rolled
+  scPitchPath(c, 2); c.fillStyle = 'rgba(160,184,200,.35)'; c.fill();
+  scPitchPath(c, 0); c.fillStyle = '#eef4f7'; c.fill();
+  c.save(); scPitchPath(c, 0); c.clip();
+  for (let i = 0; i < 10; i++) { if (i % 2) continue; const a = scScr(i * 10, -hw), b = scScr(i * 10 + 10, -hw), d = scScr(i * 10 + 10, hw), e = scScr(i * 10, hw); c.fillStyle = 'rgba(190,210,224,.28)'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath(); c.fill(); }
+  c.restore();
+  c.strokeStyle = 'rgba(58,120,200,.9)'; c.lineWidth = 2; c.lineJoin = 'round';
+  scPitchPath(c, 0); c.stroke();
+  scLine(c, [[L0 / 2, -hw], [L0 / 2, hw]]);
+  const ring = (cx, cy, r, a0, a1) => { const pts = []; for (let k = 0; k <= 40; k++) { const a = a0 + (a1 - a0) * k / 40; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } scLine(c, pts); };
+  ring(L0 / 2, 0, R0.circle, 0, Math.PI * 2);
+  for (const e of [0, 1]) {
+    const gx = e ? L0 : 0, s = e ? -1 : 1, bw = R0.box.w / 2, sw = R0.six.w / 2;
+    scLine(c, [[gx, -bw], [gx + s * R0.box.d, -bw], [gx + s * R0.box.d, bw], [gx, bw]]);
+    scLine(c, [[gx, -sw], [gx + s * R0.six.d, -sw], [gx + s * R0.six.d, sw], [gx, sw]]);
+    // the arc outside the box, ten yards from the spot
+    const sx = gx + s * R0.spot, a = Math.acos((R0.box.d - R0.spot) / R0.circle);
+    ring(sx, 0, R0.circle, e ? Math.PI - a : -a, e ? Math.PI + a : a);
+    const p = scScr(sx, 0); c.fillStyle = 'rgba(58,120,200,.9)'; c.beginPath(); c.ellipse(p.x, p.y, 2.5, 1.8, 0, 0, Math.PI * 2); c.fill();
+  }
+  const m = scScr(L0 / 2, 0); c.fillStyle = 'rgba(58,120,200,.9)'; c.beginPath(); c.ellipse(m.x, m.y, 3, 2, 0, 0, Math.PI * 2); c.fill();
+  // the stove by the far touchline, and the bench beside it
+  const st = scScr(L0 / 2 + 8, -hw - 4);
+  c.fillStyle = '#5a4030'; c.fillRect(st.x - 46, st.y - 6, 34, 6);
+  c.fillStyle = '#26201c'; rr(c, st.x - 8, st.y - 18, 16, 18, 3); c.fill(); c.fillRect(st.x - 2, st.y - 34, 4, 16);
+  c.fillStyle = '#ff9a3a'; c.fillRect(st.x - 4, st.y - 10, 8, 5);
+  c.save(); c.font = `800 10px ${SC_FONT}`; c.textAlign = 'center'; c.fillStyle = 'rgba(40,60,80,.65)'; try { c.letterSpacing = '3px'; } catch (e) {} c.fillText('THE HOARFROST PITCH', SC_X0, scScr(L0 / 2, hw).y + 22); c.restore();
+}
+// the stove's smoke, live
+function scDrawSmoke(c) {
+  const st = scScr(SC_RULES.len / 2 + 8, -SC_RULES.wid / 2 - 4);
+  c.save();
+  for (let i = 0; i < 6; i++) { const u = ((SCT.t * .35 + i / 6) % 1), x = st.x + Math.sin(u * 5 + i) * 6 + u * 14, y = st.y - 36 - u * 46; c.globalAlpha = (1 - u) * .45; c.fillStyle = '#c9d3da'; c.beginPath(); c.arc(x, y, 4 + u * 9, 0, Math.PI * 2); c.fill(); }
+  c.restore();
+}
+// a goal: the net behind (back) and the frame in front, standing up off the snow; the net ripples after a goal
+function scDrawGoal(c, end, back) {
+  const gx = end ? SC_RULES.len : 0, s = end ? 1 : -1, hw = SC_RULES.goal / 2, H = SC_BAR, D = 2.2;
+  const shake = GD.net && GD.net.end === end ? Math.max(0, 1 - (SCT.t - (GD.net.at == null ? (GD.net.at = SCT.t) : GD.net.at)) * 1.2) : 0;
+  c.save();
+  if (back) {
+    const p = (x, y, z) => scScr(x, y, z);
+    const a = p(gx, -hw, H), b = p(gx + s * D, -hw, H * .7), d = p(gx + s * D, hw, H * .7), e = p(gx, hw, H), f = p(gx + s * D, hw, 0), g = p(gx + s * D, -hw, 0);
+    c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath(); c.fill();
+    c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(g.x, g.y); c.lineTo(f.x, f.y); c.lineTo(d.x, d.y); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(120,140,160,.6)'; c.lineWidth = .7;
+    for (let k = 0; k <= 8; k++) { const y = -hw + k * hw / 4, t = p(gx + s * D, y, H * .7), u = p(gx + s * D, y, 0); c.beginPath(); c.moveTo(t.x + Math.sin(SCT.t * 30 + k) * shake * 2, t.y); c.lineTo(u.x, u.y); c.stroke(); }
+    c.restore(); return;
+  }
+  const lp = scScr(gx, -hw), rp = scScr(gx, hw), lt = scScr(gx, -hw, H), rt = scScr(gx, hw, H);
+  c.strokeStyle = '#17100e'; c.lineWidth = 4.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(lp.x, lp.y); c.lineTo(lt.x, lt.y); c.lineTo(rt.x, rt.y); c.lineTo(rp.x, rp.y); c.stroke();
+  c.strokeStyle = '#f6f2e6'; c.lineWidth = 2.5; c.stroke();
+  c.restore();
+}
+// by hand, while you hold a pass: the runs your teammates are making, sooner for a passer with more vision
+function scDrawRuns(c) {
+  if (!scHandsOn() || !GD.hold) return;
+  const h = scHand(); if (h < 0) return;
+  const p = L.pl[h], late = (1 - p.r.vision / SC_RCAP) * .8;
+  c.save(); c.setLineDash([5, 5]); c.lineWidth = 1.5; c.strokeStyle = 'rgba(40,90,170,.45)';
+  for (const k in L.runs) { const R0 = L.runs[k], q = L.pl[k]; if (!q || q.side !== p.side || L.t - (R0.t0 || 0) < late) continue; const a = scScr(q.x, q.y), b = scScr(R0.x, R0.y); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+  c.restore();
+}
+// a slide or a fall: low, legs out
+const SC_DOWN = { drop: 4, lean: .9, legL: { a: 1.1, lift: .3 }, legR: { a: -.5, lift: 0 } };
+const SC_KICK = { lean: -.15, legR: { a: -1, lift: .35 }, legL: { a: .15, lift: 0 } }, SC_WIND = { lean: .1, legR: { a: .7, lift: .25 }, legL: { a: -.1, lift: 0 } };
+function scKeeperTeam(s) { const T = G.teams[s]; return { color: s ? '#4ab86a' : '#e0c23a', light: '#1c1612', short: T.short }; }
+function scDrawPlayers(c) {
+  const h = scHand(), me = scHandsOn() && (GD.ph === 'live' || GD.ph === 'take' || GD.ph === 'set') ? scMe() : -1, U = GD.ph === 'so' ? GD.so.cur : null;
+  const list = L.pl.map((p, i) => ({ p, i })).filter(o => !o.p.off).sort((a, b) => a.p.y - b.p.y);
+  for (const { p, i } of list) {
+    let x = p.x, y = p.y;
+    // (in the shoot-out the keeper dives: early from the start of the run-up, late as it's struck)
+    if (U && U.k && i === U.g) { const go = clamp((GD.t - (U.k.early ? 0 : .3)) / .35, 0, 1), d = scAimNum(U.k.dive); y += d * 2.6 * go; }
+    const s = scScr(x, y), k = s.k, T = scIsGk(p) ? scKeeperTeam(p.side) : G.teams[p.side], sp = hyp(p.vx, p.vy), down = p.act === 'slide' || p.act === 'down';
+    c.save(); c.fillStyle = 'rgba(40,60,80,.22)'; c.beginPath(); c.ellipse(s.x, s.y, 9 * k, 3 * k, 0, 0, Math.PI * 2); c.fill(); c.restore();
+    if (i === h) { c.save(); c.strokeStyle = G.teams[p.side].color; c.lineWidth = 2.5; c.beginPath(); c.ellipse(s.x, s.y, 13 * k, 5 * k, 0, 0, Math.PI * 2); c.stroke(); c.restore(); }
+    if (i === me) { c.save(); c.strokeStyle = '#d8a400'; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.ellipse(s.x, s.y, 16 * k, 6 * k, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); const ty = s.y - 46 * k + Math.sin(SCT.t * 5) * 2; c.fillStyle = '#ffd23a'; c.strokeStyle = '#17100e'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(s.x - 5, ty); c.lineTo(s.x + 5, ty); c.lineTo(s.x, ty + 7); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    // (a kick: the leg swings through; a keeper wears gloves; nobody else carries anything)
+    const kick = p.act === 'shoot' || p.act === 'pass' ? SC_KICK : p.act === 'wind' ? SC_WIND : null;
+    drawFig(c, p.kind, s.x, s.y, 34 * k, T, { num: p.num, run: sp > .8 && !kick ? p.run || 0 : 0, flip: p.fx < 0, mitt: scIsGk(p), lift: p.act === 'save' ? 4 : 0, alpha: p.stun > 0 && !down ? .85 : 1, pose: down ? SC_DOWN : kick || undefined });
+  }
+}
+function scDrawBall(c) {
+  if (GD.ph === 'over' || GD.ph === 'break') return;
+  const B = L.ball; let x = B.x, y = B.y, z = B.z;
+  // (a shoot-out kick: the ball flies to its corner, over the bar or wide when it misses)
+  const U = GD.ph === 'so' ? GD.so.cur : null;
+  if (U && U.k) { const u = clamp(GD.t / .55, 0, 1), sp = scSoSpot(), ay = scAimNum(U.k.aim) * 2.9, miss = U.k.res === 'miss'; x = lerp(sp.x, SC_RULES.len + (miss ? 1.5 : .4), u); y = lerp(0, miss && U.k.pow !== 'blast' ? ay * 1.8 : U.k.res === 'save' ? ay * .9 : ay, u); z = lerp(.1, miss && U.k.pow === 'blast' ? SC_BAR + 1.5 : U.k.res === 'save' ? 1 : .9, u); }
+  const g = scScr(x, y), b = scScr(x, y, z), r = 3.6 * g.k;
+  c.save();
+  c.fillStyle = `rgba(40,60,80,${clamp(.35 - z * .04, .1, .35)})`; c.beginPath(); c.ellipse(g.x, g.y + 1, r * (1 + z * .05), r * .45, 0, 0, Math.PI * 2); c.fill();
+  if (B.st === 'free' && hyp(B.vx, B.vy) > 18) { c.strokeStyle = 'rgba(60,80,100,.25)'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x - B.vx * .9, b.y - B.vy * .6); c.stroke(); }
+  c.fillStyle = '#fbfaf4'; c.strokeStyle = '#17100e'; c.lineWidth = 1.2; c.beginPath(); c.arc(b.x, b.y, r, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(b.x + r * .2, b.y - r * .1, r * .38, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+// by hand: the wind-up's bar and the corner it's going for; a through ball held, where it will go
+function scDrawCues(c) {
+  if (!scHandsOn()) return;
+  const M = GD.meter;
+  if (M && L.pl[M.i]) {
+    const p = L.pl[M.i], s = scScr(p.x, p.y), u = clamp(M.t / SC_HANDS.full, 0, 1), x = s.x + 16, y = s.y - 40, H = 32;
+    c.save(); rr(c, x, y, 7, H, 3); c.fillStyle = 'rgba(13,9,7,.8)'; c.fill();
+    c.fillStyle = u < .6 ? '#bfe8a8' : u < .9 ? '#ffd08a' : '#ff8a6a'; c.fillRect(x + 1.5, y + H - 1.5 - (H - 3) * u, 4, (H - 3) * u);
+    const aim = scAimOf(p.side), gx = scGoalX(p.side), q = scScr(gx, aim * scDir(p.side) * 2.9, 1.2);
+    c.strokeStyle = '#d8a400'; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 5, 0, Math.PI * 2); c.stroke(); c.restore();
+  }
+  if (GD.hold && GD.hold.t >= SC_HANDS.tap) {
+    const p = L.pl[GD.hold.i], [a, b, full] = SC_HANDS.through, lead = a + (b - a) * clamp(GD.hold.t / full, 0, 1), q = scScr(p.x + scDir(p.side) * lead, p.y);
+    c.save(); c.strokeStyle = 'rgba(216,164,0,.8)'; c.lineWidth = 2; c.setLineDash([3, 3]); c.beginPath(); c.ellipse(q.x, q.y, 9, 4, 0, 0, Math.PI * 2); c.stroke(); c.restore();
+  }
+}
+// a big moment in big letters on the pitch, for a moment; and at the end, the final
+const SC_BIG = { goal: ['GOAL!', '#ffd08a', 1.8], penalty: ['PENALTY', '#ff8a6a', 1.4], offside: ['OFFSIDE', '#ffd08a', 1.1], red: ['RED CARD', '#ff6a5a', 1.5], saved: ['SAVED', '#bfe0ff', 1], miss: ['MISSED', '#ff8a6a', 1] };
+function scDrawBig(c) {
+  let word = null, col = '#ffd08a', sub = '', al = 1, sc = 1;
+  if (GD.ph === 'over') { word = 'FULL TIME'; sub = `${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
+  else if (GD.ph === 'break') { word = G.half === 2 ? 'HALF TIME' : 'EXTRA TIME'; if (G.half === 3) sub = 'The next goal wins.'; }
+  else if (GD.ph === 'so' && !GD.so.cur && !G.so.kicks[0].length) { word = 'PENALTIES'; sub = 'Five each, then one each until it is settled.'; }
+  else if (GD.big && SC_BIG[GD.big.k]) {
+    if (GD.big.at == null) GD.big.at = SCT.t;
+    const [w, cl, len] = SC_BIG[GD.big.k], a = SCT.t - GD.big.at; if (a > len) { GD.big = null; return; }
+    word = w; col = cl; al = Math.min(1, a * 5, (len - a) * 2.5); sc = 1 + Math.max(0, .25 - a) * 1.6;
+  }
+  if (!word) return;
+  c.save(); c.globalAlpha = al; c.translate(480, 320); c.scale(sc, sc);
+  c.font = `900 50px ${SC_FONT}`; c.textAlign = 'center'; c.lineJoin = 'round';
+  c.lineWidth = 8; c.strokeStyle = 'rgba(12,10,9,.85)'; c.strokeText(word, 0, 0); c.fillStyle = col; c.fillText(word, 0, 0);
+  if (sub) { c.font = `700 22px ${SC_FONT}`; c.lineWidth = 5; c.strokeText(sub, 0, 32); c.fillStyle = '#f3ead6'; c.fillText(sub, 0, 32); }
+  c.restore();
+}
+function scDrawHud(c) {
+  c.fillStyle = '#0d0907'; c.fillRect(0, 0, 960, 64);
+  const F = (n, w) => `${w} ${n}px ${SC_FONT}`, dim = 'rgba(243,234,214,.62)', live = GD.ph !== 'over';
+  for (const s of [0, 1]) {
+    const T = G.teams[s], al = s ? 'right' : 'left', X = x => s ? 960 - x : x, has = live && G.poss === s && GD.ph === 'live';
+    c.fillStyle = T.color; c.fillRect(s ? 930 : 20, 10, 10, 44);
+    let name = T.name; c.font = F(19, 800); while (name.length > 4 && c.measureText(name).width > 250) name = name.slice(0, -2).trimEnd() + '…';
+    txt(c, name, X(40), 28, F(19, 800), '#f3ead6', al);
+    txt(c, `Shots ${G.shots[s]} · on target ${G.sot[s]}${G.on[s] < 11 ? ` · ${G.on[s]} men` : ''}`, X(40), 49, F(12, 600), G.on[s] < 11 ? '#ffb070' : dim, al);
+    txt(c, String(G.score[s]), X(398), 47, F(40, 900), has ? T.light || '#fff' : '#f3ead6', 'center');
+    if (has) { c.fillStyle = T.color; c.fillRect(X(398) - 16, 53, 32, 4); }
+  }
+  c.save(); rr(c, 430, 6, 100, 54, 6); c.fillStyle = '#1c1512'; c.fill(); c.restore();
+  const so = GD.ph === 'so' || !!G.so;
+  txt(c, scPeriodName(), 480, 21, F(11, 700), dim, 'center');
+  txt(c, so ? `${scSoGoals()[0]}–${scSoGoals()[1]}` : scClockText(), 480, 42, F(21, 900), '#ffd08a', 'center');
+  // the move: the passes strung together by the side on the ball, a pip each
+  const mv = L.move, n = mv && mv.side === G.poss && !so ? mv.n : 0;
+  txt(c, n ? `Move: ${n} pass${n > 1 ? 'es' : ''}` : 'Move: –', 480, 56, F(10, 700), n >= 3 ? '#bfe8a8' : dim, 'center');
+}
+function scDrawMsg(c) {
+  c.save(); rr(c, 120, 556, 720, 32, 6); c.fillStyle = 'rgba(13,9,7,.84)'; c.fill(); c.restore();
+  let m = GD.msg || ''; c.font = `600 17px ${SC_FONT}`; while (m.length > 12 && c.measureText(m).width > 700) m = m.slice(0, -2).trimEnd() + '…';
+  txt(c, m, 480, 578, `600 17px ${SC_FONT}`, '#f3ead6', 'center');
+}
+/* The Hoarfrost Pitch: by hand (issue #122, phase 2). In 'play' (GD.mode) you play your side (GD.you): with the ball
+   whoever has it, without it the player you're on (L.me: the one nearest the ball each time it changes feet, until you switch). The keeper is
+   always the CPU's.
+   With the ball:
+   - steer them (WASD or the arrows); let go and they slow to a stop. Leave the keys for SC_HANDS.idle seconds and they
+     play on by themselves, as the CPU would;
+   - pass (J): a tap passes to feet, to the teammate most the way you steer (or the best one when you aren't); held, a
+     through ball into the space ahead of them, further the longer it's held (SC_HANDS.through). While you hold it, the
+     runs your teammates are making show as faint lines, sooner the better your player's vision;
+   - shoot (Space): hold to wind up (the bar fills: more power, less accuracy), and let go. The way you steer as you let
+     go picks the corner (up the screen for one post, down for the other, nothing for the middle): the keeper covers
+     the side they stand on. Held too long, it goes on its own;
+   - cross or lob (L): from wide in the final third, into the box; anywhere else a lofted ball the way you steer.
+   Without the ball:
+   - a standing tackle (J): safe, and often misses; a slide (Space): wins it more often from further, but late (from
+     behind, or tired) it's a foul, and in your own box a penalty; press (Shift, held): your player closes the carrier
+     down hard, and tires faster; switch (E) to the next of yours nearest the ball.
+   Set pieces of yours stop the game on a small card (GD.choice) until you pick: a corner (near post, far post, short),
+   a free kick (shoot, cross, short), a throw-in (short, long), a penalty (a corner and a power, against a keeper who
+   guesses). In Watch your side's CPU picks, as before.
+   The shoot-out (and every penalty) is SC_PEN's: the kicker picks a corner and a power, the keeper a way to dive,
+   early or late. By hand your kick is your aim and power, and their kick your dive; the CPU's choices are drawn by the
+   same odds, and a CPU kicker who sees an early dive may put it the other way (better the higher its skill). SCI is your
+   keys (not saved). */
+const SC_HANDS = { idle: 2, tap: .2, through: [6, 22, .9], full: .9, late: 1.3, press: 1.12, pressSta: 2.2, slideCd: .9, tackleCd: .6, aimHold: .4 };
+const SCI = { steer: [0, 0], aim: [0, 0], aimAt: -99, shoot: false, shootAt: 0, pass: false, passAt: 0, lob: false, press: false, last: -99, now: 0 };
+// the penalty: on target by power; saved when the keeper went the right way (more for an early dive), or stayed for one down the middle
+const SC_PEN = { aims: ['left', 'centre', 'right'], onT: { placed: .93, blast: .82 }, save: { early: .62, late: .42, mid: .72 }, blastK: .55, cpuAim: [.4, .2, .4], placed: .6, dive: [.4, .2, .4], early: .5, read: [.25, .4, .55], shootK: .012, keepK: .025 };
+const scHandsOn = () => !!GD && GD.mode === 'play';
+// you're at the keys: something pressed or held in the last few seconds
+const scActive = () => scHandsOn() && (SCI.now - SCI.last < SC_HANDS.idle || SCI.shoot || SCI.pass || SCI.press || !!(SCI.steer[0] || SCI.steer[1]));
+const scMine = i => i >= 0 && !!L && !!L.pl[i] && L.pl[i].side === GD.you && !scIsGk(L.pl[i]) && !L.pl[i].off;
+// the player you play now (an index in L.pl), or -1
+function scMe() {
+  if (!L || !scHandsOn()) return -1;
+  const h = scHand(), B = L.ball;
+  if (scMine(h)) return h;
+  if (B.st === 'free' && B.k === 'pass' && scMine(B.to) && B.from >= 0 && L.pl[B.from].side === GD.you) return B.to;
+  // (each time the ball changes feet, you're on whoever of yours is nearest it; E switches from there)
+  if (!scMine(L.me == null ? -1 : L.me) || L.meAt !== L.got) { L.me = scNearMine(-1); L.meAt = L.got; }
+  return L.me;
+}
+// your player nearest the ball, after the one at `after` in that order (E: switch)
+function scNearMine(after) {
+  const B = L.ball, mine = L.pl.map((p, i) => i).filter(scMine).sort((a, b) => hyp(L.pl[a].x - B.x, L.pl[a].y - B.y) - hyp(L.pl[b].x - B.x, L.pl[b].y - B.y));
+  if (!mine.length) return -1;
+  return mine[(mine.indexOf(after) + 1) % mine.length];
+}
+// is player i yours and are you playing them right now (so the CPU keeps its hands off)
+const scYoursNow = i => i >= 0 && scActive() && scMe() === i;
+// the way you steer now, or a moment ago (for a release just after you let go of the keys)
+function scSteerNow() { return SCI.steer[0] || SCI.steer[1] ? SCI.steer : SCI.now - SCI.aimAt < SC_HANDS.aimHold ? SCI.aim : [0, 0]; }
+// where your player runs while you steer: a few yards the way you push; when you don't, they stop
+function scSteerAim(p) {
+  const [sx, sy] = SCI.steer, n = hyp(sx, sy); if (!n) return [p.x, p.y, .4];
+  return [p.x + sx / n * 5, p.y + sy / n * 5, SCI.press ? SC_HANDS.press : 1];
+}
+const scBallMine = () => GD.ph === 'live' && scHand() >= 0 && scHand() === scMe();
+/* your keys: { steer: [x, y], pass: true | false (J), shoot: true | false (Space), lob: true (L), press: true | false
+   (Shift), act: 'switch' }. Returns what happened, or '' */
+function scInput(o) {
+  if (!scHandsOn() || !L) return '';
+  SCI.last = SCI.now;
+  if (o.steer) { SCI.steer = [clamp(+o.steer[0] || 0, -1, 1), clamp(+o.steer[1] || 0, -1, 1)]; if (SCI.steer[0] || SCI.steer[1]) { SCI.aim = SCI.steer.slice(); SCI.aimAt = SCI.now; } }
+  if ('press' in o) SCI.press = !!o.press;
+  let r = '';
+  if ('shoot' in o) {
+    if (o.shoot && !SCI.shoot) { SCI.shoot = true; SCI.shootAt = SCI.now; r = scShootDown(); }
+    else if (!o.shoot && SCI.shoot) { SCI.shoot = false; r = GD.meter ? scLetGo() : ''; }
+  }
+  if ('pass' in o) {
+    if (o.pass && !SCI.pass) { SCI.pass = true; SCI.passAt = SCI.now; if (!scBallMine() && GD.ph === 'live') r = scHandTackle('stand'); else if (scBallMine()) GD.hold = { i: scHand(), t: 0 }; }
+    else if (!o.pass && SCI.pass) { SCI.pass = false; const t = SCI.now - SCI.passAt; GD.hold = null; if (scBallMine()) r = scHandPass(t >= SC_HANDS.tap ? t : 0); }
+  }
+  if (o.lob) r = scBallMine() ? scHandLob() : '';
+  if (o.act === 'switch' && GD.ph === 'live' && !scBallMine()) { L.me = scNearMine(scMe()); L.meAt = L.got; r = 'switch'; }
+  return r;
+}
+function scInputClear() {
+  Object.assign(SCI, { steer: [0, 0], aim: [0, 0], aimAt: -99, shoot: false, pass: false, lob: false, press: false, last: -99 });
+  if (GD) { GD.meter = null; GD.hold = null; }
+}
+function scShootDown() {
+  if (GD.meter || GD.ph !== 'live') return '';
+  if (scBallMine()) { const me = scMe(); GD.meter = { i: me, t: 0 }; L.pl[me].act = 'wind'; L.pl[me].actT = 9; return 'wind'; }
+  const h = scHand(); if (h >= 0 && L.pl[h].side !== GD.you) return scHandTackle('slide');
+  return '';
+}
+// the wind-up and the pass held move on (each step of a live play); a wind-up held too long goes on its own
+function scHandsStep(dt) {
+  SCI.now += 0;
+  const M = GD.meter;
+  if (M) { if (GD.ph !== 'live' || scHand() !== M.i) { GD.meter = null; const p = L.pl[M.i]; if (p && p.act === 'wind') { p.act = ''; p.actT = 0; } } else { M.t += dt; if (M.t >= SC_HANDS.late) scLetGo(); } }
+  if (GD.hold) { if (scHand() !== GD.hold.i) GD.hold = null; else GD.hold.t += dt; }
+  // pressing tires your player faster
+  const me = scMe(); if (SCI.press && me >= 0 && scActive()) { const p = L.pl[me]; p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * SC_HANDS.pressSta * dt); }
+}
+// the corner from the way you steer: -1 one post (up the screen), 1 the other, 0 the middle; in the kicker's own frame
+function scAimOf(side) { const [, sy] = scSteerNow(); return Math.abs(sy) < .3 ? 0 : (sy < 0 ? -1 : 1) * scDir(side); }
+function scLetGo() {
+  const M = GD.meter; GD.meter = null; if (!M) return '';
+  const p = L.pl[M.i]; if (p.act === 'wind') { p.act = ''; p.actT = 0; }
+  if (GD.ph !== 'live' || scHand() !== M.i) return '';
+  const pow = clamp(M.t / SC_HANDS.full, .25, 1), aim = scAimOf(p.side);
+  scShoot(M.i, L.lastPass && L.lastPass.side === p.side && L.t - L.got < .3 ? 'volley' : 'shot', { aim, pow });
+  GD.rel = { kind: 'shot', aim, pow: Math.round(pow * 100) / 100 };
+  return 'shot';
+}
+// a pass: a tap to feet (the teammate most the way you steer), held for t seconds a through ball ahead of them
+function scHandPass(t) {
+  const h = scHand(), p = L.pl[h], [sx, sy] = scSteerNow(), n = hyp(sx, sy);
+  const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === p.side && !L.pl[j].off && !scIsGk(L.pl[j]));
+  if (!mates.length) return '';
+  const pick = j => { const q = L.pl[j], dx = q.x - p.x, dy = q.y - p.y, d = hyp(dx, dy) || 1; return n ? (dx * sx + dy * sy) / (d * n) - d * .01 : scSpotVal(p.side, q.x, q.y) - d * .004; };
+  const j = mates.reduce((b, k) => pick(k) > pick(b) ? k : b, mates[0]), q = L.pl[j];
+  if (!t) { scPassTo(h, j, 'feet'); GD.rel = { kind: 'pass', to: j }; return 'pass'; }
+  // the through ball: ahead of them, up the pitch and the way they run, further the longer it was held
+  const [a, b, full] = SC_HANDS.through, lead = a + (b - a) * clamp(t / full, 0, 1), dir = scDir(p.side), v = hyp(q.vx, q.vy);
+  const ux = v > 2 ? (q.vx / v + dir) / 2 : dir, uy = v > 2 ? q.vy / v / 2 : 0, un = hyp(ux, uy) || 1;
+  const tx = clamp(q.x + ux / un * lead, 1, SC_RULES.len - 1), ty = clamp(q.y + uy / un * lead, -SC_RULES.wid / 2 + 1, SC_RULES.wid / 2 - 1);
+  scPassTo(h, j, 'through', tx, ty); GD.rel = { kind: 'through', to: j, lead: Math.round(lead * 10) / 10 };
+  return 'through';
+}
+// a cross from wide in the final third (into the box, to the far side of it the way you steer), or a lofted ball
+function scHandLob() {
+  const h = scHand(), p = L.pl[h], s = p.side, dir = scDir(s), [sx, sy] = scSteerNow(), up = scUp(s, p.x);
+  if (up > 66 && Math.abs(p.y) > 12) {
+    const [tx, ty] = scAt(s, SC_RULES.len - 8, clamp(-Math.sign(p.y * dir) * 3 + sy * dir * 4, -8, 8));
+    const j = L.pl.reduce((b, q, k) => q.side === s && !q.off && k !== h && !scIsGk(q) && (b < 0 || hyp(q.x - tx, q.y - ty) < hyp(L.pl[b].x - tx, L.pl[b].y - ty)) ? k : b, -1);
+    if (j < 0) return '';
+    scPassTo(h, j, 'air', tx, ty, { cross: true, err: .02, flat: .8 }); GD.rel = { kind: 'cross', to: j }; return 'cross';
+  }
+  const n = hyp(sx, sy), ux = n ? sx / n : dir, uy = n ? sy / n : 0, tx = clamp(p.x + ux * 28, 2, SC_RULES.len - 2), ty = clamp(p.y + uy * 28, -SC_RULES.wid / 2 + 2, SC_RULES.wid / 2 - 2);
+  const j = L.pl.reduce((b, q, k) => q.side === s && !q.off && k !== h && !scIsGk(q) && (b < 0 || hyp(q.x - tx, q.y - ty) < hyp(L.pl[b].x - tx, L.pl[b].y - ty)) ? k : b, -1);
+  if (j < 0) return '';
+  scPassTo(h, j, 'air', tx, ty); GD.rel = { kind: 'lob', to: j }; return 'lob';
+}
+// your tackle: standing (J) up close, or a slide (Space) from a little further; each the same tackle the CPU makes
+function scHandTackle(kind) {
+  if (GD.ph !== 'live') return '';
+  const me = scMe(), d = L.pl[me], h = scHand(); if (!d || d.stun > 0 || d.cd > 0) return '';
+  if (h < 0 || L.pl[h].side === d.side) { d.cd = .3; d.act = kind === 'slide' ? 'slide' : 'tackle'; d.actT = .4; if (kind === 'slide') { d.stun = .5; d.vx += d.fx * 4; d.vy += d.fy * 4; } return 'miss'; }
+  const c = L.pl[h], dist = hyp(c.x - d.x, c.y - d.y), cv = hyp(c.vx, c.vy) || 1, behind = ((c.x - d.x) * c.vx + (c.y - d.y) * c.vy) / ((dist || 1) * cv) > .55 && cv > 3;
+  if (dist > (kind === 'slide' ? SC_TACKLE.slideAt + .4 : SC_TACKLE.reach + .2)) { d.cd = kind === 'slide' ? SC_HANDS.slideCd : SC_HANDS.tackleCd; d.act = kind === 'slide' ? 'slide' : 'tackle'; d.actT = .4; if (kind === 'slide') d.stun = .6; return 'miss'; }
+  const before = scHand();
+  scTackle(me, h, kind, Math.min(dist, kind === 'slide' ? SC_TACKLE.slideAt : SC_TACKLE.reach), behind);
+  return GD.ph !== 'live' ? 'foul' : scHand() !== before ? 'won' : 'miss';
+}
+
+/* ---------- set pieces by hand ---------- */
+const SC_CHOICES = { corner: ['near', 'far', 'short'], free: ['shoot', 'cross', 'short'], throw: ['short', 'long'], penalty: ['left', 'centre', 'right'] };
+// a restart of yours waits for your pick (07-game.js asks, in You play)
+const scChoiceFor = r => scHandsOn() && r && r.side === GD.you && scOwn(SC_CHOICES, r.k);
+/* your pick: { pick } (one of SC_CHOICES[k]; a penalty's also { pow: 'placed' | 'blast' }). Returns '' when it was
+   taken, or why not */
+function scChoose(o) {
+  const C = GD && GD.choice; o = o || {};
+  if (!C) return 'Nothing to choose.';
+  if (!SC_CHOICES[C.k].includes(o.pick)) return `Pick one of: ${SC_CHOICES[C.k].join(', ')}.`;
+  if (C.k === 'penalty' && o.pow != null && !scOwn(SC_PEN.onT, o.pow)) return 'The power is placed or blast.';
+  GD.choice = null; GD.picked = { k: C.k, pick: o.pick, pow: o.pow || null };
+  scTakeNow({ pick: o.pick, pow: o.pow || 'placed' });
+  return '';
+}
+
+/* ---------- the penalty and the shoot-out ---------- */
+const scPick3 = w => { const r = R(); return r < w[0] ? 'left' : r < w[0] + w[1] ? 'centre' : 'right'; };
+/* a penalty by kicker p against keeper g: o { aim, pow } (the kicker's, drawn when not given), d { dive, early } (the
+   keeper's, drawn when not given). A CPU kicker who sees an early dive may switch to the other side (SC_PEN.read by
+   skill). Returns { res: 'goal' | 'save' | 'miss', aim, pow, dive, early } */
+function scPenKick(p, g, o, d) {
+  o = o || {}; d = d || {};
+  let aim = SC_PEN.aims.includes(o.aim) ? o.aim : scPick3(SC_PEN.cpuAim), pow = scOwn(SC_PEN.onT, o.pow) ? o.pow : R() < SC_PEN.placed ? 'placed' : 'blast';
+  const dive = SC_PEN.aims.includes(d.dive) ? d.dive : scPick3(SC_PEN.dive), early = d.early != null ? !!d.early : R() < SC_PEN.early;
+  if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
+  const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05, .5, .98);
+  let res = R() < onT ? 'goal' : 'miss';
+  if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - 6) * SC_PEN.keepK, .05, .95)) res = 'save'; }
+  return { res, aim, pow, dive, early };
+}
+const scAimNum = a => a === 'left' ? -1 : a === 'right' ? 1 : 0;
+// the shoot-out's next kick: by hand it waits for your aim and power, or your dive (GD.so.wait), then plays out
+function scSoNext() {
+  const s = scSoTurn(), O = GD.so.order[s], i = O[GD.so.n[s] % O.length], g = scGk(1 - s);
+  GD.so.cur = { side: s, i, g, st: 'ready', t: 0, pick: null, k: null };
+  if (scHandsOn()) GD.so.wait = s === GD.you ? 'kick' : 'dive';
+  else GD.so.wait = null;
+  // the kicker on the spot, the keeper on the line, everyone else watching from the halfway line
+  const sp = scSoSpot();
+  L.pl.forEach((p, k) => { p.vx = p.vy = 0; p.act = ''; if (k === i) { p.x = sp.x - 2.5; p.y = 0; p.fx = 1; p.fy = 0; } else if (k === g) { p.x = SC_RULES.len - .4; p.y = 0; p.fx = -1; p.fy = 0; } else if (!p.off) { p.x = SC_RULES.len / 2 + 4 + (k % 11) * .9; p.y = (p.side ? 1 : -1) * (3 + (k % 11) * 2.2); } });
+  scBallAt(sp.x, 0);
+  GD.msg = `Penalties: ${L.pl[i].n} for ${G.teams[s].name}, against ${L.pl[g].n}.${GD.so.wait === 'kick' ? ' Pick your corner and power.' : GD.so.wait === 'dive' ? ' Pick which way to dive, early or late.' : ''}`;
+}
+/* your pick in the shoot-out: { aim, pow } for your kick, { dive, early } for theirs. Returns '' or why not */
+function scSoPick(o) {
+  const C = GD && GD.so && GD.so.cur; o = o || {};
+  if (!C || !GD.so.wait || C.st !== 'ready') return 'Nothing to pick.';
+  if (GD.so.wait === 'kick') { if (!SC_PEN.aims.includes(o.aim)) return 'Aim left, centre or right.'; C.pick = { aim: o.aim, pow: scOwn(SC_PEN.onT, o.pow) ? o.pow : 'placed' }; }
+  else { if (!SC_PEN.aims.includes(o.dive)) return 'Dive left, stay in the centre, or dive right.'; C.pick = { dive: o.dive, early: !!o.early }; }
+  GD.so.wait = null; GD.t = 0;
+  return '';
+}
+// the kick, settled as the run-up starts and played out over SC_PACE.so seconds (the ball flies, the keeper dives)
+function scSoKickNow() {
+  const C = GD.so.cur, p = L.pl[C.i], g = L.pl[C.g], s = C.side, mine = scHandsOn() && C.pick;
+  const k = scPenKick(p, g, mine && s === GD.you ? C.pick : null, mine && s !== GD.you ? C.pick : null);
+  C.k = k; C.st = 'kick'; GD.so.n[s]++; GD.t = 0;
+  const r = scSoKick(k.res === 'goal', s);
+  GD.so.last = { side: s, i: C.i, ri: p.ri, res: k.res, aim: k.aim, dive: k.dive, early: k.early, pow: k.pow };
+  GD.so.goals = r.goals; C.win = r.win;
+  GD.msg = `Penalties: ${p.n} ${k.res === 'goal' ? `scores, ${k.aim === 'centre' ? 'down the middle' : `${k.aim} side`}` : k.res === 'save' ? `is saved: ${g.n} went ${k.dive === 'centre' ? 'nowhere, and stood up' : k.dive}${k.early ? ', early' : ''}` : `misses, ${k.pow === 'blast' ? 'blazed over' : 'wide'}`}. ${G.teams[0].short} ${r.goals[0]}, ${G.teams[1].short} ${r.goals[1]}.`;
+  GD.big = { k: k.res === 'goal' ? 'goal' : k.res === 'save' ? 'saved' : 'miss' };
+  scEv('so', p.n, k.res);
+}
+function scSoTick() {
+  const C = GD.so.cur;
+  if (!C) { if (GD.t >= SC_PACE.soGap) { GD.t = 0; scSoNext(); } return; }
+  if (C.st === 'ready') { if (!GD.so.wait && GD.t >= SC_PACE.soReady) scSoKickNow(); return; }
+  if (C.st === 'kick' && GD.t >= SC_PACE.so) { if (C.win != null) return scEndMatch(); GD.so.cur = null; GD.t = 0; }
+}
+function scSetMode(m) {
+  if (!GD || !['watch', 'play'].includes(m)) return GD ? GD.mode : null;
+  GD.mode = m; scInputClear();
+  // (a card waiting for you in Play is the CPU's in Watch, and the other way round from the next one)
+  if (m === 'watch' && GD.choice) { GD.choice = null; scTakeNow(); }
+  if (m === 'watch' && GD.so && GD.so.wait) GD.so.wait = null;
+  return m;
+}
+/* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
+   that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
+   screen's density. The engine's parts don't touch the page; this file is the only one that does.
+   In You play it hears the keys: WASD or the arrows to steer, J to pass (hold for a through ball) or tackle, Space to
+   shoot (hold to wind up) or slide, L to cross or lob, Shift held to press, E to switch; only while the pitch is on
+   screen (not under How to play), in the capture phase so nothing else on the page takes them. A key taken stays
+   taken until it's let go; releases are always heard.
+   In the shoot-out a swipe on the pitch picks too (scSwipe): its way up or down the screen is the corner (or the dive),
+   a long one is a blast (or an early dive), a short one placed (or late). */
+const SC_KEYS = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+const SCK = new Set(), SCHELD = new Set();
+function scKeySteer() { let x = 0, y = 0; for (const k of SCK) if (SC_KEYS[k]) { x += SC_KEYS[k][0]; y += SC_KEYS[k][1]; } return [x, y]; }
+function scKey(e, down) {
+  if (!SCP.on || !GD || !e.key) return;
+  const k = e.key.toLowerCase(), ours = !!SC_KEYS[k] || k === ' ' || k === 'j' || k === 'shift' || k === 'e' || k === 'l';
+  if (!ours) return;
+  const swallow = () => { e.preventDefault(); e.stopPropagation(); };
+  if (!down) {
+    const held = SCHELD.delete(k);
+    if (SC_KEYS[k]) { SCK.delete(k); scInput({ steer: scKeySteer() }); } else if (k === ' ') scInput({ shoot: false }); else if (k === 'j') scInput({ pass: false }); else if (k === 'shift') scInput({ press: false });
+    if (held) swallow(); return;
+  }
+  if (SCHELD.has(k)) { swallow(); return; }
+  const live = GD.mode === 'play' && SCP.cv.offsetParent !== null && GD.ph === 'live';
+  if (!live || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target && e.target.closest && e.target.closest('input,textarea,select')) return;
+  if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;
+  SCHELD.add(k);
+  if (SC_KEYS[k]) { SCK.add(k); scInput({ steer: scKeySteer() }); }
+  else if (k === ' ') scInput({ shoot: true });
+  else if (k === 'j') scInput({ pass: true });
+  else if (k === 'shift') scInput({ press: true });
+  else if (k === 'l') scInput({ lob: true });
+  else scInput({ act: 'switch' });
+  swallow();
+}
+window.addEventListener('keydown', e => scKey(e, true), true);
+window.addEventListener('keyup', e => scKey(e, false), true);
+window.addEventListener('blur', () => { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); });
+// speed: steps a frame, 1 to watch; the tests raise it (wSC.speed)
+const SCP = { on: false, paused: false, host: null, cv: null, c: null, raf: 0, last: 0, dpr: 1, speed: 1, swipe: null };
 (() => {
   const h = document.createElement('div'); h.id = 'v-pitch'; h.hidden = true;
+  const cv = document.createElement('canvas'); cv.width = 960; cv.height = 600;
+  cv.style.cssText = 'display:block;width:100%;max-width:1180px;margin:0 auto;aspect-ratio:960/600;background:#0d1418;border-radius:6px;touch-action:none';
+  h.appendChild(cv);
   (document.getElementById('v-lists') || document.getElementById('v-shed') || document.getElementById('v-world') || document.getElementById('v-panel')).insertAdjacentElement('afterend', h);
-  SCP.host = h;
+  Object.assign(SCP, { host: h, cv, c: cv.getContext('2d') });
+  // a swipe in the shoot-out: down, then up somewhere else
+  // (the pointer is captured, so a swipe that ends off the canvas still counts)
+  cv.addEventListener('pointerdown', e => { if (GD && GD.ph === 'so' && GD.so && GD.so.wait) { SCP.swipe = { x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (er) { /* a synthetic press */ } e.preventDefault(); } });
+  cv.addEventListener('pointerup', e => { const S = SCP.swipe; SCP.swipe = null; if (!S) return; const r = cv.getBoundingClientRect(), k = 960 / (r.width || 960); scSwipe((e.clientX - S.x) * k, (e.clientY - S.y) * k); });
 })();
-function scShow() { SCP.host.hidden = false; SCP.on = true; }
-function scHide() { SCP.host.hidden = true; SCP.on = false; }
+// a swipe of (dx, dy) canvas pixels: up or down the screen picks the side, its length the power (or how early the dive)
+function scSwipe(dx, dy) {
+  if (!GD || !GD.so || !GD.so.wait) return '';
+  const len = hyp(dx, dy); if (len < 25) return '';
+  const side = dy < -len * .35 ? 'left' : dy > len * .35 ? 'right' : 'centre', big = len > 160;
+  return GD.so.wait === 'kick' ? scSoPick({ aim: side, pow: big ? 'blast' : 'placed' }) : scSoPick({ dive: side, early: big });
+}
+function scRender() {
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  if (d !== SCP.dpr || SCP.cv.width !== Math.round(960 * d)) { SCP.dpr = d; SCP.cv.width = Math.round(960 * d); SCP.cv.height = Math.round(600 * d); }
+  const c = SCP.c; c.save(); c.setTransform(d, 0, 0, d, 0, 0); scDraw(c); c.restore();
+}
+// (a throw in one frame is logged and the next frame still comes)
+function scFrame(now) {
+  if (!SCP.on) return;
+  try {
+    const dt = Math.min(.05, Math.max(0, (now - SCP.last) / 1000)); SCP.last = now;
+    if (!SCP.paused) for (let i = 0; i < SCP.speed && !SCP.paused; i++) { SCT.t += dt; SCI.now += dt; scTick(dt); }
+    scRender();
+  } catch (e) { console.warn('The Pitch: a frame threw', e); }
+  finally { if (SCP.on) SCP.raf = requestAnimationFrame(scFrame); }
+}
+function scShow() { SCP.host.hidden = false; if (SCP.on) return; SCP.on = true; SCP.last = performance.now(); SCP.raf = requestAnimationFrame(scFrame); }
+function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.host.hidden = true; SCP.on = false; cancelAnimationFrame(SCP.raf); }
 
 /* the end of the wSC scope: what the Realm may call (w19b-engines.js).
    Phase 0 is the rules (02-rules.js): rules, restartWords, fouls and cards are the tables (copies); G is the match,
@@ -51437,7 +52663,14 @@ function scHide() { SCP.host.hidden = true; SCP.on = false; }
    skill: n | [2], mins, offside, first, soFirst, seed }), tick(dt) moves it on, phase (intro, live, dead, set, take,
    break, so, over), msg, L (the play: players, ball, move; plain JSON), summary(), simMatch(opts) (a whole match
    headless; keep: true leaves the match on show and the random stream as they were); shotOdds(i, kind) (player i's
-   shot from where they are); onOver hears the summary, onPhase a new beat, onEv each of the play's events. */
+   shot from where they are); onOver hears the summary, onPhase a new beat, onEv each of the play's events.
+   Phase 2 is the page and by hand: start(opts) also takes mode ('watch' | 'play') and you (0); setMode(m), mode,
+   input({ steer: [x, y], pass, shoot, press (true | false: down and up), lob: true, act: 'switch' }) (your keys;
+   answers what happened), me (the player you play), yoursNow(i), hands (SC_HANDS); choice (a set piece of yours
+   waiting: { k, opts }), choose({ pick, pow }) ('' or why not), choices (SC_CHOICES); the penalty and the shoot-out
+   (pen: SC_PEN; so: the shoot-out's beat, { cur, wait: 'kick' | 'dive' | null, last }), soPick({ aim, pow } | { dive,
+   early }), swipe(dx, dy); show, hide, on, pause, paused, speed and render drive the canvas; scr(x, y, z) is where a
+   pitch point is on the canvas through the camera; rel (your last shot or pass, as released); now (the hands' clock); give(i) (tests: player i has the ball, in a live play). */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -51457,6 +52690,14 @@ return {
   rate: k => scRate(k), team: t => scTeam(t), start: o => scStart(o), tick: dt => scTick(dt), summary: () => G && G.teams ? scSummary() : null, simMatch: o => scSimMatch(o),
   get phase() { return GD ? GD.ph : null; }, get msg() { return GD ? GD.msg : ''; }, get L() { return L; }, get GD() { return GD; },
   shotOdds: (i, kind) => L && L.pl[i] ? scShotOdds(L.pl[i], kind || 'shot', L.pl[i].x, L.pl[i].y) : null,
+  // the page and by hand (phase 2)
+  get mode() { return GD ? GD.mode : null; }, setMode: m => scSetMode(m), input: o => scInput(o || {}), get me() { return L && GD ? scMe() : -1; }, yoursNow: i => !!L && !!GD && scYoursNow(i),
+  hands: JSON.parse(JSON.stringify(SC_HANDS)), choices: JSON.parse(JSON.stringify(SC_CHOICES)), pen: SC_PEN,
+  get choice() { return GD && GD.choice ? JSON.parse(JSON.stringify(GD.choice)) : null; }, choose: o => scChoose(o), get picked() { return GD ? GD.picked : null; },
+  get so() { return GD && GD.so ? JSON.parse(JSON.stringify({ cur: GD.so.cur, wait: GD.so.wait, last: GD.so.last })) : null; }, soPick: o => scSoPick(o), swipe: (dx, dy) => scSwipe(dx, dy),
+  get rel() { return GD ? GD.rel : null; }, get now() { return SCI.now; }, set now(v) { SCI.now = +v || 0; },
+  render: () => scRender(), pause: on => { SCP.paused = !!on; }, get paused() { return SCP.paused; }, get speed() { return SCP.speed; }, set speed(n) { SCP.speed = clamp(Math.round(n) || 1, 1, 16); },
+  scr: (x, y, z) => scScrCam(x, y, z), give: i => !!L && !!L.pl[i] && GD && GD.ph === 'live' && scGain(i, 'test'),
   set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
 
@@ -73309,6 +74550,266 @@ musicWanted = function () {
   const out = ['wg_' + V.g, hype ? 'hype' : live ? 'fight' : 'calm'];
   MUS.want = out[0];
   return out;
+};
+/* w161: the Hoarfrost Pitch (issue #122, phase 2). The soccer engine runs in the wSC scope (src/sc/ and
+   src/realm/pitch/: a canvas in #v-pitch, and none of its names reach ours). This part gives it a view beside the
+   world, laid out as the other sports' pages are: the bar with the status line under it, the pitch, the pad (a stick
+   and buttons, in You play), the card for a set piece or a shoot-out kick of yours, the two sides' box scores, then
+   This match (every goal and card).
+   A match is the Hoarfrost Pitch's own eleven against a visiting eleven from Saltmere: two halves on the running clock
+   (SET.pitchMins: 3, 4 or 6 minutes a half; 4 by default), offside on unless SET.pitchOffside is false (both on the bar
+   and the Settings panel), extra time and penalties if level. Sister Hogline's GAME card has it at the top (Watch or
+   You play), with the card match below it as before. Nothing is won or lost, and nothing is saved.
+   Two modes on the bar (W_PITCH_MODES): Watch (the CPU plays both sides) and You play (you play Rimewatch: the keys are
+   in f1-page.js, and the pad under the pitch does the same with a finger). Switching goes on with the same match.
+   On a phone the scoreboard strip (w86) covers the pitch too: W_SB_VIEWS.pitch and W_SB_HTML.pitch.
+   Wraps: showView (wW161ShowView: the bar), openPause (wW161OpenPause: not on the pitch), wOpenGrdCard
+   (wW161OpenGrdCard: the exhibition at the top of the Hoarfrost Pitch's card), showPage (wW161ShowPage: the match
+   waits while another page is up), renderHelp (wW161RenderHelp: #wHelpPitch and #wPitchHow). The Settings row goes in
+   by an observer on the modal, as w88's does. */
+
+const W_PITCH = {
+  home: { kinds: ['golem', 'troll', 'dwarf', 'minotaur', 'ogre', 'werewolf', 'vampire', 'witch', 'lich', 'harpy', 'wraith', 'zombie', 'skeleton'], color: '#3a6ab8', light: '#e2eeff', short: 'HFP' },
+  away: { city: 'saltmere', kinds: ['spider', 'gorgon', 'kobold', 'goblin', 'skeleton', 'elf', 'dwarf', 'troll', 'witch', 'harpy', 'vampire', 'werewolf', 'zombie'], color: '#c9862a', light: '#fff0d8', short: 'SAL' },
+};
+const W_PITCH_MODES = {
+  watch: { n: 'Watch', title: 'The CPU plays both sides. Switching goes on with the same match.' },
+  play: { n: 'You play', title: 'You play Rimewatch by hand: WASD to run, J to pass (hold for a through ball) or tackle, Space to shoot (hold to wind up) or slide, L to cross, Shift to press, E to switch. Let go of the keys and your player plays on.' },
+};
+let W_PITCH_MODE = 'play', W_PITCH_SPEED = 1;
+const wPitchMins = () => wSC.rules.minsAt.includes(SET.pitchMins) ? SET.pitchMins : wSC.rules.mins;
+const wPitchOffside = () => SET.pitchOffside !== false;
+// the pad: with the ball and without it, [key for wSC.input, label, the key it stands for, held?]
+const W_PITCH_PAD = {
+  ball: [['pass', 'Pass', 'J: tap to feet, hold for a through ball', 1], ['shoot', 'Shoot', 'Space: hold to wind up, steer for the corner', 1], ['lob', 'Cross', 'L: from wide into the box, or a lofted ball', 0]],
+  none: [['pass', 'Tackle', 'J: a standing tackle', 1], ['shoot', 'Slide', 'Space: a slide (late is a foul)', 1], ['press', 'Press', 'Shift, held: close the carrier down', 1], ['switch', 'Switch', 'E: the next of yours nearest the ball', 0]],
+};
+const W_PITCH_PICK = { near: ['Near post', 'Cross it to the near post'], far: ['Far post', 'Cross it to the far post'], short: ['Short', 'Play it short to the nearest teammate'], shoot: ['Shoot', 'Shoot at goal'], cross: ['Cross', 'Cross it into the box'], long: ['Long', 'Throw it long up the line'], left: ['Left', 'The left side of the goal, as you look at it'], centre: ['Centre', 'Down the middle'], right: ['Right', 'The right side of the goal, as you look at it'] };
+// the match on the pitch: plain data, never saved
+let WSC = null, W_PITCH_POW = 'placed', W_PITCH_EARLY = false;
+
+$('v-pitch').insertAdjacentHTML('beforebegin', `<div id="wPitchBar" class="wdbar" hidden>
+  <b id="wPitchTitle">An exhibition at the Hoarfrost Pitch</b><span id="wPitchNote" class="hint wsnote"></span>
+  <span id="wPitchModes" class="wgmodes" role="group" aria-label="Who plays it">${Object.entries(W_PITCH_MODES).map(([k, m]) => `<button class="ghost" data-pmode="${k}" title="${esc(m.title)}">${esc(m.n)}</button>`).join('')}</span>
+  <label class="hint" title="How long a half is on the clock (shown as 45 minutes). Also on the Settings panel.">Half <select id="wPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}">${m} min</option>`).join('')}</select></label>
+  <label class="hint" title="Offside: a player in the other half, beyond the ball and the last defender but one when the pass is played. Also on the Settings panel."><input type="checkbox" id="wPitchOff"> Offside</label>
+  <label class="hint" id="wPitchSpeedL" title="How fast the match runs while you watch. In You play it is always 1.">Speed <select id="wPitchSpeed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+  <button class="ghost" id="wPitchAgain">Another match</button>
+  <button class="ghost" id="wPitchBack">Back to the world</button></div>`);
+$('wPitchBar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.pmode) { W_PITCH_MODE = b.dataset.pmode; if (WSC && !WSC.over) wSC.setMode(W_PITCH_MODE); wPitchBarNote(); wPitchRows(); }
+  else if (b.id === 'wPitchAgain') wPitchGame();
+  else if (b.id === 'wPitchBack') wLeavePitch();
+});
+function wPitchSpeedSet() { const play = wSC.mode === 'play'; wSC.speed = play ? 1 : W_PITCH_SPEED; $('wPitchSpeedL').hidden = play || !WSC || !!WSC.over; $('wPitchSpeed').value = String(W_PITCH_SPEED); }
+$('wPitchSpeed').addEventListener('change', e => { W_PITCH_SPEED = +e.target.value || 1; wPitchSpeedSet(); e.target.blur(); });
+$('wPitchMins').addEventListener('change', e => { SET.pitchMins = +e.target.value; saveSettings(); wPitchBarNote(); e.target.blur(); });
+$('wPitchOff').addEventListener('change', e => { SET.pitchOffside = !!e.target.checked; saveSettings(); wPitchBarNote(); });
+
+// under the pitch: the pad, the card, the box score, this match, and How soccer works
+$('v-pitch').insertAdjacentHTML('beforeend', `<div id="wPitchPad" class="wppad" hidden role="group" aria-label="Play">
+    <div id="wPitchStick" class="wpstick" aria-label="Steer: drag"><i></i></div><div id="wPitchBtns" class="wppadb"></div></div>
+  <div id="wPitchCard" class="wccalls wscoach" hidden><div class="wccrow"><span class="wccl" id="wPitchCardL">Your pick</span><span id="wPitchCardB"></span></div></div>
+  <h4 class="wsh">Box score</h4><div id="wPitchBox" class="wcbox"></div>
+  <h4 class="wsh">This match</h4><ol id="wPitchLog" class="wglog wslog"></ol>
+  <p class="hint wghowlink">How soccer works here: the halves, passing and the move, shots and keepers, tackles, offside and the restarts. <button class="ghost" id="wPitchHowBtn">How to play soccer</button> <small>The match waits while you read.</small></p>`);
+$('wPitchHowBtn').addEventListener('click', () => { showPage('help'); const h = $('wPitchHow'); if (h) h.scrollIntoView({ block: 'start' }); });
+
+// the pad's buttons: held ones (pass, shoot, press) send down and up; the rest are a tap
+const W_PITCH_HELD = new Set();
+function wPitchPadUp(k) { if (W_PITCH_HELD.delete(k)) wSC.input({ [k]: false }); }
+function wPitchPadRelease() { for (const k of [...W_PITCH_HELD]) wPitchPadUp(k); wSC.input({ steer: [0, 0] }); }
+$('wPitchBtns').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-ppad]'); if (!b) return;
+  e.preventDefault();
+  const k = b.dataset.ppad;
+  if (b.dataset.hold) { wSC.input({ [k]: true }); W_PITCH_HELD.add(k); try { b.setPointerCapture(e.pointerId); } catch (er) { /* a synthetic press */ } }
+  else if (k === 'lob') wSC.input({ lob: true });
+  else wSC.input({ act: k });
+});
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('wPitchBtns').addEventListener(ev, e => { const b = e.target.closest('[data-ppad]'); if (b && b.dataset.hold) wPitchPadUp(b.dataset.ppad); });
+// the stick: a drag from its middle is the way to steer (a little way out does nothing)
+const W_PITCH_STICK = { id: null };
+function wPitchStickAt(e) {
+  const r = $('wPitchStick').getBoundingClientRect(), dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2), n = Math.hypot(dx, dy);
+  const v = n < .2 ? [0, 0] : [dx / Math.max(1, n), dy / Math.max(1, n)];
+  $('wPitchStick').firstChild.style.transform = `translate(${v[0] * 26}px,${v[1] * 26}px)`;
+  wSC.input({ steer: v });
+}
+$('wPitchStick').addEventListener('pointerdown', e => { e.preventDefault(); W_PITCH_STICK.id = e.pointerId; try { $('wPitchStick').setPointerCapture(e.pointerId); } catch (er) { /* synthetic */ } wPitchStickAt(e); });
+$('wPitchStick').addEventListener('pointermove', e => { if (W_PITCH_STICK.id === e.pointerId) wPitchStickAt(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) $('wPitchStick').addEventListener(ev, e => { if (W_PITCH_STICK.id !== e.pointerId) return; W_PITCH_STICK.id = null; $('wPitchStick').firstChild.style.transform = ''; wSC.input({ steer: [0, 0] }); });
+// the pad for whether you have the ball (a pass of yours on its way counts). Drawn again only when that changes
+function wPitchPad() {
+  const pad = $('wPitchPad'), show = !!WSC && !WSC.over && wSC.mode === 'play';
+  if (!show && !pad.hidden) wPitchPadRelease();
+  pad.hidden = !show; if (!show) return;
+  const L = wSC.L, B = L && L.ball, side = B && (B.st === 'feet' && B.h === wSC.me || (B.st === 'free' && B.k === 'pass' && B.to === wSC.me)) ? 'ball' : 'none';
+  if (pad.dataset.side === side) return;
+  for (const k of [...W_PITCH_HELD]) wPitchPadUp(k);
+  pad.dataset.side = side;
+  $('wPitchBtns').innerHTML = W_PITCH_PAD[side].map(([k, n, key, hold]) => `<button class="ghost" data-ppad="${k}" ${hold ? 'data-hold="1"' : ''} data-key="${esc(key.split(/[,:]/)[0])}" title="${esc(key)}">${esc(n)}</button>`).join('');
+}
+// the card: a set piece of yours waiting, or your kick or dive in the shoot-out
+$('wPitchCardB').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !WSC) return;
+  const d = b.dataset; let why = '';
+  if (d.ppow) { W_PITCH_POW = d.ppow; return wPitchRows(true); }
+  if (d.pearly) { W_PITCH_EARLY = d.pearly === '1'; return wPitchRows(true); }
+  if (d.ppick) why = wSC.choose({ pick: d.ppick, pow: W_PITCH_POW });
+  else if (d.psoaim) why = wSC.soPick({ aim: d.psoaim, pow: W_PITCH_POW });
+  else if (d.psodive) why = wSC.soPick({ dive: d.psodive, early: W_PITCH_EARLY });
+  if (why) $('wPitchNote').textContent = why;
+  wPitchRows(true);
+});
+let W_PITCH_CARDKEY = '';
+function wPitchRows(force) {
+  const C = WSC && !WSC.over ? wSC.choice : null, S = WSC && !WSC.over ? wSC.so : null, wait = S && S.wait;
+  const key = C ? 'c:' + C.k : wait ? 's:' + wait : '';
+  $('wPitchCard').hidden = !key; if (!key) { W_PITCH_CARDKEY = ''; return; }
+  if (key === W_PITCH_CARDKEY && !force) return; W_PITCH_CARDKEY = key;
+  const btn = (attr, k, on) => `<button class="ghost${on ? ' on' : ''}" ${attr}="${k}" title="${esc((W_PITCH_PICK[k] || [k, k])[1])}">${esc((W_PITCH_PICK[k] || [k])[0])}</button>`;
+  const pow = `<span class="wpcpow">${['placed', 'blast'].map(p => `<button class="ghost${W_PITCH_POW === p ? ' on' : ''}" data-ppow="${p}" title="${p === 'placed' ? 'Placed: surer to hit the target, easier to save if the keeper guesses right' : 'Blast: harder to save, more likely to miss'}">${p === 'placed' ? 'Placed' : 'Blast'}</button>`).join(' ')}</span>`;
+  if (C) {
+    const W = { corner: 'Your corner', free: 'Your free kick', throw: 'Your throw-in', penalty: 'Your penalty' };
+    $('wPitchCardL').textContent = W[C.k] || 'Your pick';
+    $('wPitchCardB').innerHTML = C.opts.map(k => btn(C.k === 'penalty' ? 'data-ppick' : 'data-ppick', k)).join(' ') + (C.k === 'penalty' ? ` ${pow} <small class="hint">The keeper guesses a side.</small>` : ' <small class="hint">The game waits for you.</small>');
+    return;
+  }
+  if (wait === 'kick') { $('wPitchCardL').textContent = 'Your kick'; $('wPitchCardB').innerHTML = ['left', 'centre', 'right'].map(k => btn('data-psoaim', k)).join(' ') + ` ${pow} <small class="hint">Or swipe on the pitch: up or down for the side, long for a blast.</small>`; return; }
+  $('wPitchCardL').textContent = 'Your dive';
+  $('wPitchCardB').innerHTML = ['left', 'centre', 'right'].map(k => btn('data-psodive', k)).join(' ') + ` <span class="wpcpow"><button class="ghost${!W_PITCH_EARLY ? ' on' : ''}" data-pearly="0" title="Late: you see more of the kick, but cover less">Late</button> <button class="ghost${W_PITCH_EARLY ? ' on' : ''}" data-pearly="1" title="Early: you cover more if you guess right, but the kicker may see you go">Early</button></span> <small class="hint">Or swipe: up or down for the side, long to go early.</small>`;
+}
+// (kept up a few times a second while a match is on the pitch, and stopped when it's left)
+let W_PITCH_TICK = 0;
+function wPitchTick(on) { clearInterval(W_PITCH_TICK); W_PITCH_TICK = on ? setInterval(() => { if (WSC && UI.view === 'pitch') { wPitchPad(); wPitchRows(); } }, 120) : 0; }
+
+function wPitchTeams() {
+  const g = W_GRDS.find(x => x.id === 'g_sheet'), H = W_PITCH.home, A = W_PITCH.away, used = new Set();
+  return [Object.assign({ name: wGrdClub(g) }, H), Object.assign({ name: `${W_GRD_CITY[A.city]} ${SPORT_NAME.soccer} Club` }, A)].map(t => ({
+    name: t.name, short: t.short, color: t.color, light: t.light, roster: t.kinds.map((kind, i) => ({ n: wRinkName(kind, used), kind, num: i + 1 })),
+  }));
+}
+/* one match on the pitch. opts: { teams, mins, offside, seed, mode, title, skill } (the half length, offside and the
+   mode on the bar when not given) */
+function wPitchGame(opts) {
+  const o = opts || {};
+  WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = '';
+  $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
+  if (o.mode) W_PITCH_MODE = o.mode;
+  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill });
+  showView('pitch');
+  wPitchBarNote(); wPitchRows(); wPitchBox();
+}
+function wPitchBarNote() {
+  if (!WSC) return;
+  const G = wSC.G, mode = WSC.over ? W_PITCH_MODE : wSC.mode || W_PITCH_MODE;
+  for (const b of $('wPitchModes').querySelectorAll('button')) { b.classList.toggle('on', b.dataset.pmode === mode); b.setAttribute('aria-pressed', b.dataset.pmode === mode); }
+  $('wPitchPad').dataset.side = ''; wPitchPad(); wPitchSpeedSet();
+  $('wPitchNote').textContent = WSC.over ? wSC.msg : !G || !G.teams ? '' : mode === 'play'
+    ? `You play ${G.teams[0].name}: WASD to run, J to pass (hold for a through ball), Space to shoot (hold to wind up, steer for the corner), L to cross. Without the ball: J tackles, Space slides, Shift presses, E switches.`
+    : `${G.teams[0].name} against ${G.teams[1].name}: two halves of ${G.mins} minutes${G.offside ? '' : ', offside off'}. Level at full time, extra time (the next goal wins), then penalties. An exhibition: nothing is won or lost.`;
+  $('wPitchMins').value = String(wPitchMins()); $('wPitchOff').checked = wPitchOffside();
+}
+// the box score under the pitch: each side's eleven, and the team's totals
+function wPitchBox() {
+  const G = wSC.G; if (!G || !G.teams || !G.stat) { $('wPitchBox').innerHTML = ''; $('wPitchLog').innerHTML = ''; return; }
+  const keys = [['g', 'G', 'Goals'], ['a', 'A', 'Assists'], ['sh', 'Sh', 'Shots'], ['sot', 'SoT', 'Shots on target'], ['pa', 'Pa', 'Passes completed'], ['tk', 'Tk', 'Tackles won'], ['int', 'Int', 'Passes cut out'], ['fo', 'Fo', 'Fouls'], ['sv', 'Sv', 'Saves']];
+  $('wPitchBox').innerHTML = G.teams.map((T, s) => {
+    const rows = G.lineup[s].map((ri, k) => ({ ri, pos: wSC.forms[T.form][k][0], m: T.roster[ri], b: G.stat[s][ri] }));
+    const tot = {}; for (const [k] of keys) tot[k] = rows.reduce((a, r) => a + r.b[k], 0);
+    const card = b => b.rc ? ' · sent off' : b.yc ? ' · booked' : '';
+    return `<div style="overflow-x:auto;max-width:100%"><table class="wrpow wcboxt"><caption>${esc(T.name)}</caption><tr><th>Player</th>${keys.map(([, h, t]) => `<th title="${t}">${h}</th>`).join('')}</tr>${rows.map(r => `<tr><td>${esc(r.m.n)} <small>${esc(r.pos)} · ${esc(wKindName(r.m.kind))}${card(r.b)}</small></td>${keys.map(([k]) => `<td>${r.b[k] || ''}</td>`).join('')}</tr>`).join('')}<tr><td><b>Team</b></td>${keys.map(([k]) => `<td><b>${tot[k]}</b></td>`).join('')}</tr></table></div>`;
+  }).join('');
+  $('wPitchLog').innerHTML = wPitchLogHTML();
+}
+// every goal and card so far, oldest first
+function wPitchLogHTML() {
+  const G = wSC.G, log = (G.log || []).filter(e => e.k === 'goal' || e.k === 'card'); if (!log.length) return '<li class="hint">No goals yet.</li>';
+  const sc = [0, 0], who = (s, ri) => ri == null ? '' : esc(G.teams[s].roster[ri].n);
+  return log.map(e => { const T = G.teams[e.side];
+    if (e.k === 'card') return `<li style="border-left-color:${T.color}"><small>${e.min}'</small> ${e.card === 'r' ? (e.second ? 'A second yellow, and a red,' : 'A red card') : 'A yellow card'} for <b>${who(e.side, e.ri)}</b> (${esc(T.name)})${e.why ? `: ${esc(e.why)}` : ''}.</li>`;
+    sc[e.side]++; return `<li style="border-left-color:${T.color}"><small>${e.min}' · ${sc[0]}–${sc[1]}</small> <b>${e.own ? 'An own goal' : who(e.side, e.ri)}</b> for ${esc(T.name)}${e.assist != null ? `, from ${who(e.side, e.assist)}` : ''}.</li>`; }).join('');
+}
+function wLeavePitch() {
+  wPitchPadRelease(); wPitchTick(false);
+  WSC = null; wSC.pause(false);
+  if (WG) showView('world');
+  else { wSC.hide(); showScreen('title'); renderTitle(); }
+}
+wSC.onPhase = ph => { if (WSC && UI.view === 'pitch') { if (['dead', 'break', 'so', 'over'].includes(ph)) wPitchBox(); wPitchRows(); } };
+wSC.onOver = s => { if (WSC) { WSC.over = s; wPitchBarNote(); wPitchBox(); wPitchPad(); wPitchRows(); $('wPitchAgain').focus(); } };
+
+// the scoreboard strip on a phone (w86): both sides and the score, the period and the clock, and the move
+W_SB_VIEWS.pitch = 'wSbPitch';
+W_SB_HTML.pitch = function () {
+  const G = wSC.G; if (!G || !G.teams) return '';
+  const over = wSC.phase === 'over', live = wSC.phase === 'live', L = wSC.L, mv = L && L.move && L.move.side === G.poss ? L.move.n : 0;
+  const mid = over ? 'Final' : G.so ? `Penalties ${wSC.soGoals()[0]}–${wSC.soGoals()[1]}` : `${wSC.periodName()} ${wSC.clockText()}`;
+  return wSbSide(G.teams[0].name, G.teams[0].color, G.score[0], live && G.poss === 0, `<small>Shots ${G.shots[0]}</small>`) + `<div class="wsbmid"><b>${esc(mid)}</b><small>${over ? '' : mv ? `Move ${mv}` : ''}</small></div>` + wSbSide(G.teams[1].name, G.teams[1].color, G.score[1], live && G.poss === 1, `<small>Shots ${G.shots[1]}</small>`);
+};
+
+const wW161ShowView = showView;
+showView = function (v) {
+  wW161ShowView(v);
+  $('wPitchBar').hidden = v !== 'pitch';
+  if (v === 'pitch') $('runbar').hidden = true;
+};
+const wW161OpenPause = openPause;
+openPause = function () { if (UI.view === 'pitch') return; return wW161OpenPause.apply(this, arguments); };
+const wW161ShowPage = showPage;
+showPage = function (p) {
+  wW161ShowPage(p);
+  if (WSC && UI.view === 'pitch') wSC.pause(p !== 'play');
+};
+
+// Sister Hogline's GAME: the real thing on the snow at the top of her card (Watch or You play), the card match below it
+const wW161OpenGrdCard = wOpenGrdCard;
+wOpenGrdCard = function (id, msg) {
+  const r = wW161OpenGrdCard.apply(this, arguments);
+  if (id !== 'g_sheet') return r;
+  const box = $('modalBox'), head = box && box.querySelector('header'); if (!head || $('wPitchCardGo')) return r;
+  head.insertAdjacentHTML('afterend', `<div id="wPitchCardGo" class="wbcl wpgo"><span class="wbsw" style="background:#3a6ab8"></span><div><b>Soccer on the pitch</b><small>Eleven a side on the snow, Rimewatch against Saltmere: two halves of ${wPitchMins()} minutes, extra time and penalties if level. An exhibition: nothing is won or lost, and no squad is needed.</small></div>
+    <div class="row"><button class="ghost" data-pgo="watch">Watch</button> <button class="btn" data-pgo="play">You play</button></div></div>`);
+  box.querySelectorAll('[data-pgo]').forEach(b => b.onclick = () => { const c = box.querySelector('[data-close]'); if (c) c.click(); wPitchGame({ mode: b.dataset.pgo }); });
+  return r;
+};
+(() => { const K = DB.chars.gk_sheet; if (K && K.topics.game) K.topics.game.t += ' Or play it for real, out on the snow, eleven a side: it is on the card.'; })();
+
+// the Settings panel: the half length and offside, under the rest (put back whenever the panel draws itself again)
+function wPitchSetRow() {
+  const g = document.querySelector('#modalBox .setgrid'); if (!g || $('sPitchMins')) return;
+  g.insertAdjacentHTML('beforeend', `<label class="rng"><span>Soccer half length</span><select id="sPitchMins">${wSC.rules.minsAt.map(m => `<option value="${m}" ${wPitchMins() === m ? 'selected' : ''}>${m} minutes</option>`).join('')}</select></label>
+    <label class="rng"><span>Soccer offside</span><select id="sPitchOff"><option value="1" ${wPitchOffside() ? 'selected' : ''}>On</option><option value="0" ${wPitchOffside() ? '' : 'selected'}>Off</option></select></label>`);
+  $('sPitchMins').onchange = e => { SET.pitchMins = +e.target.value; saveSettings(); if (WSC) wPitchBarNote(); };
+  $('sPitchOff').onchange = e => { SET.pitchOffside = e.target.value === '1'; saveSettings(); if (WSC) wPitchBarNote(); };
+}
+new MutationObserver(wPitchSetRow).observe($('modalBox'), { childList: true });
+
+// How to play: Soccer, how it works
+function wPitchHowHTML() {
+  const R = wSC.rules, H = wSC.hands;
+  return `<p class="hint">A match is eleven a side, two halves on a running clock shown as 0' to 90' (${R.mins} minutes a half unless you change it in Settings: ${R.minsAt.join(', ')}). The clock runs through every stoppage. Level at full time, it goes to <b>extra time</b>: one period, shown 90' to 120', and the first goal wins it (a golden goal). Still level, a <b>penalty shoot-out</b>: five kicks each, ended early when one side can't catch up, then one each until it's settled. A match never ends level.</p>
+  <p class="hint"><b>Pass and move.</b> Every completed pass adds to the <b>move</b>, counted on the scoreboard. A shot from a move of three passes or more is more accurate, and a move that switched the play from one side of the pitch to the other leaves the keeper less set. A turnover or a dead ball ends the move.</p>
+  <p class="hint"><b>The ball</b> is at a player's feet, rolling on the snow, or in the air. Whoever reaches a loose ball first has it, and two who arrive together contest it on touch and size. A pass that runs close to a defender can be cut out. The first touch settles it, or a poor one knocks it loose.</p>
+  <p class="hint"><b>Shots and keepers.</b> A shot can be blocked, go wide or over (a goal kick), be saved, or go in. The keeper follows the ball a moment late, so a ball across the box and a quick shot finds them out of place. A save is held, pushed round the post (a corner), or comes loose as a rebound. Headers come from crosses.</p>
+  <p class="hint"><b>Tackles and fouls.</b> A standing tackle is safe but often misses. A slide wins the ball more often, but a late one (from behind, or by a tired player) is a foul: a free kick, or a <b>penalty</b> in the box. A bad foul is a yellow card; two yellows are a red, and a red card means the side plays a man short for the rest of the match.</p>
+  <p class="hint"><b>Offside.</b> A player is offside if, when the pass is played, they are in the other half, beyond the ball and beyond the last defender but one (usually the keeper is one of the two). It gives the other side a free kick. Not from a throw-in, a goal kick or a corner. It can be switched off on the bar or in Settings.</p>
+  <p class="hint"><b>Restarts.</b> A kick-off after a goal and at the start of each half. Over the touchline, a throw-in to the side that didn't touch it last. Over the goal line, a goal kick if the attackers touched it last, a corner if the defenders did. Free kicks and penalties for fouls. Time is added for a penalty given as the half ends.</p>
+  <p class="hint"><b>Playing it by hand.</b> Pick <b>You play</b> on the bar to play Rimewatch. You play whoever has the ball, and without it the player nearest the ball (marked) until you switch. The keeper is never yours. <b>WASD</b> or the arrows to run. <b>J</b> passes: a tap to feet, to the teammate most the way you're steering; hold it for a <b>through ball</b> into the space ahead of them, further the longer you hold. While you hold, the runs your teammates are making show as faint lines, sooner for a player with good vision. <b>Space</b> shoots: hold to wind up (more power, less accuracy), and the way you steer as you let go picks the corner. <b>L</b> crosses from wide in the final third, or lofts the ball the way you steer. Without the ball: <b>J</b> is a standing tackle, <b>Space</b> a slide, <b>Shift</b> held presses (and tires you), <b>E</b> switches. Leave the keys for ${H.idle} seconds and your player plays on by themselves. On a phone, the stick and buttons under the pitch do the same.</p>
+  <p class="hint"><b>Set pieces.</b> In You play, a corner, free kick, throw-in or penalty of yours stops the game on a small card until you pick: near post, far post or short for a corner; shoot, cross or short for a free kick; short or long for a throw-in; a side and a power for a penalty, against a keeper who guesses.</p>
+  <p class="hint"><b>Penalties and the shoot-out.</b> The kicker picks a side (left, centre or right, as they look at the goal) and a power: <b>placed</b> is surer to hit the target, a <b>blast</b> harder to save. The keeper picks a way to dive, <b>early</b> or <b>late</b>: early covers more if it's right, but a kicker who sees it go may put it the other way. In You play you take your side's kicks and dive for theirs, on the card or with a swipe on the pitch (up or down for the side; a long swipe is a blast, or an early dive).</p>
+  <p class="hint"><b>The CPU.</b> Three skills: a Squire plays to feet, shoots from anywhere and chases the ball; a Knight plays through balls, keeps its shape and presses high when ahead; an Archmage also switches play, picks its shots, cuts out passing lanes and saves its legs for the last half hour.</p>
+  <p class="hint"><b>Speed.</b> In Watch, Speed on the bar runs the match at 2, 4 or 8 times; You play is always at 1.</p>`;
+}
+const wW161RenderHelp = renderHelp;
+renderHelp = function () {
+  wW161RenderHelp();
+  const h = $('wHelp'); if (!h || $('wHelpPitch') || !$('wHelpGrounds')) return;
+  const after = $('wHelpLists') || $('wHelpRink') || [...h.querySelectorAll('[id^="wHelpG"]')].pop();
+  h.insertAdjacentHTML('beforeend', `<section id="wPitchHow" class="wghelp"><h3>Soccer: how it works</h3>${wPitchHowHTML()}</section>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitch"><b>Real soccer.</b> The Hoarfrost Pitch plays soccer on the snow itself now, eleven a side. Ask Sister Hogline for a GAME: the real thing is at the top of her card (Watch, or You play), and the card match is still below it. Two halves of ${wSC.rules.mins} minutes on a running clock, extra time and penalties if level (see Soccer: how it works). It is an exhibition: nothing is won or lost.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.

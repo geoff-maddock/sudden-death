@@ -11,16 +11,17 @@
      short to an open defender (a Knight and up) or long; a corner crossed to a post, now and then short; a free kick
      shot from close and central, crossed from wide near the box, or passed; a penalty shot at the keeper.
    - break: half time, and before extra time. Everyone gets some legs back.
-   - so: the shoot-out, a kick at a time (scSoKickNow): each side's best shooters first, kicker against keeper on the
-     same odds as a penalty.
+   - so: the shoot-out, a kick at a time (09-hands.js: scSoNext, scSoKickNow): each side's best shooters first, the
+     kicker's corner and power against the keeper's dive (SC_PEN, as every penalty).
    - over: the end; onOver hears the summary.
    The clock runs in every beat but the break and the shoot-out (a running clock). When time is up the period ends,
    except while a penalty waits or a shot is on its way (time is added for a penalty, by the rules).
    G (plain JSON) adds { teams, skill, lineup, stat (by side and roster index: g, a, sh, sot, sv, tk, pa, pt, int, fo,
    yc, rc), shots, sot, saves, blocks, fouls, cards: { y, r, y2 }, corners, offs, passes, passTry, through, crosses,
    headers, og, possT, taken (each restart kind, as taken) } to the rules' match. GD is the match on show, plain JSON. */
-const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.1 };
+const SC_PACE = { intro: 1, dead: .9, goal: 1.8, set: .9, take: .45, break: 2, so: 1.4, soGap: .5, soReady: .8 };
 const SC_HOOK = { onOver: null, onPhase: null, onEv: null };
+const SC_NUM = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 let GD = null;
 
 function scStart(opts) {
@@ -35,7 +36,9 @@ function scStart(opts) {
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
     passes: two(), passTry: two(), through: two(), crosses: two(), headers: two(), og: two(), possT: two(), taken: { kickoff: 0, throw: 0, goalkick: 0, corner: 0, free: 0, penalty: 0 } });
   scNewPlay();
-  GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null };
+  GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
+    mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null };
+  scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
   GD.taker = S.taker;
@@ -64,7 +67,10 @@ function scWhistle(msg, big) {
 function scGoalNow(r, S) {
   const s = r.side, p = S ? L.pl[S.i] : null, as = S && S.pass >= 0 && S.pass !== p.ri ? G.teams[s].roster[S.pass].n : '';
   scEv('goal', p ? p.n : '', S ? S.kind : 'own');
-  const msg = p ? `Goal! ${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}${S.move >= 3 ? ` A move of ${S.move} passes.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
+  // (the herald: a move of three passes or more is called as it goes in)
+  const lead = S && S.move >= 3 ? `A move of ${SC_NUM[S.move] || S.move} passes... and it's in! ` : 'Goal! ';
+  const msg = p ? `${lead}${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
+  GD.net = { end: scGoalX(s) > SC_RULES.len / 2 ? 1 : 0 };
   if (r.over) { GD.msg = msg + ' A golden goal!'; return scEndMatch(); }
   scWhistle(`${msg} ${G.teams[0].short} ${G.score[0]}, ${G.teams[1].short} ${G.score[1]}.`, 'goal');
 }
@@ -138,9 +144,10 @@ function scSetPiece() {
   for (const p of L.pl) { p.stun = 0; p.cd = 0; if (p.act !== 'slide') { p.act = ''; p.actT = 0; } }
   scGo('set');
 }
-// the taker takes it
-function scTakeNow() {
+// the taker takes it (pk: your pick from the card, in You play; a restart of yours waits for one)
+function scTakeNow(pk) {
   const r = G.restart; if (!r) return scGo('live');
+  if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: SC_CHOICES[r.k].slice() }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
   for (const q of L.pl) { q.vx = q.vy = 0; q.act = ''; q.actT = 0; }
   scGain(h, 'restart'); L.ball.x = r.at.x; L.ball.y = r.at.y;
@@ -148,8 +155,18 @@ function scTakeNow() {
   const mates = L.pl.map((q, j) => j).filter(j => j !== h && L.pl[j].side === s && !L.pl[j].off);
   const best = (list, f) => list.reduce((b, j) => b < 0 || f(j) > f(b) ? j : b, -1);
   const tap = () => { if (G.restart && G.restart === r) { const t = scTake(); if (t.ok) G.taken[k]++; } };
-  if (k === 'penalty') { tap(); return scShoot(h, 'pen'); }
+  if (k === 'penalty') {
+    // (a corner and a power against a keeper who guesses: SC_PEN, the shoot-out's own odds)
+    const K = scPenKick(p, L.pl[scGk(1 - s)], pk ? { aim: pk.pick, pow: pk.pow } : null, null);
+    GD.pen = { aim: K.aim, pow: K.pow, dive: K.dive, early: K.early, res: K.res };
+    tap(); return scShoot(h, 'pen', { aim: scAimNum(K.aim), res: K.res, pow: K.pow === 'blast' ? 1 : .6 });
+  }
   if (k === 'kickoff') { const j = best(mates.filter(j => !scIsGk(L.pl[j])), j => -hyp(L.pl[j].x - (r.at.x - dir * 8), L.pl[j].y - r.at.y)); return scPassTo(h, j, 'feet'); }
+  if (k === 'throw' && pk && pk.pick === 'long') {
+    // a long throw: the furthest open teammate up the line, twenty-odd yards
+    const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 34), j => (scUp(s, L.pl[j].x) - scUp(s, p.x)) * .05 + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 8) * .05);
+    if (j >= 0) return scPassTo(h, j, 'air', L.pl[j].x, L.pl[j].y, { flat: .9 });
+  }
   if (k === 'throw') {
     const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 26), j => scSpotVal(s, L.pl[j].x, L.pl[j].y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .02 - scLaneRisk(s, p.x, p.y, L.pl[j].x, L.pl[j].y));
     if (j >= 0) return scPassTo(h, j, 'air', L.pl[j].x, L.pl[j].y, { flat: .65 });
@@ -160,11 +177,15 @@ function scTakeNow() {
     if (j >= 0 && R() < C.short) return scPassTo(h, j, 'feet');
     const ok = scLong(h, 'goal kick'); tap(); return ok;
   }
-  const cross = () => {
-    const post = R() < .5 ? -1 : 1, [tx, ty] = scAt(s, SC_RULES.len - 6 - R() * 6, post * (1.5 + R() * 4.5));
+  const cross = (near) => {
+    // (near or far: the post nearer the ball's side, or the other; left to the CPU, either)
+    const bs = Math.sign(p.y * dir) || 1, post = near == null ? (R() < .5 ? -1 : 1) : near ? bs : -bs, [tx, ty] = scAt(s, SC_RULES.len - (near ? 5 : near === false ? 8 : 6 + R() * 6), post * (near == null ? 1.5 + R() * 4.5 : near ? 2 : 4.5));
     const j = best(mates.filter(j => !scIsGk(L.pl[j])), j => -hyp(L.pl[j].x - tx, L.pl[j].y - ty) + L.pl[j].r.head * .3);
     return scPassTo(h, j, 'air', tx, ty, { cross: true, err: .015 });
   };
+  const short = () => { const j = best(mates.filter(j => !scIsGk(L.pl[j]) && hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 20), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) + Math.min(scRoom(s, L.pl[j].x, L.pl[j].y), 6) * .3); if (j >= 0) return scPassTo(h, j, 'feet'); tap(); return true; };
+  if (k === 'corner' && pk) return pk.pick === 'short' ? short() : cross(pk.pick === 'near');
+  if (k === 'free' && pk) { if (pk.pick === 'shoot') { tap(); return scShoot(h, 'fk'); } return pk.pick === 'cross' ? cross() : short(); }
   if (k === 'corner') {
     if (G.skill[s] >= 1 && R() < .2) { const j = best(mates.filter(j => hyp(L.pl[j].x - p.x, L.pl[j].y - p.y) < 15), j => -hyp(L.pl[j].x - p.x, L.pl[j].y - p.y)); if (j >= 0) return scPassTo(h, j, 'feet'); }
     return cross();
@@ -189,6 +210,8 @@ function scTick(dt) {
     while (GD.acc >= SC_DT && GD.ph === 'live') { GD.acc -= SC_DT; scStep(SC_DT); if (GD.ph === 'over') return; scClock(SC_DT); }
     return;
   }
+  // (a card of yours waiting holds the game still, the clock too)
+  if (GD.ph === 'take' && GD.choice) return;
   if (GD.ph === 'dead' || GD.ph === 'set' || GD.ph === 'take') { if (scClock(dt)) return; }
   if (GD.ph === 'dead') { if (GD.t >= GD.deadT) scSetPiece(); return; }
   if (GD.ph === 'set') {
@@ -214,7 +237,7 @@ function scPeriodOver() {
   scBallAt(SC_RULES.len / 2, 0); L.runs = {};
   if (r === 'shootout') {
     // each side's kickers: the best shooters first, the keeper last; round again if it lasts
-    GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null };
+    GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null, cur: null, wait: null, goals: [0, 0] };
     GD.msg = `Still level at ${G.score[0]}-${G.score[1]} after extra time. Penalties.`;
     scGo('so'); return true;
   }
@@ -223,18 +246,7 @@ function scPeriodOver() {
   GD.big = { k: r === 'half' ? 'half' : 'et' };
   scGo('break'); return true;
 }
-/* ---------- the shoot-out ---------- */
-// a kick: kicker against keeper, on a penalty's odds
-function scSoKickNow() {
-  const s = scSoTurn(), O = GD.so.order[s], i = O[GD.so.n[s]++ % O.length], p = L.pl[i], g = L.pl[scGk(1 - s)];
-  const od = scShotOdds(p, 'pen', scPenSpot(s).x, 0), res = R() > od.onT ? 'miss' : R() < od.q ? 'goal' : 'save';
-  const k = scSoKick(res === 'goal', s);
-  GD.so.last = { side: s, i, ri: p.ri, res };
-  GD.msg = `Penalties: ${p.n} ${res === 'goal' ? 'scores' : res === 'save' ? `is saved by ${g.n}` : 'misses'}. ${G.teams[0].short} ${k.goals[0]}, ${G.teams[1].short} ${k.goals[1]}.`;
-  scEv('so', p.n, res);
-  if (k.win != null) scEndMatch();
-}
-function scSoTick() { if (GD.t >= SC_PACE.so) { GD.t = 0; scSoKickNow(); } }
+/* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
   const O = G.over, w = O.win;
   GD.msg = `Full time: ${G.teams[w].name} win${O.by === 'golden' ? ' with a golden goal' : O.by === 'so' ? ` on penalties, ${O.so[w]}-${O.so[1 - w]}` : ''}. ${G.teams[0].short} ${O.score[0]}, ${G.teams[1].short} ${O.score[1]}.`;

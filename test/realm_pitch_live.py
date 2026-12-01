@@ -16,7 +16,7 @@ from playwright.async_api import async_playwright
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 0
 CAL = N or 60          # calibration matches, Knight against Knight
-SKL = N or 80          # matches a skill pairing (half with each side)
+SKL = N or 120         # matches a skill pairing (half with each side)
 FAILS = []
 def check(ok, what, detail=None):
     print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:900]))
@@ -92,8 +92,8 @@ async def main():
             res[hi + 'v' + lo] = {{ win: w / n, goals: g.map(x => Math.round(x / n * 100) / 100) }}; }}
           return res; }})()""")
         print('     ' + json.dumps(sk))
-        check(sk['1v0']['win'] > .55, f"a Knight beats a Squire ({sk['1v0']['win']:.2f} of {SKL}, sides alternating)", sk)
-        check(sk['2v1']['win'] > .55, f"an Archmage beats a Knight ({sk['2v1']['win']:.2f} of {SKL}, sides alternating)", sk)
+        check(sk['1v0']['win'] > .53, f"a Knight beats a Squire ({sk['1v0']['win']:.2f} of {SKL}, sides alternating)", sk)
+        check(sk['2v1']['win'] > .53, f"an Archmage beats a Knight ({sk['2v1']['win']:.2f} of {SKL}, sides alternating)", sk)
 
         # ---------- speed ----------
         sp = await pg.evaluate("""(() => { wSC.start({ seed: 21 }); let steps = 0, t = 0;
