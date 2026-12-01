@@ -2,7 +2,8 @@
    that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
    screen's density. The engine's parts don't touch the page; this file is the only one that does.
    In You play it hears the keys: WASD or the arrows to steer, J to pass (hold for a through ball) or tackle, Space to
-   shoot (hold to wind up) or slide, L to cross or lob, Shift held to press, E to switch; only while the pitch is on
+   shoot (hold to wind up) or slide, L to cross or lob, Shift held to press, E to switch, Q a power, R the ultimate, M a
+   situation power; only while the pitch is on
    screen (not under How to play), in the capture phase so nothing else on the page takes them. A key taken stays
    taken until it's let go; releases are always heard.
    In the shoot-out a swipe on the pitch picks too (scSwipe): its way up or down the screen is the corner (or the dive),
@@ -12,7 +13,7 @@ const SCK = new Set(), SCHELD = new Set();
 function scKeySteer() { let x = 0, y = 0; for (const k of SCK) if (SC_KEYS[k]) { x += SC_KEYS[k][0]; y += SC_KEYS[k][1]; } return [x, y]; }
 function scKey(e, down) {
   if (!SCP.on || !GD || !e.key) return;
-  const k = e.key.toLowerCase(), ours = !!SC_KEYS[k] || k === ' ' || k === 'j' || k === 'shift' || k === 'e' || k === 'l';
+  const k = e.key.toLowerCase(), ours = !!SC_KEYS[k] || k === ' ' || k === 'j' || k === 'shift' || k === 'e' || k === 'l' || k === 'q' || k === 'r' || k === 'm';
   if (!ours) return;
   const swallow = () => { e.preventDefault(); e.stopPropagation(); };
   if (!down) {
@@ -28,6 +29,8 @@ function scKey(e, down) {
   if (SCP.cv.offsetParent === null || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target && e.target.closest && e.target.closest('textarea,select,input:not([type=checkbox]):not([type=button])')) return;
   if (document.getElementById('modal') && !document.getElementById('modal').hidden) return;
+  // (a power: Q your player's, R the ultimate, M a situation power that fits; M works at a stoppage too, for a penalty)
+  if (GD.mode === 'play' && (k === 'q' || k === 'r' || k === 'm')) { SCHELD.add(k); scInput({ cast: k === 'q' ? 'pow' : k === 'r' ? 'ult' : 'sit' }); swallow(); return; }
   if (GD.mode !== 'play' || GD.ph !== 'live') { swallow(); return; }
   SCHELD.add(k);
   if (SC_KEYS[k]) { SCK.add(k); scInput({ steer: scKeySteer() }); }

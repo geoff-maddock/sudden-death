@@ -99,7 +99,7 @@ function wStartPitch(o) {
   if (!o.cup) B.met[club] = WG.dayAbs;
   B.live = { world, snap: null };
   const seed = (Math.random() * 1e9) | 0;
-  const opts = { teams: [mine, opp], skill: wPitchSkillOf(tier), mins: wPitchMins(), offside: wPitchOffside(), habits: [B.habit[club] || null, null], seed };
+  const opts = { teams: [mine, opp], skill: wPitchSkillOf(tier), mins: wPitchMins(), offside: wPitchOffside(), habits: [B.habit[club] || null, null], seed, powers: true };
   if (how === 'sim') { const s = wSC.simMatch(opts); wPitchResultCard(wPitchSettle(s), s); return ''; }
   if (WSCG.keepMode == null) WSCG.keepMode = W_PITCH_MODE;
   W_PITCH_MODE = how;

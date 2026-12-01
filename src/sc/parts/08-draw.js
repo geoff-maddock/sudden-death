@@ -58,6 +58,7 @@ function scDraw(c) {
   c.restore();
   scDrawBig(c);
   scDrawHud(c);
+  scDrawPowers(c);
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
@@ -172,9 +173,27 @@ function scDrawPlayers(c) {
     c.save(); c.fillStyle = 'rgba(40,60,80,.22)'; c.beginPath(); c.ellipse(s.x, s.y, 9 * k, 3 * k, 0, 0, Math.PI * 2); c.fill(); c.restore();
     if (i === h) { c.save(); c.strokeStyle = G.teams[p.side].color; c.lineWidth = 2.5; c.beginPath(); c.ellipse(s.x, s.y, 13 * k, 5 * k, 0, 0, Math.PI * 2); c.stroke(); c.restore(); }
     if (i === me) { c.save(); c.strokeStyle = '#d8a400'; c.lineWidth = 2; c.setLineDash([4, 3]); c.beginPath(); c.ellipse(s.x, s.y, 16 * k, 6 * k, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); const ty = s.y - 46 * k + Math.sin(SCT.t * 5) * 2; c.fillStyle = '#ffd23a'; c.strokeStyle = '#17100e'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(s.x - 5, ty); c.lineTo(s.x + 5, ty); c.lineTo(s.x, ty + 7); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    // (a power going: a gold ring round whoever cast it, thicker and pulsing for an ultimate; a curse: a violet ring, and its name)
+    if (G.powers) scDrawAura(c, p, i, s, k);
     // (a kick: the leg swings through; a keeper wears gloves; nobody else carries anything)
     const kick = p.act === 'shoot' || p.act === 'pass' ? SC_KICK : p.act === 'wind' ? SC_WIND : null;
     drawFig(c, p.kind, s.x, s.y, 34 * k, T, { num: p.num, run: sp > .8 && !kick ? p.run || 0 : 0, flip: p.fx < 0, mitt: scIsGk(p), lift: p.act === 'save' ? 4 : 0, alpha: p.stun > 0 && !down ? .85 : 1, pose: down ? SC_DOWN : kick || undefined });
+  }
+}
+function scDrawAura(c, p, i, s, k) {
+  const on = G.fxs.filter(e => e.i === i && e.ri === p.ri), cu = (G.curses || []).find(e => e.i === i && e.ri === p.ri);
+  if (on.length) { const ult = on.some(e => e.k === 'ult'), pu = 1 + Math.sin(SCT.t * 7) * .12; c.save(); c.strokeStyle = ult ? '#e8b8ff' : '#ffd86a'; c.lineWidth = ult ? 4 : 2.5; c.globalAlpha = .85; c.beginPath(); c.ellipse(s.x, s.y, 18 * k * pu, 7 * k * pu, 0, 0, Math.PI * 2); c.stroke(); c.restore(); }
+  if (cu) { c.save(); c.strokeStyle = '#a070e0'; c.lineWidth = 2; c.setLineDash([2, 3]); c.beginPath(); c.ellipse(s.x, s.y, 15 * k, 6 * k, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); c.restore(); txt(c, cu.w, s.x, s.y - 50 * k, `700 ${Math.round(10 * Math.max(.8, k))}px ${SC_FONT}`, '#d8b8ff', 'center'); }
+}
+// what is going now, under the scoreboard: each power with the seconds it has left, by side
+function scDrawPowers(c) {
+  if (!G.powers || !G.fxs.length || GD.ph === 'over') return;
+  const n = [0, 0];
+  for (const e of G.fxs) {
+    const T = G.teams[e.side], w = `${e.k === 'ult' ? '★' : '✦'} ${e.n} ${Math.ceil(e.t)}s`; c.font = `700 12px ${SC_FONT}`;
+    const tw = c.measureText(w).width + 14, x = e.side ? 940 - tw - n[1] : 20 + n[0], y = 70; n[e.side] += tw + 6;
+    c.save(); rr(c, x, y, tw, 18, 9); c.fillStyle = 'rgba(13,9,7,.8)'; c.fill(); c.strokeStyle = e.k === 'ult' ? '#e8b8ff' : T.color; c.lineWidth = 1.5; c.stroke(); c.restore();
+    txt(c, w, x + tw / 2, y + 13, `700 12px ${SC_FONT}`, e.k === 'ult' ? '#e8b8ff' : '#ffe9a8', 'center');
   }
 }
 function scDrawBall(c) {
@@ -215,9 +234,10 @@ function scDrawBig(c) {
   else if (GD.ph === 'over') { const S = scShownScore(); word = 'FULL TIME'; sub = `${G.teams[0].name} ${S[0]}, ${G.teams[1].name} ${S[1]}${G.over && G.over.by === 'so' ? ` (${G.over.so[0]}-${G.over.so[1]} on penalties)` : G.over && G.over.by === 'golden' ? ' (golden goal)' : ''}`; }
   else if (GD.ph === 'break') { word = G.half === 2 ? 'HALF TIME' : 'EXTRA TIME'; if (G.half === 3) sub = 'The next goal wins.'; }
   else if (GD.ph === 'so' && !GD.so.cur && !G.so.kicks[0].length) { word = 'PENALTIES'; sub = 'Five each, then one each until it is settled.'; }
-  else if (GD.big && SC_BIG[GD.big.k]) {
+  else if (GD.big && (SC_BIG[GD.big.k] || GD.big.w)) {
     if (GD.big.at == null) GD.big.at = SCT.t;
-    const [w, cl, len] = SC_BIG[GD.big.k], a = SCT.t - GD.big.at; if (a > len) { GD.big = null; return; }
+    // (a power's name, or an ultimate's: 13-powers.js)
+    const [w, cl, len] = GD.big.w ? [String(GD.big.w).toUpperCase(), GD.big.k === 'ult' ? '#e8b8ff' : '#bfe8a8', GD.big.k === 'ult' ? 1.6 : 1.1] : SC_BIG[GD.big.k], a = SCT.t - GD.big.at; if (a > len) { GD.big = null; return; }
     word = w; col = cl; al = Math.min(1, a * 5, (len - a) * 2.5); sc = 1 + Math.max(0, .25 - a) * 1.6;
   }
   if (!word) return;
@@ -238,6 +258,13 @@ function scDrawHud(c) {
     txt(c, `Shots ${G.shots[s]} · on target ${G.sot[s]}${G.on[s] < 11 ? ` · ${G.on[s]} men` : ''}`, X(40), 49, F(12, 600), G.on[s] < 11 ? '#ffb070' : dim, al);
     txt(c, String(scShownScore()[s]), X(398), 47, F(40, 900), has ? T.light || '#fff' : '#f3ead6', 'center');
     if (has) { c.fillStyle = T.color; c.fillRect(X(398) - 16, 53, 32, 4); }
+    // (the powers: flow, a pip a point, and the terrace's song, to the mark the ultimate takes)
+    if (G.powers && G.powSides[s]) {
+      const W = 150, x0 = s ? 960 - 40 - W : 40;
+      for (let k = 0; k < SC_FLOW.max; k++) { const f = clamp(G.flow[s] - k, 0, 1); c.fillStyle = 'rgba(243,234,214,.15)'; c.fillRect(x0 + k * (W / SC_FLOW.max), 54, W / SC_FLOW.max - 2, 3); if (f > 0) { c.fillStyle = '#7ec8ff'; c.fillRect(x0 + k * (W / SC_FLOW.max), 54, (W / SC_FLOW.max - 2) * f, 3); } }
+      c.fillStyle = 'rgba(243,234,214,.15)'; c.fillRect(x0, 59, W, 3); c.fillStyle = G.ultUsed[s] ? 'rgba(232,184,255,.35)' : G.song[s] >= SC_SONG.ult ? '#e8b8ff' : '#ffd86a'; c.fillRect(x0, 59, W * G.song[s] / SC_SONG.max, 3);
+      c.fillStyle = '#f3ead6'; c.fillRect(x0 + W * SC_SONG.ult / SC_SONG.max, 58, 1.5, 5);
+    }
   }
   c.save(); rr(c, 430, 6, 100, 54, 6); c.fillStyle = '#1c1512'; c.fill(); c.restore();
   const so = GD.ph === 'so' || !!G.so;

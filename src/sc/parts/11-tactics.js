@@ -146,6 +146,8 @@ function scSheet(v) {
   const D = R0[dg], dst = G.stat[o][dg], [st, why] = SC_SUGGEST[G.tac[o]] || SC_SUGGEST.press;
   return { side: o, name: T.name, tac: G.tac[o], tacN: SC_TAC[G.tac[o]].n, form: T.form, corner: Object.assign({}, H.corner), cornerTop: cTop, pen: Object.assign({}, H.pen), penTop: pTop,
     danger: { ri: dg, n: D.n, kind: D.kind, why: dst.g ? `${dst.g} goal${dst.g > 1 ? 's' : ''} today` : dst.sot ? `${dst.sot} on target today` : `shooting ${D.r.shoot}, pace ${D.r.pace}` },
+    // (their eleven's powers, when the match has them: 13-powers.js)
+    pw: G.powers && G.powSides[o] ? G.lineup[o].map(ri => { const m = R0[ri], a = scPowFor(m, 'att'), d = scPowFor(m, 'def'); return { n: m.n, kind: m.kind, att: a ? a.n : '', def: d ? d.n : '' }; }) : null,
     suggest: { tac: st, why: why + (cTop ? ` Their corners go ${cTop === 'short' ? 'short' : `to the ${cTop} post`}.` : '') + (pTop ? ` Their penalties go ${pTop === 'centre' ? 'down the middle' : pTop}.` : '') } };
 }
 
@@ -168,5 +170,5 @@ function scSpTrial(o) {
     for (let t = 0; t < 600 && !(G.spLog.length > n0 && G.spLog[n0].done) && GD.ph !== 'over'; t++) scTick(SC_DT);
     const e = G.spLog[n0] || {};
     return { goal: G.score[side] > sc0, shot: !!e.shot, kept: !!e.kept, pick: e.pick || '' };
-  } finally { Object.assign(SC_HOOK, hooks); G = was.G; GD = was.GD; L = was.L; engRand = was.rand; }
+  } finally { Object.assign(SC_HOOK, hooks); G = was.G; GD = was.GD; L = was.L; engRand = was.rand; scFxNow(); }
 }

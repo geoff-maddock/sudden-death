@@ -42,7 +42,14 @@
    sheet side v sees: the other side's tactic, formation, corners and penalties, danger man, and the suggestion),
    habits and reads (G.habit, G.read), cornerPick(s) (the CPU's corner), spTrial({ teams, skill, k, side, at, pick, tac,
    seed }) (a set piece played out in the lab: { goal, shot, kept }), readRules, cornerRules; summary() adds tac,
-   tacLog, habit, read, line, pressD, longShare and sp (each set piece: goal, shot, kept). */
+   tacLog, habit, read, line, pressD, longShare and sp (each set piece: goal, shot, kept).
+   Phase 6 is the powers (13-powers.js): start({ powers: true | [yours, theirs], autoPow }); pows (SC_POW: by kind, att
+   and def, two each), powOf(kind, role, alt), ult (SC_ULT by kind), ultOf(kind), sit (SC_SIT), flowRules (SC_FLOW),
+   songRules (SC_SONG: ult, what the ultimate takes), powK (SC_POWK), fx0 (the effects at none), pwByName(n) (a CPU
+   club's player's pair), powOpts(s), ultOpts(s), sitOpts(s), cast(s, i), castUlt(s, i), castSit(s, id), castMine('pow' |
+   'ult' | 'sit'), physio(s, i), autoPow (get and set: Auto powers), curses, casts, fx(s, k) and fxOf(i, k) (what is
+   going for a side and for player i); input({ cast }) by hand; summary() adds powers, casts, ultUsed, flow and song;
+   G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -79,6 +86,12 @@ return {
   sub: (s, k, ri) => scSub(s, k, ri, 'by hand'), bench: s => G && G.teams ? scBench(s) : [], get subCard() { return GD && GD.sub ? JSON.parse(JSON.stringify(GD.sub)) : null; }, subChoose: o => scSubChoose(o),
   top: i => L && L.pl[i] ? scTop(L.pl[i], i) : 0, get shownScore() { return G && G.teams ? scShownScore().slice() : null; },
   penKick: (i, g, o, d, first) => L && L.pl[i] && L.pl[g] ? scPenKick(L.pl[i], L.pl[g], o, d, first) : null, pressure: s => scPressure(s),
+  // the powers (phase 6)
+  pows: SC_POW, powOf: (k, r, alt) => scPowOf(k, r, alt), ult: SC_ULT, ultOf: k => scUltOf(k), sit: SC_SIT, flowRules: SC_FLOW, songRules: SC_SONG, powK: SC_POWK, spotRules: SC_SPOT, fx0: Object.assign({}, SC_FX0), pwByName: n => scPwByName(n),
+  powOpts: s => G && G.teams ? scPowOpts(s) : [], ultOpts: s => G && G.teams ? scUltOpts(s) : [], sitOpts: s => G && G.teams ? scSitOpts(s) : [], powOpt: (s, i) => G && G.teams ? scPowOpt(s, i) : null,
+  cast: (s, i) => scCast(s, i, 'by hand'), castUlt: (s, i) => scCastUlt(s, i, 'by hand'), castSit: (s, id) => scCastSit(s, id, 'by hand'), castMine: k => scCastMine(k), physio: (s, i) => G && G.teams ? scPhysio(s, i, 'by hand') : 'No match.',
+  get autoPow() { return !!(GD && GD.autoPow); }, set autoPow(v) { if (GD) GD.autoPow = !!v; }, get curses() { return G && G.curses ? JSON.parse(JSON.stringify(G.curses)) : []; }, get casts() { return G && G.casts ? JSON.parse(JSON.stringify(G.casts)) : []; },
+  fx: (s, k) => scFx(s, k), fxOf: (i, k) => L && L.pl[i] ? scFxP(L.pl[i], k) : null, fxNow: () => scFxNow(),
   // tactics, set pieces and the read (phase 4)
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },

@@ -87,6 +87,8 @@ function scInput(o) {
   }
   if (o.lob) r = scBallMine() ? scHandLob() : '';
   if (o.act === 'switch' && GD.ph === 'live' && !scBallMine()) { L.me = scNearMine(scMe()); L.meAt = L.got; r = 'switch'; }
+  // (a power: your player's (Q), the ultimate (R), a situation power that fits (M); 13-powers.js)
+  if (o.cast) { const why = scCastMine(o.cast); r = why ? 'no: ' + why : 'cast'; if (why) GD.msg = why; }
   return r;
 }
 function scInputClear() {
@@ -189,9 +191,11 @@ function scPenKick(p, g, o, d, first) {
   // (a CPU keeper guesses; an Archmage's goes to the kicker's side's usual side, when it has one)
   const dive = SC_PEN.aims.includes(d.dive) ? d.dive : (G.habit ? scPenRead(g.side, p.side) : null) || scPick3(SC_PEN.dive), early = dive !== 'centre' && (d.early != null ? !!d.early : R() < SC_PEN.early);
   if (!o.aim && early && dive === aim && R() < SC_PEN.read[G.skill[p.side]] ) aim = dive === 'centre' ? (R() < .5 ? 'left' : 'right') : dive === 'left' ? 'right' : 'left';
-  const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen, .5, .98);
+  // (From the Spot, 13-powers.js: the kick surer and harder to save)
+  const spot = scSpotTake(p.side);
+  const onT = clamp(SC_PEN.onT[pow] + (p.r.shoot - 6) * SC_PEN.shootK - (1 - p.sta) * .05 - scPressK(p) * SC_PRESS.pen + (spot ? SC_SPOT.onT : 0), .5, spot ? .99 : .98);
   let res = R() < onT ? 'goal' : 'miss';
-  if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - SC_SHOT.keepAt) * SC_PEN.keepK, .05, .95)) res = 'save'; }
+  if (res === 'goal' && dive === aim) { const sv = aim === 'centre' ? SC_PEN.save.mid : early ? SC_PEN.save.early : SC_PEN.save.late; if (R() < clamp(sv * (pow === 'blast' ? SC_PEN.blastK : 1) + (g.r.keep - SC_SHOT.keepAt) * SC_PEN.keepK - (spot ? SC_SPOT.save : 0), spot ? .02 : .05, .95)) res = 'save'; }
   if (G.habit) G.habit[p.side].pen[aim]++;
   return { res, aim, pow, dive, early };
 }
@@ -220,6 +224,7 @@ function scSoPick(o) {
 // the kick, settled as the run-up starts and played out over SC_PACE.so seconds (the ball flies, the keeper dives)
 function scSoKickNow() {
   const C = GD.so.cur, p = L.pl[C.i], g = L.pl[C.g], s = C.side, mine = scHandsOn() && C.pick;
+  if (G.powers) scCpuSits();
   const k = scPenKick(p, g, mine && s === GD.you ? C.pick : null, mine && s !== GD.you ? C.pick : null);
   C.k = k; C.st = 'kick'; GD.so.n[s]++; GD.t = 0;
   const r = scSoKick(k.res === 'goal', s);

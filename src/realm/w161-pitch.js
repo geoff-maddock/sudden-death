@@ -148,7 +148,7 @@ function wPitchGame(opts) {
   WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = typeof o.again === 'function' ? o.again : null;
   $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
   if (o.mode) W_PITCH_MODE = o.mode;
-  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill, habits: o.habits });
+  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill, habits: o.habits, powers: o.powers, autoPow: o.autoPow });
   showView('pitch');
   wPitchBarNote(); wPitchRows(); wPitchBox();
 }

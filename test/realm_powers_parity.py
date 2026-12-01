@@ -268,7 +268,25 @@ SPORTS = [
     # every one is named here and built, this row fails, naming what is missing. Never weaken the check to pass it.
     dict(sport='soccer', engine='pitch', scope='wSC', key='pitch', home='the Hoarfrost Pitch: the falling snow, the ice patches',
          # (phase 3) the league's kinds, each with its soccer ratings
-         kinds="Object.keys(wSC.kinds).filter(k => k !== '_')"),
+         kinds="Object.keys(wSC.kinds).filter(k => k !== '_')",
+         # (phase 5) a club match through the Realm; a player as the engine takes one
+         start="wStartPitch({ club: 'local', how: 'manage' })",
+         player="p => wPitchPlayer(p)",
+         # (phase 6) an attacking power and a defending power a player, one of two each, kept as p.scPw
+         picks=dict(field='scPw', roles=['att', 'def'], every_kind=True,
+                    opt="(k, r) => [0, 1].map(alt => wSC.powOf(k, r, alt))",
+                    set="p => { p.scPw = { att: 1, def: 1 }; }",
+                    got="m => !!m.pw && m.pw.att === 1 && m.pw.def === 1",
+                    help=('wHelpPitchPow', [r'pick'])),
+         resource=dict(have="wSC.flowRules", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.flow.length === 2", help=('wPitchHowPow', [r'flow'])),
+         meter=dict(have="wSC.songRules", pays='ult', live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.song.length === 2", help=('wPitchHowPow', [r'song'])),
+         ultimate=dict(of="k => wSC.ult[k]", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.ultUsed.every(u => u === false)", help=('wPitchHowPow', [r'ultimate'])),
+         situations=dict(have="wSC.sit", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.sitUsed.length === 2", help=('wPitchHowPow', [r'situation powers'])),
+         # (on unless you switch it off, in Manage and Watch)
+         auto=dict(have="'autoPow' in wSC", live="wSC.mode === 'manage' && wSC.autoPow === true && wSC.G.powSides[0] === true", help=('wPitchHowPow', [r'Auto powers'])),
+         play=dict(adv="wSC.tick(0.2)", over="wSC.phase === 'over'",
+                   until={'auto': ('your side casts as the match goes on', "wSC.G.casts.some(c => c.side === 0)"),
+                          'meter': ('the song fills as the match goes on', "wSC.G.song.some(v => v > 0)")})),
 ]
 # the parts whose state a Realm game must have on (the others are checked on the player or in the tables)
 LIVE = ('resource', 'meter', 'ultimate', 'situations', 'potions', 'auto', 'ground')

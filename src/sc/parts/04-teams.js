@@ -56,7 +56,9 @@ function scTeam(t) {
   const roster = src.map((p, i) => {
     const r = scRate(p.kind), own = p.r || {};
     for (const s of SC_STATS) if (Number.isFinite(own[s])) r[s] = clamp(Math.round(own[s]), 1, SC_RCAP);
-    return { n: String(p.n || p.kind || 'Player'), kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind) };
+    // (the pair of powers each brings, 13-powers.js: as given, null for none, else the pair the name picks)
+    const n = String(p.n || p.kind || 'Player');
+    return { n, kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind), pw: p.pw !== undefined && scPwOk(p.pw) ? scPwNorm(p.pw) : scPwByName(n) };
   });
   const form = scOwn(SC_FORM, t.form) ? t.form : SC_FORM0;
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,

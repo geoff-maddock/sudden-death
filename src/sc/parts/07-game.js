@@ -43,6 +43,8 @@ function scStart(opts) {
   GD = { ph: 'intro', t: 0, acc: 0, msg: `${G.teams[0].name} against ${G.teams[1].name}. The kick-off is coming.`, big: null, deadT: SC_PACE.dead, set: null, taker: -1, so: null,
     mode: o.mode === 'play' ? 'play' : 'watch', you: o.you === 1 ? 1 : 0, choice: null, picked: null, meter: null, hold: null, rel: null, sub: null, subAt: null, tacNext: null, labPick: null, autoSubs: o.autoSubs !== false };
   if (o.mode === 'manage') GD.mode = 'manage';
+  // (the powers: off unless asked, 13-powers.js; Auto powers on unless turned off)
+  GD.autoPow = o.autoPow !== false; scPowersStart(o.powers);
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -54,7 +56,7 @@ function scRand() { const a = G.rng = (G.rng + 0x6D2B79F5) | 0; let t = Math.imu
 // a match kept as plain JSON ({ G, L, GD }) is on the pitch again, and plays on exactly as it would have. '' or why not
 function scRestore(sn) {
   if (!sn || !sn.G || !sn.L || !sn.GD || !sn.G.teams || !Number.isFinite(sn.G.rng)) return 'Not a kept match.';
-  G = sn.G; L = sn.L; GD = sn.GD; engRand = scRand;
+  G = sn.G; L = sn.L; GD = sn.GD; engRand = scRand; scFxNow();
   return '';
 }
 function scGo(ph) {
@@ -80,13 +82,13 @@ function scWhistle(msg, big) {
   // benches: the CPU's changes, and in You play the card for yours)
   scTacWhistle();
   scGo('dead');
-  scCpuSubs(); scSubOffer();
+  scCpuSubs(); scCpuPhysio(); scSubOffer();
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
   if (G.yard) { G.restart = null; return scYardResult(true, 'scored'); }
   const s = r.side, p = S ? L.pl[S.i] : null, as = S && S.pass >= 0 && S.pass !== p.ri ? G.teams[s].roster[S.pass].n : '';
-  scEv('goal', p ? p.n : '', S ? S.kind : 'own');
+  scEv('goal', p ? p.n : '', S ? S.kind : 'own'); scSongEv(s, 'goal');
   // (the herald: a move of three passes or more is called as it goes in)
   const lead = S && S.move >= 3 ? `A move of ${SC_NUM[S.move] || S.move} passes... and it's in! ` : 'Goal! ';
   const msg = p ? `${lead}${p.n} scores for ${G.teams[s].name}${S.kind === 'head' ? ' with a header' : S.kind === 'pen' ? ' from the spot' : S.kind === 'fk' ? ' from the free kick' : ''}.${as ? ` Set up by ${as}.` : ''}` : `Goal! An own goal, for ${G.teams[s].name}.`;
@@ -176,6 +178,8 @@ function scSetPiece() {
 // the taker takes it (pk: your pick from the card, in You play; a restart of yours waits for one)
 function scTakeNow(pk) {
   const r = G.restart; if (!r) return scGo('live');
+  // (the situation powers that fit a restart: Back in It at the kick-off, From the Spot at a penalty)
+  if (G.powers && !GD.choice) scCpuSits();
   if (!pk && GD.labPick && GD.labPick.side === r.side && GD.labPick.k === r.k) pk = { pick: GD.labPick.pick, pow: 'placed' };
   if (!pk && scChoiceFor(r)) { if (!GD.choice) GD.choice = { k: r.k, opts: scChoiceOpts(r) }; return; }
   const h = GD.taker, p = L.pl[h], s = r.side, dir = scDir(s), C = scCpu(s), k = r.k;
@@ -274,6 +278,8 @@ function scPeriodOver() {
   const r = scPeriodEnd(); if (r == null) return false;
   if (r === 'over') { scEndMatch(); return true; }
   scBallAt(SC_RULES.len / 2, 0); L.runs = {};
+  // (curses last until half time, and no further)
+  scCursesOff();
   if (r === 'shootout') {
     // each side's kickers: the best shooters first, the keeper last; round again if it lasts
     GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null, cur: null, wait: null, goals: [0, 0] };
@@ -296,7 +302,7 @@ function scSummary() {
   const c = a => a.slice();
   return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
-    subs: c(G.subs), tac: c(G.tac), tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
+    subs: c(G.subs), tac: c(G.tac), powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
     sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
     // (the box: everyone who played for each side, by roster index, on now or come off)
@@ -315,6 +321,6 @@ function scSimMatch(opts) {
     const dt = SC_DT * 6;
     for (let i = 0; i < 200000 && GD.ph !== 'over'; i++) { scTick(dt); watch += dt; }
     out = Object.assign(scSummary(), { watch: Math.round(watch) });
-  } finally { Object.assign(SC_HOOK, hooks); if (was) { G = was.G; GD = was.GD; L = was.L; engRand = was.rand; } }
+  } finally { Object.assign(SC_HOOK, hooks); if (was) { G = was.G; GD = was.GD; L = was.L; engRand = was.rand; scFxNow(); } }
   return out;
 }
