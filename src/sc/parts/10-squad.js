@@ -33,7 +33,8 @@ function scPressure(side) {
   return G.half === 2 && G.clock >= G.plen * (1 - SC_PRESS.last / SC_RULES.halfShow) && G.score[side] < G.score[1 - side];
 }
 // what pressure costs player p now: 0 to 1 (1 - their nerve, under pressure; nothing otherwise)
-const scPressK = p => p && scPressure(p.side) ? 1 - (p.nerve == null ? SC_NERVE._ : p.nerve) : 0;
+// (a Steadying Tonic takes it off the side; a captain's armband adds to the wearer's nerve: 14-kit.js)
+const scPressK = p => p && scPressure(p.side) && !scTonic(p.side) ? 1 - Math.min(1, (p.nerve == null ? SC_NERVE._ : p.nerve) + scGxN(p, 'nerve')) : 0;
 
 /* ---------- the bench ---------- */
 // side's bench: roster indexes not in the eleven and not already used (came off, or sent off)

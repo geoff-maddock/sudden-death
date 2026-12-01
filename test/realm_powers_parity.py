@@ -284,6 +284,9 @@ SPORTS = [
          situations=dict(have="wSC.sit", live="wSC.G.powers === true && wSC.G.powSides.every(Boolean) && wSC.G.sitUsed.length === 2", help=('wPitchHowPow', [r'situation powers'])),
          # (on unless you switch it off, in Manage and Watch)
          auto=dict(have="'autoPow' in wSC", live="wSC.mode === 'manage' && wSC.autoPow === true && wSC.G.powSides[0] === true", help=('wPitchHowPow', [r'Auto powers'])),
+         # (phase 7) a player's piece reaches the engine's copy of the player; their bag by tier, yours the page's
+         gear=dict(got="(m, id) => !!m.gear && m.gear.id === id", help=('wHelpPitchKit', [r'gear'])),
+         potions=dict(table="wSC.potions", fn='potionWhy', live="__bags(wSC.G.bags, wPitchBagTheirs(wBallTier('local')), null)", help=('wHelpPitchKit', [r'potion'])),
          play=dict(adv="wSC.tick(0.2)", over="wSC.phase === 'over'",
                    until={'auto': ('your side casts as the match goes on', "wSC.G.casts.some(c => c.side === 0)"),
                           'meter': ('the song fills as the match goes on', "wSC.G.song.some(v => v > 0)")})),

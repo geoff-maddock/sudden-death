@@ -71,13 +71,15 @@ function scBallAt(x, y) { Object.assign(L.ball, { st: 'dead', h: -1, x, y, z: 0,
 
 /* ---------- running ---------- */
 const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (1 - SC_RUN.tired + SC_RUN.tired * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1) * scFxP(p, 'spd') * SC_FXS[1 - p.side].slow;
+// how fast p gets going, yards a second each second (spiked boots grip: 14-kit.js)
+const scAccel = (p, braking) => (SC_RUN.acc + p.r.pace * SC_RUN.accK) * (.8 + .2 * p.sta) * (braking ? 1.6 : 1) * (1 + scGxN(p, 'grip'));
 function scMove(p, i, tx, ty, dt, cap) {
   const top = scTop(p, i) * (cap || 1), dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy), sp = Math.min(top, d / .35);
   const wx = d > .05 ? dx / d * sp : 0, wy = d > .05 ? dy / d * sp : 0, v = hyp(p.vx, p.vy);
   let ax = wx - p.vx, ay = wy - p.vy;
   // (the part of the change across the way they're going is cut, the more the faster they go: wide turns at speed)
-  if (v > .5) { const ux = p.vx / v, uy = p.vy / v, al = ax * ux + ay * uy, k = 1 - SC_RUN.turn * Math.min(1, v / top); ax = al * ux + (ax - al * ux) * k; ay = al * uy + (ay - al * uy) * k; }
-  const need = hyp(ax, ay), braking = ax * p.vx + ay * p.vy < 0, mx = (SC_RUN.acc + p.r.pace * SC_RUN.accK) * (.8 + .2 * p.sta) * (braking ? 1.6 : 1) * dt;
+  if (v > .5) { const ux = p.vx / v, uy = p.vy / v, al = ax * ux + ay * uy, k = 1 - SC_RUN.turn * Math.min(1, v / top) * (1 - scGxN(p, 'grip')); ax = al * ux + (ax - al * ux) * k; ay = al * uy + (ay - al * uy) * k; }
+  const need = hyp(ax, ay), braking = ax * p.vx + ay * p.vy < 0, mx = scAccel(p, braking) * dt;
   if (need > mx) { ax *= mx / need; ay *= mx / need; }
   p.vx += ax; p.vy += ay;
   scGlide(p, dt);
@@ -91,7 +93,7 @@ function scGlide(p, dt) {
   const full = (SC_RUN.top + p.r.pace * SC_RUN.topK) * scFxP(p, 'spd') * SC_FXS[1 - p.side].slow, f = v / full;
   // (by the match minute: scStaPace, 10-squad.js; pressing high, without the ball, costs more)
   const pace = scStaPace();
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * scFxP(p, 'tire') * SC_FXS[1 - p.side].drain * dt);
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * scFxP(p, 'tire') * SC_FXS[1 - p.side].drain * scLate(p) * dt);
   else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
@@ -301,7 +303,7 @@ function scTackle(di, ci, kind, dist, behind) {
   if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf)) return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind);
   if (!won) { scEv('tacklemiss', d.n, c.n); return; }
   G.stat[d.side][d.ri].tk++; scEv('tackle', d.n, c.n); scSongEv(d.side, 'tackle');
-  c.stun = .35;
+  c.stun = .35 * (1 - scGxN(c, 'knock'));
   if (kind === 'stand' && R() < .55) return scGain(di, 'tackle');
   scLoose(c.x, c.y, R() * Math.PI * 2, 3 + R() * 5, ci, d.side);
 }
@@ -316,7 +318,7 @@ function scFoulCall(di, ci, k, behind) {
   if (!r.ok) return;
   // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
   if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
-  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
+  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6 * (1 - scGxN(c, 'knock')); c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
   const red = r.card && r.card.card === 'r';
@@ -431,10 +433,12 @@ function scHeaders() {
   }
   scEv('header', p.n, 'down'); return scReceive(win);
 }
+// the odds of a poor first touch for p, a ball at sp yards a second and z high, the nearest opponent nd away
+const scBadTouch = (p, sp, z, nd, loose) => clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0) + scFxP(p, 'touch') - scGxN(p, 'touch'), .02, .5) * (scGrease(p.side) ? 0 : 1);
 // player i receives the ball: their first touch settles it, or a poor one knocks it loose
 function scReceive(i, loose) {
   const B = L.ball, p = L.pl[i], sp = hyp(B.vx, B.vy), [, nd] = scNearest(p.x, p.y, scOn(1 - p.side));
-  const bad = clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (B.z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0) + scFxP(p, 'touch'), .02, .5);
+  const bad = scBadTouch(p, sp, B.z, nd, loose);
   const pass = B.k === 'pass' && B.from >= 0 && L.pl[B.from].side === p.side ? B.from : -1;
   if (G.yard && G.yard.cur && G.yard.cur.k === 'touch' && i === SC_YARD.me) scYardResult(R() >= bad, 'the first touch');
   if (R() < bad) { scEv('touch', p.n); L.last = p.side; Object.assign(B, { st: 'free', h: -1, z: 0, vz: 0, vx: B.vx * .3 + (R() - .5) * 8, vy: B.vy * .3 + (R() - .5) * 8, k: 'loose', from: -1, to: -1, go: 0, tried: [], skip: i, head: [] }); if (pass >= 0) scPassDone(pass, i); return true; }
@@ -537,7 +541,7 @@ function scShotOdds(p, kind, x, y) {
     if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0), .08, .65); }
   }
   const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0) + scFxP(p, 'aim') - SC_FXS[1 - s].wild, .06, .92);
-  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save, .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);
+  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save - (g.off ? 0 : scGxN(g, 'hands') * SC_KIT.handsQ), .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);
   return { ok: true, dist, ang, onT, q, set, block, blockP };
 }
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
@@ -545,6 +549,8 @@ const scShotEv = O => O.ok ? (1 - (O.block ? O.blockP : 0)) * O.onT * O.q : 0;
 // the strike: settled now (blocked, wide, over, saved and held, pushed wide, saved and loose, or in); the flight shows it
 /* o (by hand and the penalty): { aim: -1 | 0 | 1 (a post or the middle, in the kicker's frame), pow (0 to 1: power
    against accuracy), res (a penalty settled by SC_PEN: 'goal', 'save' or 'miss') } */
+// the odds a keeper g holds a save of a shot of this kind (keeper's mittens: 14-kit.js)
+const scHold = (g, kind) => clamp(.42 + (g.r.keep - SC_SHOT.keepAt) * .04 - (kind === 'pen' ? .25 : 0) + scGxN(g, 'hands'), .1, .85 + scGxN(g, 'hands'));
 function scShoot(i, kind, o) {
   const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)], H = o || {};
   // (no shot from on or behind the goal line: it's knocked back across instead)
@@ -555,7 +561,7 @@ function scShoot(i, kind, o) {
     O.q = clamp(O.q * (.55 + open * .95) + (pw - .6) * .2, .02, .96); O.onT = clamp(O.onT - (H.aim ? .05 : 0) - (pw - .6) * .3, .05, .95);
   }
   let res;
-  const hold = clamp(.42 + (g.r.keep - SC_SHOT.keepAt) * .04 - (kind === 'pen' ? .25 : 0), .1, .85), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
+  const hold = scHold(g, kind), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
   if (H.res) res = H.res === 'goal' ? 'goal' : H.res === 'save' ? saved() : R() < .5 ? 'wide' : 'over';
   else if (O.block && R() < O.blockP) res = 'block';
   else if (R() > O.onT) res = R() < .6 ? 'wide' : 'over';

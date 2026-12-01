@@ -51101,7 +51101,9 @@ function scTeam(t) {
     for (const s of SC_STATS) if (Number.isFinite(own[s])) r[s] = clamp(Math.round(own[s]), 1, SC_RCAP);
     // (the pair of powers each brings, 13-powers.js: as given, null for none, else the pair the name picks)
     const n = String(p.n || p.kind || 'Player');
-    return { n, kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind), pw: p.pw !== undefined && scPwOk(p.pw) ? scPwNorm(p.pw) : scPwByName(n) };
+    return { n, kind: String(p.kind || '_'), num: Number.isInteger(p.num) ? p.num : i + 1, r, siz: scSize(p.kind), nerve: Number.isFinite(p.nerve) ? clamp(p.nerve, 0, 1) : scNerve(p.kind), pw: p.pw !== undefined && scPwOk(p.pw) ? scPwNorm(p.pw) : scPwByName(n),
+      // (a piece of gear: its name, and the effects the engine reads, 14-kit.js; the ratings above are the player's own)
+      ...(p.gear && typeof p.gear === 'object' ? { gear: String(p.gear.name || p.gear.id || ''), gid: String(p.gear.id || ''), gx: scGx(p.gear.fx) } : {}) };
   });
   const form = scOwn(SC_FORM, t.form) ? t.form : SC_FORM0;
   // (left to the coach: the first eleven by role, the keeper first, then the defenders, the midfield and the forwards,
@@ -51188,13 +51190,15 @@ function scBallAt(x, y) { Object.assign(L.ball, { st: 'dead', h: -1, x, y, z: 0,
 
 /* ---------- running ---------- */
 const scTop = (p, i) => (SC_RUN.top + p.r.pace * SC_RUN.topK) * (1 - SC_RUN.tired + SC_RUN.tired * p.sta) * (i === scHand() ? SC_RUN.dribble : 1) * (p.stun > 0 ? .2 : 1) * scFxP(p, 'spd') * SC_FXS[1 - p.side].slow;
+// how fast p gets going, yards a second each second (spiked boots grip: 14-kit.js)
+const scAccel = (p, braking) => (SC_RUN.acc + p.r.pace * SC_RUN.accK) * (.8 + .2 * p.sta) * (braking ? 1.6 : 1) * (1 + scGxN(p, 'grip'));
 function scMove(p, i, tx, ty, dt, cap) {
   const top = scTop(p, i) * (cap || 1), dx = tx - p.x, dy = ty - p.y, d = hyp(dx, dy), sp = Math.min(top, d / .35);
   const wx = d > .05 ? dx / d * sp : 0, wy = d > .05 ? dy / d * sp : 0, v = hyp(p.vx, p.vy);
   let ax = wx - p.vx, ay = wy - p.vy;
   // (the part of the change across the way they're going is cut, the more the faster they go: wide turns at speed)
-  if (v > .5) { const ux = p.vx / v, uy = p.vy / v, al = ax * ux + ay * uy, k = 1 - SC_RUN.turn * Math.min(1, v / top); ax = al * ux + (ax - al * ux) * k; ay = al * uy + (ay - al * uy) * k; }
-  const need = hyp(ax, ay), braking = ax * p.vx + ay * p.vy < 0, mx = (SC_RUN.acc + p.r.pace * SC_RUN.accK) * (.8 + .2 * p.sta) * (braking ? 1.6 : 1) * dt;
+  if (v > .5) { const ux = p.vx / v, uy = p.vy / v, al = ax * ux + ay * uy, k = 1 - SC_RUN.turn * Math.min(1, v / top) * (1 - scGxN(p, 'grip')); ax = al * ux + (ax - al * ux) * k; ay = al * uy + (ay - al * uy) * k; }
+  const need = hyp(ax, ay), braking = ax * p.vx + ay * p.vy < 0, mx = scAccel(p, braking) * dt;
   if (need > mx) { ax *= mx / need; ay *= mx / need; }
   p.vx += ax; p.vy += ay;
   scGlide(p, dt);
@@ -51208,7 +51212,7 @@ function scGlide(p, dt) {
   const full = (SC_RUN.top + p.r.pace * SC_RUN.topK) * scFxP(p, 'spd') * SC_FXS[1 - p.side].slow, f = v / full;
   // (by the match minute: scStaPace, 10-squad.js; pressing high, without the ball, costs more)
   const pace = scStaPace();
-  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * scFxP(p, 'tire') * SC_FXS[1 - p.side].drain * dt);
+  if (f > .45) p.sta = Math.max(SC_STA.floor, p.sta - SC_STA.run * f * f * (1.3 - p.r.stam * .05) * pace * (G && G.tac && G.poss !== p.side ? scTac(p.side).sta : 1) * scFxP(p, 'tire') * SC_FXS[1 - p.side].drain * scLate(p) * dt);
   else p.sta = Math.min(1, p.sta + SC_STA.rest * (.6 + p.r.stam * .07) * pace * dt);
 }
 // nobody stands inside anybody else: a sweep along the pitch (sorted by x), so only near neighbours are compared
@@ -51418,7 +51422,7 @@ function scTackle(di, ci, kind, dist, behind) {
   if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf)) return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind);
   if (!won) { scEv('tacklemiss', d.n, c.n); return; }
   G.stat[d.side][d.ri].tk++; scEv('tackle', d.n, c.n); scSongEv(d.side, 'tackle');
-  c.stun = .35;
+  c.stun = .35 * (1 - scGxN(c, 'knock'));
   if (kind === 'stand' && R() < .55) return scGain(di, 'tackle');
   scLoose(c.x, c.y, R() * Math.PI * 2, 3 + R() * 5, ci, d.side);
 }
@@ -51433,7 +51437,7 @@ function scFoulCall(di, ci, k, behind) {
   if (!r.ok) return;
   // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
   if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
-  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
+  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6 * (1 - scGxN(c, 'knock')); c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
   const red = r.card && r.card.card === 'r';
@@ -51548,10 +51552,12 @@ function scHeaders() {
   }
   scEv('header', p.n, 'down'); return scReceive(win);
 }
+// the odds of a poor first touch for p, a ball at sp yards a second and z high, the nearest opponent nd away
+const scBadTouch = (p, sp, z, nd, loose) => clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0) + scFxP(p, 'touch') - scGxN(p, 'touch'), .02, .5) * (scGrease(p.side) ? 0 : 1);
 // player i receives the ball: their first touch settles it, or a poor one knocks it loose
 function scReceive(i, loose) {
   const B = L.ball, p = L.pl[i], sp = hyp(B.vx, B.vy), [, nd] = scNearest(p.x, p.y, scOn(1 - p.side));
-  const bad = clamp(SC_TOUCH.bad - (p.r.touch - 6) * SC_TOUCH.k + Math.max(0, sp - 16) * SC_TOUCH.fast + (B.z > .4 ? SC_TOUCH.high : 0) + (nd < 2.5 ? SC_TOUCH.press : 0) - (loose ? .04 : 0) + scFxP(p, 'touch'), .02, .5);
+  const bad = scBadTouch(p, sp, B.z, nd, loose);
   const pass = B.k === 'pass' && B.from >= 0 && L.pl[B.from].side === p.side ? B.from : -1;
   if (G.yard && G.yard.cur && G.yard.cur.k === 'touch' && i === SC_YARD.me) scYardResult(R() >= bad, 'the first touch');
   if (R() < bad) { scEv('touch', p.n); L.last = p.side; Object.assign(B, { st: 'free', h: -1, z: 0, vz: 0, vx: B.vx * .3 + (R() - .5) * 8, vy: B.vy * .3 + (R() - .5) * 8, k: 'loose', from: -1, to: -1, go: 0, tried: [], skip: i, head: [] }); if (pass >= 0) scPassDone(pass, i); return true; }
@@ -51654,7 +51660,7 @@ function scShotOdds(p, kind, x, y) {
     if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0), .08, .65); }
   }
   const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0) + scFxP(p, 'aim') - SC_FXS[1 - s].wild, .06, .92);
-  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save, .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);
+  const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save - (g.off ? 0 : scGxN(g, 'hands') * SC_KIT.handsQ), .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);
   return { ok: true, dist, ang, onT, q, set, block, blockP };
 }
 // a shot's worth to the CPU: on target and past the keeper, less what a block takes off
@@ -51662,6 +51668,8 @@ const scShotEv = O => O.ok ? (1 - (O.block ? O.blockP : 0)) * O.onT * O.q : 0;
 // the strike: settled now (blocked, wide, over, saved and held, pushed wide, saved and loose, or in); the flight shows it
 /* o (by hand and the penalty): { aim: -1 | 0 | 1 (a post or the middle, in the kicker's frame), pow (0 to 1: power
    against accuracy), res (a penalty settled by SC_PEN: 'goal', 'save' or 'miss') } */
+// the odds a keeper g holds a save of a shot of this kind (keeper's mittens: 14-kit.js)
+const scHold = (g, kind) => clamp(.42 + (g.r.keep - SC_SHOT.keepAt) * .04 - (kind === 'pen' ? .25 : 0) + scGxN(g, 'hands'), .1, .85 + scGxN(g, 'hands'));
 function scShoot(i, kind, o) {
   const p = L.pl[i], s = p.side, O = scShotOdds(p, kind, p.x, p.y), gx = scGoalX(s), dir = scDir(s), g = L.pl[scGk(1 - s)], H = o || {};
   // (no shot from on or behind the goal line: it's knocked back across instead)
@@ -51672,7 +51680,7 @@ function scShoot(i, kind, o) {
     O.q = clamp(O.q * (.55 + open * .95) + (pw - .6) * .2, .02, .96); O.onT = clamp(O.onT - (H.aim ? .05 : 0) - (pw - .6) * .3, .05, .95);
   }
   let res;
-  const hold = clamp(.42 + (g.r.keep - SC_SHOT.keepAt) * .04 - (kind === 'pen' ? .25 : 0), .1, .85), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
+  const hold = scHold(g, kind), saved = () => R() < hold ? 'hold' : R() < .45 ? 'parry' : 'reb';
   if (H.res) res = H.res === 'goal' ? 'goal' : H.res === 'save' ? saved() : R() < .5 ? 'wide' : 'over';
   else if (O.block && R() < O.blockP) res = 'block';
   else if (R() > O.onT) res = R() < .6 ? 'wide' : 'over';
@@ -51953,6 +51961,8 @@ function scStart(opts) {
   if (o.mode === 'manage') GD.mode = 'manage';
   // (the powers: off unless asked, 13-powers.js; Auto powers on unless turned off)
   GD.autoPow = o.autoPow !== false; scPowersStart(o.powers);
+  // (the bags: 14-kit.js; none unless given)
+  GD.potUsed = [false, false]; scKitStart(o.bags);
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -51982,7 +51992,7 @@ function scSayEv(e) { if (GD && SC_SAY[e.k]) GD.msg = SC_SAY[e.k](e); }
 function scWhistle(msg, big) {
   // (at the kick-about wall a stoppage is the rep's end)
   if (G.yard) { G.restart = null; return scYardResult(false, { offside: 'offside', goalkick: 'off target', corner: 'pushed round the post' }[big] || 'out of play'); }
-  const B = L.ball; scBallAt(clamp(B.x, 0, SC_RULES.len), clamp(B.y, -SC_RULES.wid / 2, SC_RULES.wid / 2));
+  const B = L.ball; scBallAt(clamp(B.x, 0, SC_RULES.len), clamp(B.y, -SC_RULES.wid / 2, SC_RULES.wid / 2)); GD.potUsed = [false, false];
   L.move = { side: G.poss, n: 0, sw: 0 }; L.runs = {};
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
   GD.msg = msg || GD.msg; GD.big = big ? { k: big } : null; GD.deadT = big === 'goal' ? SC_PACE.goal : SC_PACE.dead;
@@ -51990,7 +52000,7 @@ function scWhistle(msg, big) {
   // benches: the CPU's changes, and in You play the card for yours)
   scTacWhistle();
   scGo('dead');
-  scCpuSubs(); scCpuPhysio(); scSubOffer();
+  scCpuSubs(); scCpuPhysio(); scCpuPotion(); scSubOffer();
   scCommit('whistle');
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
@@ -52200,7 +52210,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); scCommit('break'); return true;
+  GD.potUsed = [false, false]; scTacWhistle(); scGo('break'); scCpuSubs(); scCpuPotion(); scSubOffer(); scCommit('break'); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
@@ -52213,7 +52223,7 @@ function scSummary() {
   const c = a => a.slice();
   return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
-    subs: c(G.subs), tac: c(G.tac), powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
+    subs: c(G.subs), tac: c(G.tac), pots: (G.pots || []).map(e => Object.assign({}, e)), powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
     sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
     // (the box: everyone who played for each side, by roster index, on now or come off)
@@ -52807,7 +52817,8 @@ function scPressure(side) {
   return G.half === 2 && G.clock >= G.plen * (1 - SC_PRESS.last / SC_RULES.halfShow) && G.score[side] < G.score[1 - side];
 }
 // what pressure costs player p now: 0 to 1 (1 - their nerve, under pressure; nothing otherwise)
-const scPressK = p => p && scPressure(p.side) ? 1 - (p.nerve == null ? SC_NERVE._ : p.nerve) : 0;
+// (a Steadying Tonic takes it off the side; a captain's armband adds to the wearer's nerve: 14-kit.js)
+const scPressK = p => p && scPressure(p.side) && !scTonic(p.side) ? 1 - Math.min(1, (p.nerve == null ? SC_NERVE._ : p.nerve) + scGxN(p, 'nerve')) : 0;
 
 /* ---------- the bench ---------- */
 // side's bench: roster indexes not in the eleven and not already used (came off, or sent off)
@@ -53464,6 +53475,106 @@ function scCastMine(k) {
   if (me < 0) return 'Nobody of yours on the ball.';
   return scCast(s, me, 'by hand');
 }
+/* The Hoarfrost Pitch: gear and potions (issue #122, phase 7), by #61's conventions; the Realm's side is
+   w166-pitchkit.js.
+   Gear: a player may wear one piece. A roster player sent with { gear: { id, name, fx } } keeps its name (gear) and the
+   effects the engine reads (gx); the player's own ratings never change. What gx may hold: grip (spiked boots: they get
+   going this much quicker, and turn as much tighter at speed; phase 8's ice reads it too), touch (taken off the odds
+   of a poor first touch), hands (in goal: added to the odds of holding a save, and a little off the odds of a shot
+   beating them), knock (shin guards: the knock a tackle or a foul gives them is this much shorter), nerve (added to
+   the kind's nerve under pressure, 10-squad.js), late (from the hour on, they tire this much slower).
+   Potions (SC_POTIONS): at a stoppage (a whistle, the restart being set, half time), one a side a stoppage
+   (GD.potUsed). G.bags = [bag or null, ...] by side: a null bag is kept by the page (the Realm keeps yours and takes
+   each one out as you give it), and a bag here ({ id: n }) is the CPU's, given by its coach at its skill at each
+   whistle (scCpuPotion). Every use goes in G.pots ({ side, id, ri, min, why }) and the line under the pitch. What each
+   does, all plain data in G: draught (the Stamina Draught): one player gets SC_POTIONS.draught.rest of their stamina
+   back; sctonic (a Steadying Tonic): no pressure on the side for SC_POTIONS.sctonic.mins minutes (G.tonic: the minute
+   it wears off); sccider (Hogline's Hot Cider): at half time only, one player's legs all back; scgrease (Boot Grease):
+   every first touch on the side sure for SC_POTIONS.scgrease.secs seconds of play (G.grease: when it wears off). */
+const SC_POTIONS = {
+  draught: { n: 'Stamina Draught', one: true, rest: .4, desc: 'One tired player gets two fifths of their stamina back.' },
+  sctonic: { n: 'Steadying Tonic', mins: 12, desc: 'No pressure on your side for twelve minutes: no nerves late on, in extra time or in a shoot-out.' },
+  sccider: { n: 'Hogline\'s Hot Cider', one: true, desc: 'At half time only: one player gets all their legs back.' },
+  scgrease: { n: 'Boot Grease', secs: 60, desc: 'For a minute of play, every first touch on your side is sure.' },
+};
+// a CPU coach gives a potion worth this much (by skill: a Squire, now and then, whatever comes first)
+const SC_KIT = { take: [99, 4, 3], squire: .25, handsQ: .15 };
+const SC_GX0 = Object.freeze({});
+function scGx(fx) { if (!fx || typeof fx !== 'object') return null; const o = JSON.parse(JSON.stringify(fx)); delete o.r; return Object.keys(o).length ? o : null; }
+const scGxOf = p => { if (!p || !G || !G.teams) return SC_GX0; const m = G.teams[p.side] && G.teams[p.side].roster[p.ri]; return (m && m.gx) || SC_GX0; };
+const scGxN = (p, k) => scGxOf(p)[k] || 0;
+// a lucky scarf: from the hour on, its wearer tires this much slower
+const scLate = p => { const v = scGxN(p, 'late'); return v && scMinute() >= 60 ? 1 - v : 1; };
+function scKitStart(bags) {
+  G.bags = [0, 1].map(s => bags && bags[s] ? Object.assign({}, bags[s]) : null);
+  G.pots = []; G.tonic = [-1, -1]; G.grease = [-1, -1];
+}
+// no pressure on side: a Steadying Tonic still working
+const scTonic = side => !!G && !!G.tonic && G.tonic[side] > scMinute();
+// a sure first touch for side: Boot Grease still working
+const scGrease = side => !!G && !!G.grease && !!L && G.grease[side] > L.t;
+// side's player on the pitch for roster index ri, or null
+const scOnRi = (side, ri) => L.pl.find(p => p.side === side && p.ri === ri && !p.off) || null;
+// why side can't give potion id (to roster player ri) now, or '' when it can
+function scPotionWhy(side, id, ri) {
+  const P = SC_POTIONS[id]; if (!P) return 'No such potion.';
+  if (!G || !G.teams || G.over || G.yard) return 'No match.';
+  if (!scStopped() || G.so) return 'Only at a stoppage: a whistle, or half time.';
+  if (GD.potUsed && GD.potUsed[side]) return 'One potion a stoppage.';
+  if (P.one) {
+    const p = scOnRi(side, ri); if (!p) return 'Pick a player on the pitch.';
+    if (id === 'draught' && p.sta >= .95) return 'They\'re fresh.';
+    if (id === 'sccider' && GD.ph !== 'break') return 'Only at half time.';
+    if (id === 'sccider' && p.sta >= .98) return 'They\'re fresh.';
+  }
+  if (id === 'sctonic' && scTonic(side)) return 'Already steadied.';
+  if (id === 'scgrease' && scGrease(side)) return 'Already greased.';
+  return '';
+}
+// side gives potion id (to ri): its effect, the line and the record; the CPU's comes out of its bag here (yours, the page's)
+function scPotionGive(side, id, ri, why) {
+  const P = SC_POTIONS[id], T = G.teams[side], p = P.one ? scOnRi(side, ri) : null;
+  if (id === 'draught') p.sta = Math.min(1, p.sta + P.rest);
+  if (id === 'sccider') p.sta = 1;
+  if (id === 'sctonic') G.tonic[side] = scMinute() + P.mins;
+  if (id === 'scgrease') G.grease[side] = L.t + P.secs;
+  if (G.bags[side]) { G.bags[side][id]--; if (G.bags[side][id] <= 0) delete G.bags[side][id]; }
+  GD.potUsed = GD.potUsed || [false, false]; GD.potUsed[side] = true;
+  G.pots.push({ side, id, ri: p ? ri : -1, min: scMinute(), why: why || '' });
+  GD.msg = `${T.name}: ${P.n}${p ? ` for ${p.n}` : ''}${why ? ` (${why})` : ''}.`;
+  scEv('potion', P.n, T.name);
+}
+// your potion now: '' when given (the page takes it out of your bag), or why not
+function scPotion(id, ri) { const why = scPotionWhy(GD.you, id, ri); if (why) return why; scPotionGive(GD.you, id, ri); scCommit('potion'); return ''; }
+/* what a potion would be worth now, and to whom: [{ id, ri, v, why }] for the potions in bag (a CPU's, or the advice for
+   yours). The Draught for the most tired; the Tonic when the pressure is on, or coming; the Cider at half time for the
+   most tired; the Grease in a close second half */
+function scPotionValues(side, bag) {
+  const out = [], T = G.teams[side], on = L.pl.filter(p => p.side === side && !p.off && !scIsGk(p)), lead = G.score[side] - G.score[1 - side], m = scMinute();
+  if (!on.length) return out;
+  const tired = on.slice().sort((a, b) => a.sta - b.sta)[0];
+  if (bag.draught && tired.sta < .55) out.push({ id: 'draught', ri: tired.ri, v: (.65 - tired.sta) * 12, why: `${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
+  if (bag.sccider && GD.ph === 'break' && tired.sta < .75) out.push({ id: 'sccider', ri: tired.ri, v: (.85 - tired.sta) * 12 + 1, why: `half time, and ${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
+  const press = scPressure(side) || (lead < 0 && G.half === 2 && m >= 76) || (scInEt() && !G.so);
+  if (bag.sctonic && press) out.push({ id: 'sctonic', ri: -1, v: 5, why: scInEt() ? 'extra time: the nerves' : 'behind late: the nerves' });
+  if (bag.scgrease && G.half >= 2 && Math.abs(lead) <= 1 && m >= 55) out.push({ id: 'scgrease', ri: -1, v: 4, why: 'a close game in the second half' });
+  return out.filter(o => !scPotionWhy(side, o.id, o.ri)).sort((a, b) => b.v - a.v);
+}
+// your bench's advice: the potion from your bag worth most now ({ id, ri, why }), or null
+function scPotionAdvice(bag) { const o = G && GD && L ? scPotionValues(GD.you, bag || {})[0] : null; return o && o.v >= SC_KIT.take[1] ? { id: o.id, ri: o.ri, why: o.why } : null; }
+// the CPU's coach at a stoppage: a Squire now and then whatever comes first; a Knight or an Archmage what's worth it.
+// Never yours: your bag is your own, in You play and Manage (and the page's in Watch)
+function scCpuPotion() {
+  if (!G.bags) return;
+  for (const side of [0, 1]) {
+    const bag = G.bags[side]; if (!bag || !Object.keys(bag).length || (GD.potUsed && GD.potUsed[side])) continue;
+    if (GD.mode !== 'watch' && side === GD.you) continue;
+    const vals = scPotionValues(side, bag); if (!vals.length) continue;
+    const sk = G.skill[side];
+    if (!sk) { if (R() < SC_KIT.squire) scPotionGive(side, vals[0].id, vals[0].ri, vals[0].why); continue; }
+    if (vals[0].v >= SC_KIT.take[sk]) scPotionGive(side, vals[0].id, vals[0].ri, vals[0].why);
+  }
+}
 /* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
    that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
    screen's density. The engine's parts don't touch the page; this file is the only one that does.
@@ -53601,6 +53712,12 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    'ult' | 'sit'), physio(s, i), autoPow (get and set: Auto powers), curses, casts, fx(s, k) and fxOf(i, k) (what is
    going for a side and for player i); input({ cast }) by hand; summary() adds powers, casts, ultUsed, flow and song;
    G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts.
+   Phase 7 is gear and potions (14-kit.js): a team's roster members may bring gear ({ id, name, fx }: fx's grip, touch,
+   hands, knock, nerve, late; never their ratings); start({ bags: [yours or null, theirs] }); potions (SC_POTIONS), kitRules
+   (SC_KIT), potionWhy(id, ri) and potion(id, ri) (yours, at a stoppage: '' or why not), potionWhyFor(s, id, ri),
+   advice(bag) (your bench's), pots (every potion given, with its reason), bags, gxOf(i) (player i's gear effects),
+   tonic(s), grease(s), and what the live play reads for player i: accel(i), badTouch(i), hold(i) (a keeper), late(i);
+   summary() adds pots.
    Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
@@ -53645,6 +53762,11 @@ return {
   cast: (s, i) => scCast(s, i, 'by hand'), castUlt: (s, i) => scCastUlt(s, i, 'by hand'), castSit: (s, id) => scCastSit(s, id, 'by hand'), castMine: k => scCastMine(k), physio: (s, i) => G && G.teams ? scPhysio(s, i, 'by hand') : 'No match.',
   get autoPow() { return !!(GD && GD.autoPow); }, set autoPow(v) { if (GD) GD.autoPow = !!v; }, get curses() { return G && G.curses ? JSON.parse(JSON.stringify(G.curses)) : []; }, get casts() { return G && G.casts ? JSON.parse(JSON.stringify(G.casts)) : []; },
   fx: (s, k) => scFx(s, k), fxOf: (i, k) => L && L.pl[i] ? scFxP(L.pl[i], k) : null, fxNow: () => scFxNow(),
+  // gear and potions (phase 7)
+  potions: SC_POTIONS, kitRules: SC_KIT, potionWhy: (id, ri) => GD && G && G.teams ? scPotionWhy(GD.you, id, ri) : 'No match.', potionWhyFor: (s, id, ri) => GD && G && G.teams ? scPotionWhy(s, id, ri) : 'No match.',
+  potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
+  get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
+  accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
   // tactics, set pieces and the read (phase 4)
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
@@ -76673,6 +76795,176 @@ renderHelp = function () {
   wW165RenderHelp();
   const how = $('wPitchHow'); if (how && !$('wPitchHowPow')) how.insertAdjacentHTML('beforeend', wPitchPowHow());
   const after = $('wHelpPitchGame') || $('wHelpPitchTac'); if (after && !$('wHelpPitchPow')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchPow"><b>Soccer powers.</b> On the Pitch tab, pick each player's attacking power and defending power (one of two each by their kind). In a match they cost flow, which passes and moves build; the terrace's song pays for the ultimate, once a match; situation powers come when the moment fits; a curse lasts until half time unless the physio lifts it, for a change. Q, R and M cast in You play; Auto powers casts for you in Manage and Watch. See Soccer: how it works.</p>`);
+};
+/* w166: soccer gear and potions (issue #122, phase 7), by #61's conventions, as w154 is the Lists'; the engine's side is
+   src/sc/parts/14-kit.js, the plumbing (W_GEAR, W_POTIONS, the slot, the Bag) is w72.
+   Gear (W_PITCH_GEAR, one piece a player, p.gear.pitch): Spiked Boots (grip in the snow), a Laced Ball (a better first
+   touch) and Shin Guards (shorter knocks from a tackle or a foul) from Sister Hogline's stall at the Pitch (ask her for
+   KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (more nerve under
+   pressure) and a Lucky Scarf (tiring slower late on) from chests. Small effects (measured in the lab). It reaches the
+   engine through wPitchPlayer as the piece's effects, never by changing the player's own ratings, and shows on the
+   stats card's Gear block and the Pitch tab.
+   Potions: the Stamina Draught (football's item, serving the pitch too), and a Steadying Tonic, Hogline's Hot Cider (at
+   half time) and Boot Grease from the same shops. In a real match, at a stoppage, from the Bag row under the pitch (one
+   a stoppage), with your bench's advice; each comes out of your bag when given, and the match is saved with it at once,
+   so the saved bag and the saved match always agree. Your coaches never open your bag (Watch, Manage and Auto powers
+   don't), and Simulate leaves it alone. The other side brings W_PITCH_KIT.opp[tier] and gives at its skill; every use
+   goes in This match with its reason, and the match card says what each club brings. W_PITCH_KIT.prize lists what the
+   Frost Boot (phase 10) may hand out.
+   wPitchPotion(id, ri)   gives one of yours ('' or why not)
+   Wraps: wGearLive (wW166GearLive: the pitch), wPitchPlayer (wW166PitchPlayer: the piece), wStartPitch (wW166StartPitch:
+   their bag goes in, for that match only), wResumePitch (wW166ResumePitch: an older save's bag), wPitchRows
+   (wW166PitchRows: the Bag row), wElevenRow (wW166ElevenRow: the gear on the Pitch tab), wOpenPitchCard
+   (wW166OpenPitchCard: the bags on the card), wPitchLogHTML (wW166PitchLogHTML: the potions), renderHelp (wW166RenderHelp:
+   #wPitchHowKit and #wHelpPitchKit); wSC.start and wSC.simMatch (the bags go in). */
+
+W_GEAR_CFG.sports.pitch = 'soccer';
+W_GEAR_STATN.pitch = { pace: 'pace', touch: 'touch', pass: 'passing', vision: 'vision', shoot: 'shooting', tackle: 'tackling', head: 'heading', keep: 'keeping', stam: 'stamina' };
+const W_PITCH_GEAR = {
+  sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, and turn a little tighter at speed.', fx: { grip: .08 } },
+  sc_laced: { sport: 'pitch', name: 'Laced Ball', price: 45, desc: 'Kept to practise with, an old laced ball: a poor first touch is a little rarer.', fx: { touch: .03 } },
+  sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle or a foul knocks them down half as long.', fx: { knock: .5 } },
+  sc_mittens: { sport: 'pitch', name: 'Keeper\'s Mittens', price: 60, desc: 'In goal only: they hold more of what they save, and keep out a little more.', fx: { hands: .08 } },
+  sc_armband: { sport: 'pitch', name: 'Captain\'s Armband', price: 50, desc: 'Pressure weighs less on them: their nerve is three tenths better late on, in extra time and in a shoot-out.', fx: { nerve: .3 } },
+  sc_scarf: { sport: 'pitch', name: 'Lucky Scarf', price: 45, desc: 'From the hour on, they tire a fifth slower.', fx: { late: .2 } },
+};
+for (const id of Object.keys(W_PITCH_GEAR)) wGearAdd(id, W_PITCH_GEAR[id]);
+const W_PITCH_KIT = {
+  potions: { sctonic: 35, sccider: 30, scgrease: 40 }, // prices (the Stamina Draught's is football's: one item, every sport)
+  store: ['sc_spikes', 'sc_laced', 'sc_shins'],
+  opp: { 1: { draught: 1 }, 2: { draught: 1, scgrease: 1 }, 3: { draught: 2, sctonic: 1, sccider: 1, scgrease: 1 } },
+  // (phase 10: the Frost Boot's prizes come from here)
+  prize: ['sc_mittens', 'sc_armband', 'sc_scarf', 'sccider'],
+};
+for (const id of Object.keys(wSC.potions)) {
+  const P = wSC.potions[id];
+  if (id === 'draught') {
+    W_POTIONS[id].sports = (W_POTIONS[id].sports || ['grid']).concat('pitch');
+    DB.items[id].desc += ` On the pitch: ${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1)}`;
+    DB.items[id].use += ' Or in a soccer match, at a stoppage, one a stoppage.';
+    continue;
+  }
+  wPotionAdd(id, { sport: 'pitch' });
+  DB.items[id] = { name: P.n, desc: P.desc, use: 'In a soccer match, at a stoppage: the Bag row under the pitch. One potion a stoppage.', price: W_PITCH_KIT.potions[id] };
+}
+// Sister Hogline's stall at the Pitch (a store like any other: what every store carries, at the same prices), and Rimewatch's
+const wPitchCommon = (() => { const S = Object.values(DB.shops), H = DB.shops.hq || {}; return Object.fromEntries(Object.keys(H).filter(id => S.every(x => x[id])).map(id => [id, H[id]])); })();
+DB.shops.pitch = Object.assign({}, wPitchCommon, W_PITCH_KIT.potions, { draught: (DB.shops.hq || {}).draught || 30 });
+for (const id of W_PITCH_KIT.store) DB.shops.pitch[id] = W_PITCH_GEAR[id].price;
+if (DB.shops.rime) { for (const id of Object.keys(W_PITCH_KIT.potions)) DB.shops.rime[id] = W_PITCH_KIT.potions[id]; for (const id of W_PITCH_KIT.store) DB.shops.rime[id] = W_PITCH_GEAR[id].price; }
+(() => {
+  const K = DB.chars.gk_sheet; if (!K) return;
+  K.shop = 'pitch';
+  K.topics.job.t += ' And I keep a stall of soccer KIT by the stove: boots, shin guards, a laced ball or two, and a few bottles.';
+  K.topics.kit = { t: 'Spiked boots for the snow, shin guards, an old laced ball to practise your touch with. And my cider: half time, a mug of it, and the legs come back.', act: 'shop' };
+})();
+for (const [c, it] of [['chapel_chest', 'sc_armband'], ['emberdeep_c3', 'sc_mittens'], ['hatchery_c6', 'sc_scarf'], ['deepseam_c3', 'sctonic'], ['genevault_c6', 'scgrease']]) {
+  const C = DB.chests[c]; if (C) { C.items = C.items || {}; C.items[it] = (C.items[it] || 0) + 1; }
+}
+const wW166GearLive = wGearLive;
+wGearLive = function (sport) { return sport === 'pitch' ? wPitchLive() : wW166GearLive(sport); };
+// (the piece and its effects, never the player's own ratings)
+const wW166PitchPlayer = wPitchPlayer;
+wPitchPlayer = function (p) {
+  const m = wW166PitchPlayer(p), G = p && p.id != null && wPlayer(p.id) === p ? wGearOf(p, 'pitch') : null;
+  if (G) m.gear = wGearTag(G);
+  return m;
+};
+
+/* ---------- the bags go in ---------- */
+const WSCK = { next: null };
+let W_PITCH_KITMSG = '';
+const wPitchBagMine = () => Object.fromEntries(wMatchBag('pitch').filter(x => wSC.potions[x.id]).map(x => [x.id, x.n]));
+const wPitchBagTheirs = tier => Object.assign({}, W_PITCH_KIT.opp[tier] || {});
+const wPitchBagWords = bag => { const ks = Object.keys(bag).filter(id => bag[id] > 0 && wSC.potions[id]); return ks.length ? ks.map(id => `${bag[id]} ${wSC.potions[id].n}`).join(', ') : 'nothing'; };
+const wW166StartPitch = wStartPitch;
+wStartPitch = function (o) {
+  W_PITCH_KITMSG = '';
+  WSCK.next = [null, wPitchBagTheirs((o && o.tier) || (o && o.club ? wBallTier(o.club) : 1))];
+  try { return wW166StartPitch(o); } finally { WSCK.next = null; }
+};
+// (the bag is taken by the first match started after it is set, and only that one)
+const wW166Start = wSC.start, wW166SimMatch = wSC.simMatch;
+const wSckTake = o => { const b = WSCK.next; WSCK.next = null; return b ? Object.assign({}, o, { bags: b }) : o; };
+wSC.start = o => wW166Start(wSckTake(o));
+wSC.simMatch = o => wW166SimMatch(wSckTake(o));
+// a match saved before bags came in: potions from here on (the other club's bag by its tier)
+const wW166ResumePitch = wResumePitch;
+wResumePitch = function () {
+  wW166ResumePitch();
+  const L = WG.scg && WG.scg.live, G = wSC.G;
+  if (L && L.world && G && G.teams && !G.bags && WSC && WSC.world) {
+    Object.assign(G, { bags: [null, wPitchBagTheirs(L.world.tier || wBallTier(L.world.club) || 1)], pots: [], tonic: [-1, -1], grease: [-1, -1] });
+    L.snap = wSC.snapshot(); wSave(); wPitchRows(true);
+  }
+};
+
+/* ---------- your Bag, in a real match ---------- */
+// (the bag and the match are saved together, at once: a reload finds them agreeing)
+function wPitchPotion(id, ri) {
+  if (!wPitchWorld()) return 'Potions are for real matches, not exhibitions or practice.';
+  if (!wHas(id)) return `You have no ${(wSC.potions[id] || {}).n || 'such potion'}.`;
+  const r = wSC.potion(id, ri); if (r) return r;
+  wAddItem(id, -1); if (WG.scg && WG.scg.live) WG.scg.live.snap = wSC.snapshot(); wSave(); return '';
+}
+$('wPitchPowRow').insertAdjacentHTML('afterend', '<div id="wPitchBagRow" class="wccalls" hidden><div class="wccrow"><span class="wccl">Bag</span><span id="wPitchBag"></span></div></div>');
+let W_PITCH_BAGKEY = '';
+function wPitchBagStrip(force) {
+  const row = $('wPitchBagRow'), G = wSC.G, show = !!WSC && !WSC.over && !WSC.yard && wPitchWorld() && !!G && !!G.teams && (wSC.mode === 'play' || wSC.mode === 'manage');
+  row.hidden = !show; if (!show) { W_PITCH_BAGKEY = ''; return; }
+  const s = wSC.GD.you, bag = wPitchBagMine(), ids = Object.keys(bag), stop = wSC.stopped() && !G.so, L = wSC.L;
+  const on = L.pl.filter(p => p.side === s && !p.off), adv = stop ? wSC.advice(bag) : null;
+  const key = JSON.stringify([stop, wSC.phase, bag, on.map(p => [p.ri, Math.round(p.sta * 20)]), W_PITCH_KITMSG, (G.pots || []).length, adv]);
+  if (!force && key === W_PITCH_BAGKEY) return;
+  if (!force && row.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+  W_PITCH_BAGKEY = key;
+  const who = id => { const P = wSC.potions[id]; if (!P.one) return ''; const list = on.slice().sort((a, b) => a.sta - b.sta);
+    return `<select data-scwho="${id}" aria-label="Who gets the ${esc(P.n)}">${list.map(p => `<option value="${p.ri}"${adv && adv.id === id && adv.ri === p.ri ? ' selected' : ''}>${esc(p.n)} (${Math.round(p.sta * 100)}%)</option>`).join('')}</select>`; };
+  const theirs = (G.pots || []).filter(x => x.side !== s).slice(-1).map(x => `${wSC.potions[x.id].n} (${x.why})`);
+  $('wPitchBag').innerHTML = (ids.length ? ids.map(id => { const P = wSC.potions[id], why = stop ? wSC.potionWhy(id, P.one ? (adv && adv.id === id ? adv.ri : (on[0] || {}).ri) : -1) : 'Only at a stoppage: a whistle, or half time.';
+      return `<span class="wcpot">${who(id)}<button class="ghost${adv && adv.id === id ? ' on' : ''}" data-scuse="${id}" ${stop ? '' : 'disabled'} title="${esc(P.desc + (why && !/Pick|fresh/.test(why) ? ` (${why})` : ''))}">${esc(P.n)} (${bag[id]})</button></span>`; }).join(' ') : '<small class="hint">No soccer potions in your bag. Sister Hogline\'s stall at the Pitch and the Rimewatch store sell them.</small>')
+    + (W_PITCH_KITMSG ? ` <small class="wbad">${esc(W_PITCH_KITMSG)}</small>` : '') + (adv ? ` <small class="hint">Your bench says: <b>${esc(wSC.potions[adv.id].n)}</b>${adv.ri >= 0 ? ` for ${esc(G.teams[s].roster[adv.ri].n)}` : ''}, ${esc(adv.why)}.</small>` : '')
+    + (theirs.length ? ` <small class="hint">Their bench gave ${esc(theirs[0])}.</small>` : '');
+}
+$('wPitchBagRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-scuse]'); if (!b || b.disabled) return;
+  b.blur(); const id = b.dataset.scuse, sel = document.querySelector(`[data-scwho="${id}"]`);
+  W_PITCH_KITMSG = wPitchPotion(id, sel ? +sel.value : -1); wPitchBagStrip(true);
+});
+const wW166PitchRows = wPitchRows;
+wPitchRows = function (force) { wW166PitchRows(force); wPitchBagStrip(force); };
+// (a refusal is for the stoppage it was about)
+const wW166OnPhase = wSC.onPhase;
+wSC.onPhase = ph => { if (ph === 'live') W_PITCH_KITMSG = ''; if (wW166OnPhase) wW166OnPhase(ph); };
+// every potion given, in This match
+const wW166PitchLogHTML = wPitchLogHTML;
+wPitchLogHTML = function () {
+  const html = wW166PitchLogHTML(), G = wSC.G; if (!G || !G.pots || !G.pots.length) return html;
+  return html.replace(/<li class="hint">No goals yet\.<\/li>/, '') + G.pots.map(x => { const T = G.teams[x.side]; return `<li style="border-left-color:${T.color}"><small>${x.min}' ⚗</small> ${esc(T.name)}: <b>${esc(wSC.potions[x.id].n)}</b>${x.ri >= 0 ? ` for ${esc(T.roster[x.ri].n)}` : ''}${x.why ? ` <small class="hint">${esc(x.why)}</small>` : ''}.</li>`; }).join('');
+};
+
+/* ---------- the Pitch tab and the card ---------- */
+const wW166ElevenRow = wElevenRow;
+wElevenRow = function (k, C) {
+  const html = wW166ElevenRow(k, C), p = wElevenWho(k), g = p && typeof k === 'number' ? wGearOf(p, 'pitch') : null;
+  return g ? html.replace('<small class="wnst">', `<small class="wnst" title="${esc(g.desc)}">Wears the <b>${esc(g.name)}</b>.</small><small class="wnst">`) : html;
+};
+const wW166OpenPitchCard = wOpenPitchCard;
+wOpenPitchCard = function () {
+  wW166OpenPitchCard();
+  const ul = document.querySelector('#modalBox .wbclubs'); if (!ul) return;
+  ul.insertAdjacentHTML('afterend', `<p class="hint">What their benches bring: ${[1, 2, 3].map(t => `tier ${t}, ${esc(wPitchBagWords(W_PITCH_KIT.opp[t]))}`).join('; ')}. Yours is your bag: give from it at a stoppage, in the Bag row under the pitch.</p>`);
+};
+
+/* ---------- How to play ---------- */
+function wPitchKitHow() {
+  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
+}
+const wW166RenderHelp = renderHelp;
+renderHelp = function () {
+  wW166RenderHelp();
+  const how = $('wPitchHow'); if (how && !$('wPitchHowKit')) how.insertAdjacentHTML('beforeend', wPitchKitHow());
+  const after = $('wHelpPitchPow') || $('wHelpPitchGame'); if (after && !$('wHelpPitchKit')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchKit"><b>Soccer gear and potions.</b> One piece of soccer gear a player (Sister Hogline's stall at the Pitch and the Rimewatch store sell Spiked Boots, a Laced Ball and Shin Guards; chests hold Keeper's Mittens, a Captain's Armband and a Lucky Scarf); put it on from the Bag on the Team screen. Soccer potions come from your bag in a real match, at a stoppage, one a stoppage. See Soccer: how it works.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.

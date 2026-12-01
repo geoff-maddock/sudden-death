@@ -20,3 +20,4 @@ src/sc/parts/11-tactics.js
 # phase 5: matches from the world: Manage, kept and resumed, habits carried over, the kick-about wall
 src/sc/parts/12-world.js
 src/sc/parts/13-powers.js
+src/sc/parts/14-kit.js

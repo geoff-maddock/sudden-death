@@ -50,6 +50,12 @@
    'ult' | 'sit'), physio(s, i), autoPow (get and set: Auto powers), curses, casts, fx(s, k) and fxOf(i, k) (what is
    going for a side and for player i); input({ cast }) by hand; summary() adds powers, casts, ultUsed, flow and song;
    G adds powers, powSides, flow, song, fxs, curses, ultUsed, sitUsed, spot, casts.
+   Phase 7 is gear and potions (14-kit.js): a team's roster members may bring gear ({ id, name, fx }: fx's grip, touch,
+   hands, knock, nerve, late; never their ratings); start({ bags: [yours or null, theirs] }); potions (SC_POTIONS), kitRules
+   (SC_KIT), potionWhy(id, ri) and potion(id, ri) (yours, at a stoppage: '' or why not), potionWhyFor(s, id, ri),
+   advice(bag) (your bench's), pots (every potion given, with its reason), bags, gxOf(i) (player i's gear effects),
+   tonic(s), grease(s), and what the live play reads for player i: accel(i), badTouch(i), hold(i) (a keeper), late(i);
+   summary() adds pots.
    Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
@@ -94,6 +100,11 @@ return {
   cast: (s, i) => scCast(s, i, 'by hand'), castUlt: (s, i) => scCastUlt(s, i, 'by hand'), castSit: (s, id) => scCastSit(s, id, 'by hand'), castMine: k => scCastMine(k), physio: (s, i) => G && G.teams ? scPhysio(s, i, 'by hand') : 'No match.',
   get autoPow() { return !!(GD && GD.autoPow); }, set autoPow(v) { if (GD) GD.autoPow = !!v; }, get curses() { return G && G.curses ? JSON.parse(JSON.stringify(G.curses)) : []; }, get casts() { return G && G.casts ? JSON.parse(JSON.stringify(G.casts)) : []; },
   fx: (s, k) => scFx(s, k), fxOf: (i, k) => L && L.pl[i] ? scFxP(L.pl[i], k) : null, fxNow: () => scFxNow(),
+  // gear and potions (phase 7)
+  potions: SC_POTIONS, kitRules: SC_KIT, potionWhy: (id, ri) => GD && G && G.teams ? scPotionWhy(GD.you, id, ri) : 'No match.', potionWhyFor: (s, id, ri) => GD && G && G.teams ? scPotionWhy(s, id, ri) : 'No match.',
+  potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
+  get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
+  accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
   // tactics, set pieces and the read (phase 4)
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
