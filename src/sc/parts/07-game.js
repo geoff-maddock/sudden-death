@@ -34,7 +34,7 @@ function scStart(opts) {
   G.lineup = G.teams.map(t => t.spot.slice());
   // (the tactic: the start option's, else the team's, else a Squire presses and the others pick one, seeded)
   G.tac = [0, 1].map(s => { const o0 = Array.isArray(o.tac) ? o.tac[s] : null, t0 = G.teams[s].tac; return scTacOk(o0) ? o0 : scTacOk(t0) ? t0 : G.skill[s] === 0 ? 'press' : SC_TACS[(R() * SC_TACS.length) | 0]; });
-  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
+  G.tacLog = []; G.tacAt = [null, null]; G.tacT = [0, 0]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
   G.stat = G.teams.map(t => t.roster.map(() => ({ g: 0, a: 0, sh: 0, sot: 0, sv: 0, tk: 0, pa: 0, pt: 0, int: 0, fo: 0, yc: 0, rc: 0 })));
   const two = () => [0, 0];
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
@@ -76,9 +76,11 @@ function scWhistle(msg, big) {
   L.move = { side: G.poss, n: 0, sw: 0 }; L.runs = {};
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
   GD.msg = msg || GD.msg; GD.big = big ? { k: big } : null; GD.deadT = big === 'goal' ? SC_PACE.goal : SC_PACE.dead;
+  // (the tactics change at the whistle before it's announced, so the page and the team sheet see the new ones; then the
+  // benches: the CPU's changes, and in You play the card for yours)
+  scTacWhistle();
   scGo('dead');
-  // (the benches and the tactics at the whistle: the CPU's changes, and in You play the card for yours)
-  scTacWhistle(); scCpuSubs(); scSubOffer();
+  scCpuSubs(); scSubOffer();
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
@@ -281,7 +283,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scGo('break'); scTacWhistle(); scCpuSubs(); scSubOffer(); return true;
+  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {

@@ -30,20 +30,23 @@ const SC_TAC = {
 const SC_TACS = Object.keys(SC_TAC);
 // which tactic beats which (through the play: see the header)
 const SC_TAC_BEATS = { press: 'deep', deep: 'counter', counter: 'press' };
-const SC_READ = { tacEvery: 10, knightLate: 70, aheadLate: 75, corner: [2, .6], pen: [2, .5], penTrust: .75, spSecs: 8, regain: 4 };
+// (seen: the half-seconds of play under a tactic before an Archmage will answer it; corner, pen: a habit is at least n
+// of them, strictly more than that share, and ahead of the next by lead: a real majority, never a 50/50 split)
+const SC_READ = { lead: 2, tacEvery: 10, knightLate: 70, aheadLate: 75, corner: [3, .5], pen: [3, .5], penTrust: .75, spSecs: 8, regain: 4, seen: 40 };
 const scTac = s => SC_TAC[G && G.tac && scOwn(SC_TAC, G.tac[s]) ? G.tac[s] : 'press'];
 const scTacOk = t => scOwn(SC_TAC, t);
 function scHabitNew() { return { corner: { near: 0, far: 0, short: 0 }, pen: { left: 0, centre: 0, right: 0 }, tac: { press: 0, deep: 0, counter: 0 } }; }
-// the most taken of a habit's counts, when there are at least n and it's at least share of them; else null
+// the most taken of a habit's counts, when there are at least n, it's more than share of them and ahead of the next
+// by SC_READ.lead; else null
 function scHabitTop(c, n, share) {
   const tot = Object.values(c).reduce((a, b) => a + b, 0); if (tot < n) return null;
-  let b = null, bv = -1; for (const k in c) if (c[k] > bv) { bv = c[k]; b = k; }
-  return bv / tot >= share ? b : null;
+  const v = Object.entries(c).sort((a, b) => b[1] - a[1]);
+  return v[0][1] / tot > share && v[0][1] - (v[1] ? v[1][1] : 0) >= SC_READ.lead ? v[0][0] : null;
 }
 // side s changes tactic (at a stoppage; why: in the log)
 function scSetTac(s, t, why) {
   if (!scTacOk(t) || G.tac[s] === t) return '';
-  G.tac[s] = t; G.tacLog.push({ side: s, tac: t, min: scMinute(), why: why || '' });
+  G.tac[s] = t; if (G.tacT) G.tacT[s] = 0; G.tacLog.push({ side: s, tac: t, min: scMinute(), why: why || '' });
   scEv('tactic', G.teams[s].name, SC_TAC[t].n);
   return '';
 }
@@ -56,18 +59,21 @@ function scSetTacMine(t) {
 }
 // at each whistle: your queued change, then the CPU's reads by skill
 function scTacWhistle() {
-  if (GD.tacNext && scYourCalls()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
+  // (your change from the bar lands at the next whistle, in any mode; your side's CPU leaves it be at that whistle)
+  let mine = false;
+  if (GD.tacNext) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; mine = true; }
   // (lab: tacLock keeps both sides on their start tactics)
   if (G.tacLock) return;
   for (const s of [0, 1]) {
-    if (scYourCalls() && s === GD.you) continue;
+    if ((scYourCalls() || mine) && s === GD.you) continue;
     const sk = G.skill[s], m = scMinute(), lead = G.score[s] - G.score[1 - s];
     if (sk < 1) continue;
     // a Knight and up: behind late, press; ahead late, sit deep
     if (lead < 0 && (m >= SC_READ.knightLate || scInEt())) { scSetTac(s, 'press', 'behind late'); continue; }
     if (lead > 0 && m >= SC_READ.aheadLate) { scSetTac(s, 'deep', 'ahead late'); continue; }
-    // an Archmage: the tactic that beats theirs (not more than every few minutes)
-    if (sk >= 2) { const want = Object.keys(SC_TAC_BEATS).find(t => SC_TAC_BEATS[t] === G.tac[1 - s]); if (want && want !== G.tac[s] && (G.tacAt[s] == null || m - G.tacAt[s] >= SC_READ.tacEvery)) { G.tacAt[s] = m; scSetTac(s, want, `reads ${SC_TAC[G.tac[1 - s]].n}`); } }
+    // an Archmage: the tactic that beats theirs, once it has seen it played a while (not at the whistle a change lands
+    // on), and not more than every few minutes
+    if (sk >= 2 && G.tacT[1 - s] >= SC_READ.seen) { const want = Object.keys(SC_TAC_BEATS).find(t => SC_TAC_BEATS[t] === G.tac[1 - s]); if (want && want !== G.tac[s] && (G.tacAt[s] == null || m - G.tacAt[s] >= SC_READ.tacEvery)) { G.tacAt[s] = m; scSetTac(s, want, `reads ${SC_TAC[G.tac[1 - s]].n}`); } }
   }
 }
 
@@ -116,8 +122,8 @@ function scSpShot(side) { for (const e of G.spLog) if (!e.done && e.side === sid
 // close its nearest player is to the carrier
 function scTmStep(dt) {
   if ((L.tmT = (L.tmT || 0) - dt) > 0) return; L.tmT = .5;
-  // (the habit: half-seconds of play on each tactic, both sides)
-  for (const s of [0, 1]) G.habit[s].tac[G.tac[s]]++;
+  // (the habit: half-seconds of play on each tactic, both sides; and how long each has been played since it last changed)
+  for (const s of [0, 1]) { G.habit[s].tac[G.tac[s]]++; if (G.tacT) G.tacT[s]++; }
   const h = scHand(); if (h < 0) return;
   const c = L.pl[h], d = 1 - c.side, back = L.pl.filter(p => p.side === d && !p.off && p.role === 'defender');
   if (back.length) { G.tm[d].line += back.reduce((a, p) => a + scUp(d, p.x), 0) / back.length; G.tm[d].ln++; }

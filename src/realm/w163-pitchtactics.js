@@ -66,13 +66,14 @@ function wPitchSheet() {
     <span class="hint">Your bench says: <b>${esc(wSC.tacs[S.suggest.tac].n)}</b>. ${esc(S.suggest.why)}</span>`;
 }
 const wW163OnPhase = wSC.onPhase;
-wSC.onPhase = ph => { if (wW163OnPhase) wW163OnPhase(ph); if (WSC && UI.view === 'pitch' && ['intro', 'dead', 'break', 'over'].includes(ph)) wPitchSheet(); };
+// (and the bar's tactic: your side's CPU may have changed it at the whistle, in Watch)
+wSC.onPhase = ph => { if (wW163OnPhase) wW163OnPhase(ph); if (WSC && UI.view === 'pitch' && ['intro', 'dead', 'break', 'over'].includes(ph)) { wPitchSheet(); if (wSC.G && wSC.G.tac) $('wPitchTac').value = wSC.tacNext || wSC.G.tac[0]; } };
 
 const wW163RenderHelp = renderHelp;
 renderHelp = function () {
   wW163RenderHelp();
   const after = $('wHelpPitchTab'); if (after && !$('wHelpPitchTac')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTac"><b>Soccer tactics, set pieces and the team sheet.</b> Pick a tactic on the Pitch tab, or on the bar in a match (it changes at the next stoppage): ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} The team sheet under the pitch shows the other side's tactic, formation, corners, penalties and danger man, and what your bench suggests.</p>`);
   const how = $('wPitchHow'); if (how && !$('wPitchHowTac')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowTac"><b>Tactics.</b> ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} Press beats sitting deep, sitting deep beats the counter, and the counter beats the press, through the play itself; no tactic wins matches on its own.</p>
-    <p class="hint"><b>What each set piece is good against.</b> A corner to the near post meets their tall players, who mark there: good against a small side. To the far post the keeper must come and claim it, and a short keeper reaches less of it: good against a tall side or a short keeper. Short, it's cut back along the ground to the edge of the box: no header to win, and more shots. A free kick near the box: shoot when it's central (best against a weak keeper), cross when it's wide; in your own half, long beats a side that presses high, and short works against a side that sits deep. A long throw goes into the box for a chance; a short one keeps it.</p>
+    <p class="hint"><b>What each set piece is good for.</b> A short corner is cut back along the ground to the edge of the box: no header to win, and the most shots. Near post or far post: by themselves there's little between them; their three best in the air mark the near post, and a clever side marks whichever one you keep using, so mix them. A free kick near the box: from wide, cross it (far better than a shot from that angle); in front of goal, shooting and crossing are about even, and both beat playing it short. In your own half, a long ball keeps it against a side that presses high, and short does better against a side that sits deep. A long throw into the box makes more chances than a short one.</p>
     <p class="hint"><b>The read.</b> A Squire doesn't read you. A Knight reacts to the score and the clock: behind late, it presses; ahead late, it sits deep. An Archmage also reads your habits: it marks the post your corners keep going to, its keeper guesses the side your penalties keep going, and it switches to the tactic that beats yours. Mix it up.</p>`);
 };

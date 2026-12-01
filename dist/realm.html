@@ -51932,7 +51932,7 @@ function scStart(opts) {
   G.lineup = G.teams.map(t => t.spot.slice());
   // (the tactic: the start option's, else the team's, else a Squire presses and the others pick one, seeded)
   G.tac = [0, 1].map(s => { const o0 = Array.isArray(o.tac) ? o.tac[s] : null, t0 = G.teams[s].tac; return scTacOk(o0) ? o0 : scTacOk(t0) ? t0 : G.skill[s] === 0 ? 'press' : SC_TACS[(R() * SC_TACS.length) | 0]; });
-  G.tacLog = []; G.tacAt = [null, null]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
+  G.tacLog = []; G.tacAt = [null, null]; G.tacT = [0, 0]; G.tacLock = !!o.tacLock; G.habit = [scHabitNew(), scHabitNew()]; G.read = [{}, {}]; G.spLog = []; G.tm = [0, 1].map(() => ({ line: 0, ln: 0, press: 0, pn: 0 })); G.longP = [0, 0]; scHabitsFrom(o.habits);
   G.stat = G.teams.map(t => t.roster.map(() => ({ g: 0, a: 0, sh: 0, sot: 0, sv: 0, tk: 0, pa: 0, pt: 0, int: 0, fo: 0, yc: 0, rc: 0 })));
   const two = () => [0, 0];
   Object.assign(G, { poss: G.first, shots: two(), sot: two(), saves: two(), blocks: two(), fouls: two(), cards: { y: two(), r: two(), y2: two() }, corners: two(), offs: two(),
@@ -51974,9 +51974,11 @@ function scWhistle(msg, big) {
   L.move = { side: G.poss, n: 0, sw: 0 }; L.runs = {};
   for (const p of L.pl) { if (p.act !== 'down') { p.act = ''; p.actT = 0; } }
   GD.msg = msg || GD.msg; GD.big = big ? { k: big } : null; GD.deadT = big === 'goal' ? SC_PACE.goal : SC_PACE.dead;
+  // (the tactics change at the whistle before it's announced, so the page and the team sheet see the new ones; then the
+  // benches: the CPU's changes, and in You play the card for yours)
+  scTacWhistle();
   scGo('dead');
-  // (the benches and the tactics at the whistle: the CPU's changes, and in You play the card for yours)
-  scTacWhistle(); scCpuSubs(); scSubOffer();
+  scCpuSubs(); scSubOffer();
 }
 // a goal (a shot, or the ball over the line between the posts): the rules have it; a golden goal ends the match
 function scGoalNow(r, S) {
@@ -52179,7 +52181,7 @@ function scPeriodOver() {
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
   GD.big = { k: r === 'half' ? 'half' : 'et' };
-  scGo('break'); scTacWhistle(); scCpuSubs(); scSubOffer(); return true;
+  scTacWhistle(); scGo('break'); scCpuSubs(); scSubOffer(); return true;
 }
 /* ---------- the shoot-out: 09-hands.js (scSoNext, scSoKickNow, scSoTick) ---------- */
 function scEndMatch() {
@@ -52860,20 +52862,23 @@ const SC_TAC = {
 const SC_TACS = Object.keys(SC_TAC);
 // which tactic beats which (through the play: see the header)
 const SC_TAC_BEATS = { press: 'deep', deep: 'counter', counter: 'press' };
-const SC_READ = { tacEvery: 10, knightLate: 70, aheadLate: 75, corner: [2, .6], pen: [2, .5], penTrust: .75, spSecs: 8, regain: 4 };
+// (seen: the half-seconds of play under a tactic before an Archmage will answer it; corner, pen: a habit is at least n
+// of them, strictly more than that share, and ahead of the next by lead: a real majority, never a 50/50 split)
+const SC_READ = { lead: 2, tacEvery: 10, knightLate: 70, aheadLate: 75, corner: [3, .5], pen: [3, .5], penTrust: .75, spSecs: 8, regain: 4, seen: 40 };
 const scTac = s => SC_TAC[G && G.tac && scOwn(SC_TAC, G.tac[s]) ? G.tac[s] : 'press'];
 const scTacOk = t => scOwn(SC_TAC, t);
 function scHabitNew() { return { corner: { near: 0, far: 0, short: 0 }, pen: { left: 0, centre: 0, right: 0 }, tac: { press: 0, deep: 0, counter: 0 } }; }
-// the most taken of a habit's counts, when there are at least n and it's at least share of them; else null
+// the most taken of a habit's counts, when there are at least n, it's more than share of them and ahead of the next
+// by SC_READ.lead; else null
 function scHabitTop(c, n, share) {
   const tot = Object.values(c).reduce((a, b) => a + b, 0); if (tot < n) return null;
-  let b = null, bv = -1; for (const k in c) if (c[k] > bv) { bv = c[k]; b = k; }
-  return bv / tot >= share ? b : null;
+  const v = Object.entries(c).sort((a, b) => b[1] - a[1]);
+  return v[0][1] / tot > share && v[0][1] - (v[1] ? v[1][1] : 0) >= SC_READ.lead ? v[0][0] : null;
 }
 // side s changes tactic (at a stoppage; why: in the log)
 function scSetTac(s, t, why) {
   if (!scTacOk(t) || G.tac[s] === t) return '';
-  G.tac[s] = t; G.tacLog.push({ side: s, tac: t, min: scMinute(), why: why || '' });
+  G.tac[s] = t; if (G.tacT) G.tacT[s] = 0; G.tacLog.push({ side: s, tac: t, min: scMinute(), why: why || '' });
   scEv('tactic', G.teams[s].name, SC_TAC[t].n);
   return '';
 }
@@ -52886,18 +52891,21 @@ function scSetTacMine(t) {
 }
 // at each whistle: your queued change, then the CPU's reads by skill
 function scTacWhistle() {
-  if (GD.tacNext && scYourCalls()) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; }
+  // (your change from the bar lands at the next whistle, in any mode; your side's CPU leaves it be at that whistle)
+  let mine = false;
+  if (GD.tacNext) { scSetTac(GD.you, GD.tacNext, 'by hand'); GD.tacNext = null; mine = true; }
   // (lab: tacLock keeps both sides on their start tactics)
   if (G.tacLock) return;
   for (const s of [0, 1]) {
-    if (scYourCalls() && s === GD.you) continue;
+    if ((scYourCalls() || mine) && s === GD.you) continue;
     const sk = G.skill[s], m = scMinute(), lead = G.score[s] - G.score[1 - s];
     if (sk < 1) continue;
     // a Knight and up: behind late, press; ahead late, sit deep
     if (lead < 0 && (m >= SC_READ.knightLate || scInEt())) { scSetTac(s, 'press', 'behind late'); continue; }
     if (lead > 0 && m >= SC_READ.aheadLate) { scSetTac(s, 'deep', 'ahead late'); continue; }
-    // an Archmage: the tactic that beats theirs (not more than every few minutes)
-    if (sk >= 2) { const want = Object.keys(SC_TAC_BEATS).find(t => SC_TAC_BEATS[t] === G.tac[1 - s]); if (want && want !== G.tac[s] && (G.tacAt[s] == null || m - G.tacAt[s] >= SC_READ.tacEvery)) { G.tacAt[s] = m; scSetTac(s, want, `reads ${SC_TAC[G.tac[1 - s]].n}`); } }
+    // an Archmage: the tactic that beats theirs, once it has seen it played a while (not at the whistle a change lands
+    // on), and not more than every few minutes
+    if (sk >= 2 && G.tacT[1 - s] >= SC_READ.seen) { const want = Object.keys(SC_TAC_BEATS).find(t => SC_TAC_BEATS[t] === G.tac[1 - s]); if (want && want !== G.tac[s] && (G.tacAt[s] == null || m - G.tacAt[s] >= SC_READ.tacEvery)) { G.tacAt[s] = m; scSetTac(s, want, `reads ${SC_TAC[G.tac[1 - s]].n}`); } }
   }
 }
 
@@ -52946,8 +52954,8 @@ function scSpShot(side) { for (const e of G.spLog) if (!e.done && e.side === sid
 // close its nearest player is to the carrier
 function scTmStep(dt) {
   if ((L.tmT = (L.tmT || 0) - dt) > 0) return; L.tmT = .5;
-  // (the habit: half-seconds of play on each tactic, both sides)
-  for (const s of [0, 1]) G.habit[s].tac[G.tac[s]]++;
+  // (the habit: half-seconds of play on each tactic, both sides; and how long each has been played since it last changed)
+  for (const s of [0, 1]) { G.habit[s].tac[G.tac[s]]++; if (G.tacT) G.tacT[s]++; }
   const h = scHand(); if (h < 0) return;
   const c = L.pl[h], d = 1 - c.side, back = L.pl.filter(p => p.side === d && !p.off && p.role === 'defender');
   if (back.length) { G.tm[d].line += back.reduce((a, p) => a + scUp(d, p.x), 0) / back.length; G.tm[d].ln++; }
@@ -75728,14 +75736,15 @@ function wPitchSheet() {
     <span class="hint">Your bench says: <b>${esc(wSC.tacs[S.suggest.tac].n)}</b>. ${esc(S.suggest.why)}</span>`;
 }
 const wW163OnPhase = wSC.onPhase;
-wSC.onPhase = ph => { if (wW163OnPhase) wW163OnPhase(ph); if (WSC && UI.view === 'pitch' && ['intro', 'dead', 'break', 'over'].includes(ph)) wPitchSheet(); };
+// (and the bar's tactic: your side's CPU may have changed it at the whistle, in Watch)
+wSC.onPhase = ph => { if (wW163OnPhase) wW163OnPhase(ph); if (WSC && UI.view === 'pitch' && ['intro', 'dead', 'break', 'over'].includes(ph)) { wPitchSheet(); if (wSC.G && wSC.G.tac) $('wPitchTac').value = wSC.tacNext || wSC.G.tac[0]; } };
 
 const wW163RenderHelp = renderHelp;
 renderHelp = function () {
   wW163RenderHelp();
   const after = $('wHelpPitchTab'); if (after && !$('wHelpPitchTac')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchTac"><b>Soccer tactics, set pieces and the team sheet.</b> Pick a tactic on the Pitch tab, or on the bar in a match (it changes at the next stoppage): ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} The team sheet under the pitch shows the other side's tactic, formation, corners, penalties and danger man, and what your bench suggests.</p>`);
   const how = $('wPitchHow'); if (how && !$('wPitchHowTac')) how.insertAdjacentHTML('beforeend', `<p class="hint" id="wPitchHowTac"><b>Tactics.</b> ${Object.values(W_PITCH_TAC_WORDS).map(esc).join(' ')} Press beats sitting deep, sitting deep beats the counter, and the counter beats the press, through the play itself; no tactic wins matches on its own.</p>
-    <p class="hint"><b>What each set piece is good against.</b> A corner to the near post meets their tall players, who mark there: good against a small side. To the far post the keeper must come and claim it, and a short keeper reaches less of it: good against a tall side or a short keeper. Short, it's cut back along the ground to the edge of the box: no header to win, and more shots. A free kick near the box: shoot when it's central (best against a weak keeper), cross when it's wide; in your own half, long beats a side that presses high, and short works against a side that sits deep. A long throw goes into the box for a chance; a short one keeps it.</p>
+    <p class="hint"><b>What each set piece is good for.</b> A short corner is cut back along the ground to the edge of the box: no header to win, and the most shots. Near post or far post: by themselves there's little between them; their three best in the air mark the near post, and a clever side marks whichever one you keep using, so mix them. A free kick near the box: from wide, cross it (far better than a shot from that angle); in front of goal, shooting and crossing are about even, and both beat playing it short. In your own half, a long ball keeps it against a side that presses high, and short does better against a side that sits deep. A long throw into the box makes more chances than a short one.</p>
     <p class="hint"><b>The read.</b> A Squire doesn't read you. A Knight reacts to the score and the clock: behind late, it presses; ahead late, it sits deep. An Archmage also reads your habits: it marks the post your corners keep going to, its keeper guesses the side your penalties keep going, and it switches to the tactic that beats yours. Mix it up.</p>`);
 };
 /* w164: soccer from the world (issue #122, phase 5), as w150 is jousting's and w91 hockey's. Your eleven play a rival

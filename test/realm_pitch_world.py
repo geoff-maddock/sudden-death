@@ -135,6 +135,13 @@ async def main():
         check('Halla Frost' in ha['bank'] and ha['said'] == 1 and ha['snow'] and ha['last'] in ha['topic'], 'Halla Frost cheers your goal from the bank, and talks about the last match', ha)
         await pg.evaluate("wLeavePitch()")
 
+        # ---------- the bar in Watch: your side's CPU changes your tactic at a whistle, and the bar shows it (phase 4's review) ----------
+        wb = await pg.evaluate("""(() => { wPitchGame({ mode: 'watch', seed: 6, skill: 1 }); wSC.pause(true); for (let t = 0; t < 400 && wSC.phase !== 'live'; t++) wSC.tick(1 / 30);
+          const G = wSC.G, L = wSC.L; G.skill = [1, 1]; G.tac = ['counter', 'counter']; $('wPitchTac').value = 'counter'; G.half = 2; G.clock = G.plen * .8; G.score = [0, 1];
+          Object.assign(L.ball, { st: 'free', h: -1, x: 50, y: 32.4, z: 0, vx: 0, vy: 6, vz: 0, k: 'loose', from: -1, to: -1, skip: -1 }); L.last = 1; for (let t = 0; t < 10 && wSC.phase === 'live'; t++) wSC.tick(1 / 30);
+          const out = { tac: G.tac[0], bar: $('wPitchTac').value, mode: wSC.mode }; wLeavePitch(); return out; })()""")
+        check(wb['mode'] == 'watch' and wb['tac'] == 'press' and wb['bar'] == 'press', "in Watch, when your side's CPU changes your tactic at a whistle, the bar shows the new one", wb)
+
         # ---------- the ground's music ----------
         mu = await pg.evaluate("""(() => { const V = W_GRD_MUSIC.pitch; WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); const live = musicWanted().slice();
           const G = wSC.G; G.restart = { k: 'penalty', side: 0, at: { x: 88, y: 0 }, why: 't' }; const hype = musicWanted().slice(); G.restart = null;
