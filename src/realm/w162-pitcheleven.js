@@ -27,7 +27,9 @@
    Soccer block), wCampStats (wW162CampStats: the Soccer view), wOpenCamp (wW162OpenCamp: the Pitch tab), wRenderCamp
    (wW162RenderCamp), wPitchRows (wW162PitchRows: the change card), renderHelp (wW162RenderHelp: #wHelpPitchTab). */
 
-const W_PCU = { minOwn: 5, bench: 3, cuKinds: ['skeleton', 'zombie', 'witch', 'kobold', 'goblin', 'dwarf', 'troll', 'harpy'], keep: 4 };
+// (spotW: how much a spot's fit moves results, by role, for the coach's pick: a keeper's keeping most, a forward's more
+// than a defender's or a midfielder's; measured like for like, phase 9's rework)
+const W_PCU = { spotW: { keeper: 1.8, defender: 1, midfielder: 1, forward: 1.2 }, minOwn: 5, bench: 3, cuKinds: ['skeleton', 'zombie', 'witch', 'kobold', 'goblin', 'dwarf', 'troll', 'harpy'], keep: 4 };
 const W_SCR = {
   stat: { pace: ['Pac', 'Pace: top speed, and getting to it'], touch: ['Tou', 'Touch: the first touch, dribbling, holding off a challenge'], pass: ['Pas', 'Passing: how true and how weighted'],
     vision: ['Vis', 'Vision: seeing the run, and reading a pass to cut out'], shoot: ['Sho', 'Shooting: power and aim'], tackle: ['Tac', 'Tackling: winning the ball cleanly'],
@@ -82,14 +84,14 @@ function wElevenCallUp(C) {
   return p;
 }
 // the coach's pick: your own players first, each where they add most over a call-up (fit for the spot's role, less a
-// plain call-up's), best first, one spot each; call-ups fill what's left; then the bench by who's best (your own; call-ups
+// plain call-up's, weighed by how much that spot moves results: W_PCU.spotW), best first, one spot each; call-ups fill what's left; then the bench by who's best (your own; call-ups
 // only where needed). A keeper of your own only goes in goal if they keep at least as well as a call-up would.
 function wElevenAutoPick(C) {
   const F = wElevenForm(), xi = new Array(F.length).fill(null), base = {}, plain = Object.fromEntries(wSC.stats.map(s => [s, wScPlainAt(wNineTier())]));
   plain.keep = Math.min(wScCap(), plain.keep + W_PCU.keep);
   for (const role of wSC.roles) base[role] = wSC.fit(plain, role);
   const pairs = [];
-  for (const p of wRoster()) { const r = wScOf(p); F.forEach(([, role], k) => { if (role === 'keeper' && r.keep < plain.keep) return; pairs.push([wSC.fit(r, role) - base[role], p.id, k]); }); }
+  for (const p of wRoster()) { const r = wScOf(p); F.forEach(([, role], k) => { if (role === 'keeper' && r.keep < plain.keep) return; pairs.push([(wSC.fit(r, role) - base[role]) * (W_PCU.spotW[role] || 1), p.id, k]); }); }
   pairs.sort((a, b) => b[0] - a[0]);
   const used = new Set();
   for (const [, id, k] of pairs) { if (xi[k] != null || used.has(id)) continue; xi[k] = id; used.add(id); }

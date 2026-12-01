@@ -541,7 +541,7 @@ function scShotOdds(p, kind, x, y) {
   if (kind !== 'fk') for (let i = 0; i < L.pl.length; i++) {
     const d = L.pl[i]; if (d.side === s || d.off || scIsGk(d) || d.stun > 0) continue;
     const ax = gx - x, ay = -y, len = hyp(ax, ay) || 1, t = ((d.x - x) * ax + (d.y - y) * ay) / (len * len); if (t < .04 || t > .92) continue;
-    if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0), .08, .65); }
+    if (Math.abs((d.x - x) * ay - (d.y - y) * ax) / len < .9 && (!block || t * len < block[1])) { const bk = scFxP(d, 'block'); block = [i, t * len]; blockP = clamp(SC_SHOT.block + d.r.tackle * SC_SHOT.blockK - (kind === 'volley' ? .06 : 0) + bk, .08, bk > 0 ? .97 : .65); }
   }
   const onT = clamp(SC_SHOT.onT - scPressK(p) * SC_PRESS.shot - dist * SC_SHOT.onTd - ang * SC_SHOT.onTa + (sh - 6) * SC_SHOT.onTk + (mv.n >= 3 ? SC_SHOT.move : 0) + (kind === 'volley' ? SC_SHOT.volley : kind === 'head' ? SC_SHOT.head + (p.r.head - 6) * .02 : 0) - tired * .06 + (kind === 'fk' ? SC_SHOT.fkOnT : 0) + scFxP(p, 'aim') - SC_FXS[1 - s].wild, .06, .92);
   const q = clamp(SC_SHOT.q + scFormEdge(s) * SC_FORM_EDGE.q - dist * SC_SHOT.qd + (sh - 6) * SC_SHOT.qk - (g.r.keep - SC_SHOT.keepAt) * SC_SHOT.keep + (1 - set) * SC_SHOT.unset + (kind === 'volley' ? SC_SHOT.qVolley : kind === 'head' ? SC_SHOT.qHead : 0) + (kind === 'fk' ? SC_SHOT.fkQ : 0) + scFxP(p, 'shot') - SC_FXS[1 - s].save - (g.off ? 0 : scGxN(g, 'hands') * SC_KIT.handsQ), .03, .95) * (SC_FXS[1 - s].wall > 0 ? .02 : 1);

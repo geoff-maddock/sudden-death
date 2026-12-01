@@ -105,6 +105,14 @@ async def main():
           const m = wPitchPlayer(p); return { star: p.star, kind: p.kind, league: Object.keys(wSC.kinds).includes(p.kind) && !W_STARS.some(s => s.kind === p.kind), pw: m.pw, pows: !!wSC.pows[p.kind], ult: wSC.ult[p.kind] && wSC.ult[p.kind].id }; })()""")
         check(not rd.get('none') and rd['star'] and rd['league'] and rd['pw'] and rd['pows'] and rd['ult'], "a redeemed Umbral champion plays at the Pitch as its league kind, with that kind's powers and ultimate", rd)
 
+        # (phase 9's rework) the coach weighs each spot by how much it moves results: a Kraken (the best keeper there is)
+        # goes in goal; a power that cuts by half is strong, not total (a straight scale had clipped it to nothing: legs
+        # that never tired, a keeper never set, and those outweighed every superstar)
+        rw = await pg.evaluate("""(() => { const p = wMakePlayer({ kind: 'kraken', lvl: 2 }, 'tavern'); wAddPlayer(p); WG.pitch = null; wElevenSync(); const gk = WG.pitch.xi[0] === p.id;
+          wSC.start({ seed: 3, powers: true }); const G = wSC.G; G.fxs = [{ side: 0, k: 'pow', id: 'regenerate', n: 'Regenerate', i: -1, ri: -1, t: 9 }]; wSC.fxNow(); const tire = wSC.fx(0, 'tire');
+          G.fxs = [{ side: 0, k: 'pow', id: 'stare', n: 'Stare', i: -1, ri: -1, t: 9 }]; wSC.fxNow(); const blind = wSC.fx(0, 'blind'); return { gk, tire, blind }; })()""")
+        check(rw['gk'], 'the coach puts a Kraken in goal: the keeper\'s spot is weighed by how much it moves results', rw)
+        check(.1 < rw['tire'] < .3 and .07 < rw['blind'] < .2, 'a power that halves the tiring, or a stare, is strong but not total (a multiplied effect grows to a power, not to the floor)', rw)
         hp = await pg.evaluate("(() => { renderHelp(); const a = document.getElementById('wPitchHowStars'), b = document.getElementById('wHelpPitchStars'); return [a ? a.textContent : '', b ? b.textContent : '']; })()")
         check(all(w in hp[0] for w in ('Phoenix', 'Kraken', 'Behemoth', 'Djinn', 'Hydra', 'Rebirth', 'Blizzard')) and 'Superstars' in hp[1], "How to play: each superstar's game at the Pitch", hp)
         check(not errs, 'no page errors', errs[:5])

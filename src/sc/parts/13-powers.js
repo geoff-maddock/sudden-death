@@ -4,7 +4,8 @@
    - Everyday powers by role: every kind has two attacking powers and two defending ones (SC_POW[kind].att, .def); a
      player brings one of each (m.pw: { att, def }, 0 or 1; picked on the Pitch tab; a CPU club's player brings the pair
      its name picks, scPwByName; a call-up brings none: m.pw null). A player on the pitch casts theirs in live play:
-     the attacking power while their side has the ball, the defending one while it doesn't (a keeper only defends). A
+     the attacking power while their side has the ball, the defending one while it doesn't (a keeper's attacking power
+     only when it is for the whole side). A
      side has one everyday power going at a time, for SC_POWK.secs seconds of play. Each power is a set of effects for
      the side (fx) and some for the caster alone (me): a golem who can't be knocked off the ball, a harpy who heads
      at goal from any cross, a wraith through a tackle.
@@ -30,17 +31,19 @@
    is given powers (true, or [yours, theirs]); the Realm's matches have them on. */
 const SC_FLOW = { start: 2, max: 8, pass: .15, move: .1, cost: 2, curse: 3 };
 const SC_SONG = { max: 100, ult: 70, move: 3, sot: 5, save: 5, tackle: 2, goal: 15 };
-// (k: how strong every power is, each effect this many times as far from doing nothing as its table says)
-const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5 };
+// (k: how strong every power is: an added effect this many times its table's, a multiplied one to this power)
+// (star: a superstar's powers, each effect this many times a league kind's: src/realm/pitch/f0-stars.js)
+const SC_POWK = { secs: 16, ult: 14, check: .5, k: 2.5, star: 1.6 };
 /* the effects at none. Added: shot (this side's shots beat the keeper more), aim (they're on target more), save (shots
    at this side's keeper go in less), wild (they're on target less), tk (this side's tackles win the ball more), guard
    (tackles on this side's carrier win it more: negative is safer; -1 or less and no tackle takes it), cut (this side
    cuts out more passes), safe (how often its own passes are cut out: negative is safer), touch (a poor first touch:
    negative is surer), wall (their shots don't beat this side's keeper at all), reach (yards further out a header at
-   goal is tried from a cross), leech (stamina a second drawn from the nearest opponent). Multiplied: head (headers
+   goal is tried from a cross), leech (stamina a second drawn from the nearest opponent), block (added to the odds a
+   shot through their lane hits them). Multiplied: head (headers
    won), spd (this side's speed), slow (the other side's), tire (how fast this side tires), drain (how fast the other
    side does), blind (how set the other side's keeper is), foul (this side's tackles that are fouls). */
-const SC_FX0 = { shot: 0, aim: 0, save: 0, wild: 0, tk: 0, guard: 0, cut: 0, safe: 0, touch: 0, wall: 0, reach: 0, leech: 0, head: 1, spd: 1, slow: 1, tire: 1, drain: 1, blind: 1, foul: 1 };
+const SC_FX0 = { shot: 0, aim: 0, save: 0, wild: 0, tk: 0, guard: 0, cut: 0, safe: 0, touch: 0, wall: 0, reach: 0, leech: 0, block: 0, head: 1, spd: 1, slow: 1, tire: 1, drain: 1, blind: 1, foul: 1 };
 const SC_FX_MUL = new Set(['head', 'spd', 'slow', 'tire', 'drain', 'blind', 'foul']);
 // a power: id, name, what it does, and { fx (the side), me (the caster), curse ({ w: the curse's name, fx }) }
 const scPw = (id, n, desc, o) => Object.assign({ id, n, desc, fx: {}, me: null, curse: null }, o, { cost: o && o.curse ? SC_FLOW.curse : SC_FLOW.cost });
@@ -116,7 +119,11 @@ const SC_SPOT = { onT: .06, save: .2 };
 const SC_POW_BY = {}; for (const k in SC_POW) for (const r of ['att', 'def']) for (const P of SC_POW[k][r]) SC_POW_BY[P.id] = Object.assign({ kind: k, role: r }, P);
 const SC_ULT_BY = {}; for (const k in SC_ULT) SC_ULT_BY[SC_ULT[k].id] = SC_ULT[k];
 // a kind's powers and ultimate added after these parts load (the superstars: src/realm/pitch/f0-stars.js)
-function scPowAdd(kind, att, def, ult) {
+// (k: a superstar's powers are stronger than a league kind's: each effect k times as far from doing nothing, added or
+// multiplied as the merge does; and each a flow cheaper)
+const scPowScale = (fx, k) => { const o = {}; for (const f in fx || {}) o[f] = SC_FX_MUL.has(f) ? Math.pow(Math.max(.05, fx[f]), k) : fx[f] * k; return o; };
+function scPowAdd(kind, att, def, ult, k) {
+  if (k && k !== 1) { for (const P of att.concat(def)) { P.star = true; P.cost = Math.max(1, P.cost - 1); P.fx = scPowScale(P.fx, k); if (P.me) P.me = scPowScale(P.me, k); if (P.curse) P.curse.fx = scPowScale(P.curse.fx, k); } ult.fx = scPowScale(ult.fx, k); if (ult.me) ult.me = scPowScale(ult.me, k); }
   SC_POW[kind] = { att, def }; SC_ULT[kind] = ult;
   for (const r of ['att', 'def']) for (const P of SC_POW[kind][r]) SC_POW_BY[P.id] = Object.assign({ kind, role: r }, P);
   SC_ULT_BY[ult.id] = ult;
@@ -144,7 +151,10 @@ const scPowOn = s => !!G && !!G.powers && !!G.powSides && !!G.powSides[s];
 function scFlowAdd(s, n) { if (scPowOn(s)) G.flow[s] = clamp(G.flow[s] + n, 0, SC_FLOW.max); }
 // the song, from the play: k one of SC_SONG's moments
 function scSongEv(s, k) { if (scPowOn(s) && G.song) G.song[s] = clamp(G.song[s] + (SC_SONG[k] || 0), 0, SC_SONG.max); }
-function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.max(.05, 1 + (fx[k] - 1) * K) : F[k] + fx[k] * K; } return F; }
+// (strength K: an added effect K times its table's; a multiplied one to the power K, so a big cut, such as a power that
+// halves the tiring, grows strong without hitting the floor: phase 9's rework found a straight scale clipped those to
+// nothing, a keeper not set at all and legs that never tired, and they outweighed everything)
+function scFxMerge(F, fx) { const K = SC_POWK.k; for (const k in fx || {}) { if (!(k in SC_FX0)) continue; F[k] = SC_FX_MUL.has(k) ? F[k] * Math.pow(Math.max(.05, fx[k]), K) : F[k] + fx[k] * K; } return F; }
 // the effects of what is going now: each side's, and each player's own on top (by index in L.pl, while the same player
 // is in that spot: a substitute brings none of it on)
 function scFxNow() {
@@ -173,7 +183,9 @@ function scFxP(p, k) {
 function scPowersStep(dt) {
   if (!G.powers) return;
   let ch = false;
-  for (const e of G.fxs.slice()) { e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
+  // (a superstar's defending power runs down only while the other side has the ball: its sixteen seconds are all
+  // defending)
+  for (const e of G.fxs.slice()) { const P = e.k === 'pow' ? SC_POW_BY[e.id] : null; if (P && P.star && P.role === 'def' && G.poss === e.side) continue; e.t -= dt; if (e.t <= 0) { G.fxs.splice(G.fxs.indexOf(e), 1); ch = true; } }
   if (ch) scFxNow();
   for (let i = 0; i < SC_FXP.length; i++) {
     const P = SC_FXP[i]; if (!P || !(P.leech > 0)) continue;
@@ -197,8 +209,9 @@ function scCurseTarget(i) {
 function scPowOpt(s, i) {
   if (!scPowOn(s) || !L) return null;
   const p = L.pl[i]; if (!p || p.side !== s || p.off) return null;
-  const role = G.poss === s ? 'att' : 'def'; if (role === 'att' && scIsGk(p)) return null;
-  const P = scPowFor(G.teams[s].roster[p.ri], role); if (!P) return null;
+  // (a keeper's attacking power only when it is the side's, not its own: a keeper doesn't carry the ball up)
+  const role = G.poss === s ? 'att' : 'def';
+  const P = scPowFor(G.teams[s].roster[p.ri], role); if (!P || (role === 'att' && scIsGk(p) && (P.me || P.curse))) return null;
   const why = GD.ph !== 'live' ? 'Only in live play.' : G.fxs.some(e => e.side === s && (e.k === 'pow' || e.k === 'curse')) ? 'One power at a time.' : G.flow[s] < P.cost ? 'Not enough flow.' : P.curse && scCurseTarget(i) < 0 ? 'Nobody near enough to curse.' : '';
   return { i, ri: p.ri, n: p.n, role, id: P.id, name: P.n, cost: P.cost, desc: P.desc, curse: !!P.curse, me: !!P.me, ok: !why, why };
 }
@@ -285,6 +298,12 @@ function scPhysio(s, i, why) {
 function scSpotTake(s) { if (G.spot && G.spot[s]) { G.spot[s] = false; return true; } return false; }
 
 /* ---------- who casts ---------- */
+// how much a power does, for an Archmage's choice: its effects' size (a multiplied one by its log), the side's and its own
+// the CPU's pick among powers it could cast: an Archmage the strongest; a Knight one drawn by strength (a stronger power
+// more often)
+function scPowPick(list, sk) { if (!list.length) return null; if (sk >= 2) return list.slice().sort((a, b) => scPowVal(b.id) - scPowVal(a.id))[0]; const w = list.map(o => .2 + scPowVal(o.id)); let r = R() * w.reduce((a, b) => a + b, 0); for (let k = 0; k < list.length; k++) { r -= w[k]; if (r <= 0) return list[k]; } return list[list.length - 1]; }
+// (a superstar's power counts double: a side builds its casting round its superstar)
+function scPowVal(id) { const P = SC_POW_BY[id]; if (!P) return 0; let v = 0; for (const fx of [P.fx, P.me, P.curse && P.curse.fx]) for (const k in fx || {}) v += SC_FX_MUL.has(k) ? Math.abs(Math.log(Math.max(.05, fx[k]))) * 2.5 : Math.abs(fx[k]) * (k === 'guard' ? 3 : k === 'reach' ? .1 : k === 'block' ? 4 : 10); return P.star ? v * 2 : v; }
 // is side s's casting the CPU's now (the other side, or yours under Auto powers in Manage and Watch)
 const scCpuCasts = s => scPowOn(s) && (s !== GD.you || (GD.mode !== 'play' && GD.autoPow !== false));
 /* a side's casting, a couple of times a second in live play: sk 0 a Squire (now and then, anything), 1 a Knight (in the
@@ -321,16 +340,23 @@ function scCpuPowers(dt) {
       const cu = os.filter(o => o.ok && o.curse && G.flow[s] - o.cost >= keep).map(o => { const j = scCurseTarget(o.i), q = L.pl[j]; return { o, why: j === h ? 'cursing their player on the ball' : q && top.includes(q.ri) ? 'cursing one of their best shooters' : q && q === mk ? 'cursing the player marking their best attacker' : '' }; }).find(x => x.why);
       if (cu && R() < (sk === 2 ? 1 : .7)) { scCast(s, cu.o.i, cu.why); continue; }
     }
-    if (!right) continue;
     // (and keeps the flow for its curse while it has one to lay this half)
     const curser = curseTime && L.pl.some(p => p.side === s && !p.off && (scPowFor(G.teams[s].roster[p.ri], 'def') || {}).curse);
     if (curser) keep = Math.max(keep, SC_FLOW.curse);
+    // (anywhere on the pitch, now and then, a power for the whole side: it lasts through a change of the ball; an
+    // Archmage's the strongest it has; a superstar's whenever it can)
+    if (!right) {
+      // (a superstar's defending power for itself too, its side without the ball: the wall it makes is where it stands)
+      const any = os.filter(o => (!o.me || (o.role === 'def' && SC_POW_BY[o.id].star)) && !o.curse && G.flow[s] - o.cost >= keep); if (!any.length || R() > (any.some(o => SC_POW_BY[o.id].star) ? 1 : .35)) continue;
+      const pk = scPowPick(any, sk);
+      scCast(s, pk.i, 'for the whole side'); continue;
+    }
     // (a curse only by the branch above's rule: one a half, while there's time for it)
     const afford = os.filter(o => G.flow[s] - o.cost >= keep && (!o.curse || curseTime));
     // with the ball: a power for the whole side; the carrier's own power when they're in range of goal (a power for the
     // caster alone is wasted on anyone else, and on a carrier about to pass it on: a Knight now and then all the same)
     const own = afford.find(o => o.i === h && o.me), wide = afford.filter(o => !o.me);
-    const pick = has ? (own && up > 76 ? own : wide.length ? wide[(R() * wide.length) | 0] : sk === 1 && R() < .25 ? own : null) : near(afford);
+    const pick = has ? (own && up > 76 ? own : wide.length ? scPowPick(wide, sk) : sk === 1 && R() < .25 ? own : null) : afford.length ? scPowPick(afford, sk) : null;
     if (!pick || R() > (sk === 2 ? 1 : .5)) continue;
     scCast(s, pick.i, has ? (pick === own ? 'on the ball in range of goal' : 'in their third') : pick.curse ? 'cursing the player they mark' : 'defending their third');
   }
