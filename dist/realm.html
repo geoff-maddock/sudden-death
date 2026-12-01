@@ -51439,7 +51439,7 @@ function scFoulCall(di, ci, k, behind) {
   if (!r.ok) return;
   // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
   if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
-  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6 * (1 - scGxN(c, 'knock')); c.act = 'down'; c.actT = .6;
+  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
   const red = r.card && r.card.card === 'r';
@@ -52212,6 +52212,8 @@ function scPeriodOver() {
   scCursesOff();
   // (powers are for open play: none goes on into the shoot-out, where only From the Spot counts)
   if (r === 'shootout' && G.fxs && G.fxs.length) { G.fxs = []; scFxNow(); }
+  // (and no potion goes on into it either: a Steadying Tonic and Boot Grease wear off as it starts)
+  if (r === 'shootout' && G.tonic) { G.tonic = [-1, -1]; G.grease = [-1, -1]; }
   if (r === 'shootout') {
     // each side's kickers: the best shooters first, the keeper last; round again if it lasts
     GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null, cur: null, wait: null, goals: [0, 0] };
@@ -53510,7 +53512,8 @@ function scCpuPowers(dt) {
     // (and keeps the flow for its curse while it has one to lay this half)
     const curser = curseTime && L.pl.some(p => p.side === s && !p.off && (scPowFor(G.teams[s].roster[p.ri], 'def') || {}).curse);
     if (curser) keep = Math.max(keep, SC_FLOW.curse);
-    const afford = os.filter(o => G.flow[s] - o.cost >= keep);
+    // (a curse only by the branch above's rule: one a half, while there's time for it)
+    const afford = os.filter(o => G.flow[s] - o.cost >= keep && (!o.curse || curseTime));
     // with the ball: a power for the whole side; the carrier's own power when they're in range of goal (a power for the
     // caster alone is wasted on anyone else, and on a carrier about to pass it on: a Knight now and then all the same)
     const own = afford.find(o => o.i === h && o.me), wide = afford.filter(o => !o.me);
@@ -53555,19 +53558,19 @@ function scCastMine(k) {
    effects the engine reads (gx); the player's own ratings never change. What gx may hold: grip (spiked boots: they get
    going this much quicker, and turn as much tighter at speed; phase 8's ice reads it too), touch (taken off the odds
    of a poor first touch), hands (in goal: added to the odds of holding a save, and a little off the odds of a shot
-   beating them), knock (shin guards: the knock a tackle or a foul gives them is this much shorter), nerve (added to
+   beating them), knock (shin guards: the knock a tackle that takes the ball off them gives them is this much shorter), nerve (added to
    the kind's nerve under pressure, 10-squad.js), late (from the hour on, they tire this much slower).
    Potions (SC_POTIONS): at a stoppage (a whistle, the restart being set, half time), one a side a stoppage
    (GD.potUsed). G.bags = [bag or null, ...] by side: a null bag is kept by the page (the Realm keeps yours and takes
    each one out as you give it), and a bag here ({ id: n }) is the CPU's, given by its coach at its skill at each
    whistle (scCpuPotion). Every use goes in G.pots ({ side, id, ri, min, why }) and the line under the pitch. What each
    does, all plain data in G: draught (the Stamina Draught): one player gets SC_POTIONS.draught.rest of their stamina
-   back; sctonic (a Steadying Tonic): no pressure on the side for SC_POTIONS.sctonic.mins minutes (G.tonic: the minute
-   it wears off); sccider (Hogline's Hot Cider): at half time only, one player's legs all back; scgrease (Boot Grease):
+   back; sctonic (a Steadying Tonic): no pressure on the side for SC_POTIONS.sctonic.mins minutes of play (G.tonic: the
+   minute it wears off; a shoot-out clears it, and the grease); sccider (Hogline's Hot Cider): at half time only, one player's legs all back; scgrease (Boot Grease):
    every first touch on the side sure for SC_POTIONS.scgrease.secs seconds of play (G.grease: when it wears off). */
 const SC_POTIONS = {
   draught: { n: 'Stamina Draught', one: true, rest: .4, desc: 'One tired player gets two fifths of their stamina back.' },
-  sctonic: { n: 'Steadying Tonic', mins: 12, desc: 'No pressure on your side for twelve minutes: no nerves late on, in extra time or in a shoot-out.' },
+  sctonic: { n: 'Steadying Tonic', mins: 12, desc: 'No pressure on your side for twelve minutes of play: no nerves late on or in extra time (it wears off as a shoot-out starts).' },
   sccider: { n: 'Hogline\'s Hot Cider', one: true, desc: 'At half time only: one player gets all their legs back.' },
   scgrease: { n: 'Boot Grease', secs: 60, desc: 'For a minute of play, every first touch on your side is sure.' },
 };
@@ -53598,7 +53601,7 @@ function scPotionWhy(side, id, ri) {
   if (P.one) {
     const p = scOnRi(side, ri); if (!p) return 'Pick a player on the pitch.';
     if (id === 'draught' && p.sta >= .95) return 'They\'re fresh.';
-    if (id === 'sccider' && GD.ph !== 'break') return 'Only at half time.';
+    if (id === 'sccider' && !(GD.ph === 'break' && G.half === 2)) return 'Only at half time.';
     if (id === 'sccider' && p.sta >= .98) return 'They\'re fresh.';
   }
   if (id === 'sctonic' && scTonic(side)) return 'Already steadied.';
@@ -53628,7 +53631,7 @@ function scPotionValues(side, bag) {
   if (!on.length) return out;
   const tired = on.slice().sort((a, b) => a.sta - b.sta)[0];
   if (bag.draught && tired.sta < .55) out.push({ id: 'draught', ri: tired.ri, v: (.65 - tired.sta) * 12, why: `${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
-  if (bag.sccider && GD.ph === 'break' && tired.sta < .75) out.push({ id: 'sccider', ri: tired.ri, v: (.85 - tired.sta) * 12 + 1, why: `half time, and ${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
+  if (bag.sccider && GD.ph === 'break' && G.half === 2 && tired.sta < .75) out.push({ id: 'sccider', ri: tired.ri, v: (.85 - tired.sta) * 12 + 1, why: `half time, and ${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
   const press = scPressure(side) || (lead < 0 && G.half === 2 && m >= 76) || (scInEt() && !G.so);
   if (bag.sctonic && press) out.push({ id: 'sctonic', ri: -1, v: 5, why: scInEt() ? 'extra time: the nerves' : 'behind late: the nerves' });
   if (bag.scgrease && G.half >= 2 && Math.abs(lead) <= 1 && m >= 55) out.push({ id: 'scgrease', ri: -1, v: 4, why: 'a close game in the second half' });
@@ -76975,7 +76978,7 @@ renderHelp = function () {
 /* w166: soccer gear and potions (issue #122, phase 7), by #61's conventions, as w154 is the Lists'; the engine's side is
    src/sc/parts/14-kit.js, the plumbing (W_GEAR, W_POTIONS, the slot, the Bag) is w72.
    Gear (W_PITCH_GEAR, one piece a player, p.gear.pitch): Spiked Boots (grip in the snow), a Laced Ball (a better first
-   touch) and Shin Guards (shorter knocks from a tackle or a foul) from Sister Hogline's stall at the Pitch (ask her for
+   touch) and Shin Guards (shorter knocks from a tackle that takes the ball) from Sister Hogline's stall at the Pitch (ask her for
    KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (more nerve under
    pressure) and a Lucky Scarf (tiring slower late on) from chests. Small effects (measured in the lab). It reaches the
    engine through wPitchPlayer as the piece's effects, never by changing the player's own ratings, and shows on the
@@ -76999,7 +77002,7 @@ W_GEAR_STATN.pitch = { pace: 'pace', touch: 'touch', pass: 'passing', vision: 'v
 const W_PITCH_GEAR = {
   sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, turn a little tighter at speed, and on the Pitch\'s ice they slip far less.', fx: { grip: .08 } },
   sc_laced: { sport: 'pitch', name: 'Laced Ball', price: 45, desc: 'Kept to practise with, an old laced ball: a poor first touch is a little rarer.', fx: { touch: .03 } },
-  sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle or a foul knocks them down half as long.', fx: { knock: .5 } },
+  sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle that takes the ball off them knocks them down half as long.', fx: { knock: .5 } },
   sc_mittens: { sport: 'pitch', name: 'Keeper\'s Mittens', price: 60, desc: 'In goal only: they hold more of what they save, and keep out a little more.', fx: { hands: .08 } },
   sc_armband: { sport: 'pitch', name: 'Captain\'s Armband', price: 50, desc: 'Pressure weighs less on them: their nerve is three tenths better late on, in extra time and in a shoot-out.', fx: { nerve: .3 } },
   sc_scarf: { sport: 'pitch', name: 'Lucky Scarf', price: 45, desc: 'From the hour on, they tire a fifth slower.', fx: { late: .2 } },
@@ -77134,7 +77137,7 @@ wOpenPitchCard = function () {
 
 /* ---------- How to play ---------- */
 function wPitchKitHow() {
-  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
+  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle that takes the ball off them knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
 }
 const wW166RenderHelp = renderHelp;
 renderHelp = function () {

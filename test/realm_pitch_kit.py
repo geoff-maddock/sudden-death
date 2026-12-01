@@ -92,6 +92,20 @@ async def main():
         check(pt['tonic'][0] == '' and pt['tonic'][1] > 0 and pt['tonic'][2] == 0 and pt['tonic'][3], 'a Steadying Tonic: no pressure on your side while it works', pt['tonic'])
         check('half time' in pt['ciderNo'] and pt['cider'] == ['break', '', 1], "Hogline's Hot Cider: at half time only, one player's legs all back", pt)
         check(pt['grease'][0] == '' and pt['grease'][1] > 0 and pt['grease'][2] == 0 and pt['greaseOff'][0] is False and pt['greaseOff'][1] > 0, 'Boot Grease: a sure first touch for a minute of play, then not', pt)
+        # (phase 7's review) the Tonic and the Grease wear off as a shoot-out starts; the Cider is for half time, not the
+        # break before extra time; Shin Guards' words are what they do
+        rv = await pg.evaluate("""(() => { const out = {}; __go({ bags: [null, null] }); const G = wSC.G; G.half = 3; G.clock = G.etLen * .9; G.score = [1, 1]; __out();
+          out.min = wSC.minute(); out.tonic = wSC.potion('sctonic', -1); const k = wSC.L.pl.findIndex(p => p.side === 0 && p.role === 'forward');
+          G.clock = G.etLen - .05; for (let t = 0; t < 900 && wSC.phase !== 'so'; t++) { if (wSC.choice) wSC.choose({ pick: wSC.choice.opts[0] }); wSC.tick(1 / 30); }
+          out.so = [wSC.phase, wSC.tonic(0), wSC.pressK(k) > 0, wSC.grease(0)];
+          // the break before extra time: no cider
+          __go({ bags: [null, null] }); const H = wSC.G; H.half = 2; H.clock = H.plen - .05; H.score = [0, 0]; for (let t = 0; t < 900 && wSC.phase !== 'break'; t++) wSC.tick(1 / 30);
+          const q = wSC.L.pl.find(p => p.side === 0 && p.role === 'forward'); q.sta = .5; out.etBreak = [wSC.phase, wSC.G.half, wSC.potion('sccider', q.ri)];
+          out.cpu = (() => { __go({ bags: [null, { sccider: 1 }] }); const J = wSC.G; J.half = 2; J.clock = J.plen - .05; J.score = [0, 0]; for (let t = 0; t < 900 && wSC.phase !== 'break'; t++) wSC.tick(1 / 30); return wSC.pots.filter(x => x.id === 'sccider').length; })();
+          out.shins = W_GEAR.sc_shins.desc; return out; })()""")
+        check(rv['min'] >= 109 and rv['tonic'] == '' and rv['so'][0] == 'so' and rv['so'][1] is False and rv['so'][2] and rv['so'][3] is False, 'a Steadying Tonic given late in extra time wears off as the shoot-out starts (and so does Boot Grease)', rv)
+        check(rv['etBreak'][0] == 'break' and rv['etBreak'][1] == 3 and 'half time' in rv['etBreak'][2] and rv['cpu'] == 0, "Hogline's Hot Cider is for half time only: not the break before extra time, for you or the CPU", rv)
+        check('foul' not in rv['shins'], "Shin Guards' words are what they do: a tackle that takes the ball off them", rv['shins'])
         cpu = await pg.evaluate("""(() => { const out = { theirs: 0, mine: 0, why: true, ids: {} };
           for (let i = 0; i < 8; i++) { const s = wSC.simMatch({ seed: 40 + i, skill: [2, 1 + (i % 2)], bags: [null, { draught: 2, sctonic: 1, sccider: 1, scgrease: 1 }] });
             for (const x of s.pots) { if (x.side === 1) out.theirs++; else out.mine++; out.why = out.why && !!x.why; out.ids[x.id] = (out.ids[x.id] || 0) + 1; } }

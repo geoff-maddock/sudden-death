@@ -4,19 +4,19 @@
    effects the engine reads (gx); the player's own ratings never change. What gx may hold: grip (spiked boots: they get
    going this much quicker, and turn as much tighter at speed; phase 8's ice reads it too), touch (taken off the odds
    of a poor first touch), hands (in goal: added to the odds of holding a save, and a little off the odds of a shot
-   beating them), knock (shin guards: the knock a tackle or a foul gives them is this much shorter), nerve (added to
+   beating them), knock (shin guards: the knock a tackle that takes the ball off them gives them is this much shorter), nerve (added to
    the kind's nerve under pressure, 10-squad.js), late (from the hour on, they tire this much slower).
    Potions (SC_POTIONS): at a stoppage (a whistle, the restart being set, half time), one a side a stoppage
    (GD.potUsed). G.bags = [bag or null, ...] by side: a null bag is kept by the page (the Realm keeps yours and takes
    each one out as you give it), and a bag here ({ id: n }) is the CPU's, given by its coach at its skill at each
    whistle (scCpuPotion). Every use goes in G.pots ({ side, id, ri, min, why }) and the line under the pitch. What each
    does, all plain data in G: draught (the Stamina Draught): one player gets SC_POTIONS.draught.rest of their stamina
-   back; sctonic (a Steadying Tonic): no pressure on the side for SC_POTIONS.sctonic.mins minutes (G.tonic: the minute
-   it wears off); sccider (Hogline's Hot Cider): at half time only, one player's legs all back; scgrease (Boot Grease):
+   back; sctonic (a Steadying Tonic): no pressure on the side for SC_POTIONS.sctonic.mins minutes of play (G.tonic: the
+   minute it wears off; a shoot-out clears it, and the grease); sccider (Hogline's Hot Cider): at half time only, one player's legs all back; scgrease (Boot Grease):
    every first touch on the side sure for SC_POTIONS.scgrease.secs seconds of play (G.grease: when it wears off). */
 const SC_POTIONS = {
   draught: { n: 'Stamina Draught', one: true, rest: .4, desc: 'One tired player gets two fifths of their stamina back.' },
-  sctonic: { n: 'Steadying Tonic', mins: 12, desc: 'No pressure on your side for twelve minutes: no nerves late on, in extra time or in a shoot-out.' },
+  sctonic: { n: 'Steadying Tonic', mins: 12, desc: 'No pressure on your side for twelve minutes of play: no nerves late on or in extra time (it wears off as a shoot-out starts).' },
   sccider: { n: 'Hogline\'s Hot Cider', one: true, desc: 'At half time only: one player gets all their legs back.' },
   scgrease: { n: 'Boot Grease', secs: 60, desc: 'For a minute of play, every first touch on your side is sure.' },
 };
@@ -47,7 +47,7 @@ function scPotionWhy(side, id, ri) {
   if (P.one) {
     const p = scOnRi(side, ri); if (!p) return 'Pick a player on the pitch.';
     if (id === 'draught' && p.sta >= .95) return 'They\'re fresh.';
-    if (id === 'sccider' && GD.ph !== 'break') return 'Only at half time.';
+    if (id === 'sccider' && !(GD.ph === 'break' && G.half === 2)) return 'Only at half time.';
     if (id === 'sccider' && p.sta >= .98) return 'They\'re fresh.';
   }
   if (id === 'sctonic' && scTonic(side)) return 'Already steadied.';
@@ -77,7 +77,7 @@ function scPotionValues(side, bag) {
   if (!on.length) return out;
   const tired = on.slice().sort((a, b) => a.sta - b.sta)[0];
   if (bag.draught && tired.sta < .55) out.push({ id: 'draught', ri: tired.ri, v: (.65 - tired.sta) * 12, why: `${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
-  if (bag.sccider && GD.ph === 'break' && tired.sta < .75) out.push({ id: 'sccider', ri: tired.ri, v: (.85 - tired.sta) * 12 + 1, why: `half time, and ${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
+  if (bag.sccider && GD.ph === 'break' && G.half === 2 && tired.sta < .75) out.push({ id: 'sccider', ri: tired.ri, v: (.85 - tired.sta) * 12 + 1, why: `half time, and ${tired.n} is down to ${Math.round(tired.sta * 100)}%` });
   const press = scPressure(side) || (lead < 0 && G.half === 2 && m >= 76) || (scInEt() && !G.so);
   if (bag.sctonic && press) out.push({ id: 'sctonic', ri: -1, v: 5, why: scInEt() ? 'extra time: the nerves' : 'behind late: the nerves' });
   if (bag.scgrease && G.half >= 2 && Math.abs(lead) <= 1 && m >= 55) out.push({ id: 'scgrease', ri: -1, v: 4, why: 'a close game in the second half' });

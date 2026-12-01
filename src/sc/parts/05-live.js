@@ -320,7 +320,7 @@ function scFoulCall(di, ci, k, behind) {
   if (!r.ok) return;
   // (a red card that leaves the side too short to go on ends the match there: no whistle for a restart that isn't coming)
   if (G.over) { G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; G.stat[d.side][d.ri].rc++; G.cards.r[d.side]++; if (r.card && r.card.second) G.cards.y2[d.side]++; scSendOff(di); GD.msg = `${d.n} is sent off, and ${G.teams[d.side].name} are down to ${G.on[d.side]}: too few to go on.`; GD.big = { k: 'red' }; scEndMatch(); return; }
-  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6 * (1 - scGxN(c, 'knock')); c.act = 'down'; c.actT = .6;
+  G.fouls[d.side]++; G.stat[d.side][d.ri].fo++; c.stun = .6; c.act = 'down'; c.actT = .6;
   scEv('foul', d.n, k);
   if (r.card) { const rc = r.card.card === 'r'; G.stat[d.side][d.ri][rc ? 'rc' : 'yc']++; G.cards[rc ? 'r' : 'y'][d.side]++; if (rc && r.card.second) G.cards.y2[d.side]++; scEv(rc ? 'red' : 'yellow', d.n, r.card.second ? 'second' : ''); if (rc) scSendOff(di); }
   const red = r.card && r.card.card === 'r';

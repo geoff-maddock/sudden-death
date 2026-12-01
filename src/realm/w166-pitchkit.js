@@ -1,7 +1,7 @@
 /* w166: soccer gear and potions (issue #122, phase 7), by #61's conventions, as w154 is the Lists'; the engine's side is
    src/sc/parts/14-kit.js, the plumbing (W_GEAR, W_POTIONS, the slot, the Bag) is w72.
    Gear (W_PITCH_GEAR, one piece a player, p.gear.pitch): Spiked Boots (grip in the snow), a Laced Ball (a better first
-   touch) and Shin Guards (shorter knocks from a tackle or a foul) from Sister Hogline's stall at the Pitch (ask her for
+   touch) and Shin Guards (shorter knocks from a tackle that takes the ball) from Sister Hogline's stall at the Pitch (ask her for
    KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (more nerve under
    pressure) and a Lucky Scarf (tiring slower late on) from chests. Small effects (measured in the lab). It reaches the
    engine through wPitchPlayer as the piece's effects, never by changing the player's own ratings, and shows on the
@@ -25,7 +25,7 @@ W_GEAR_STATN.pitch = { pace: 'pace', touch: 'touch', pass: 'passing', vision: 'v
 const W_PITCH_GEAR = {
   sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, turn a little tighter at speed, and on the Pitch\'s ice they slip far less.', fx: { grip: .08 } },
   sc_laced: { sport: 'pitch', name: 'Laced Ball', price: 45, desc: 'Kept to practise with, an old laced ball: a poor first touch is a little rarer.', fx: { touch: .03 } },
-  sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle or a foul knocks them down half as long.', fx: { knock: .5 } },
+  sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle that takes the ball off them knocks them down half as long.', fx: { knock: .5 } },
   sc_mittens: { sport: 'pitch', name: 'Keeper\'s Mittens', price: 60, desc: 'In goal only: they hold more of what they save, and keep out a little more.', fx: { hands: .08 } },
   sc_armband: { sport: 'pitch', name: 'Captain\'s Armband', price: 50, desc: 'Pressure weighs less on them: their nerve is three tenths better late on, in extra time and in a shoot-out.', fx: { nerve: .3 } },
   sc_scarf: { sport: 'pitch', name: 'Lucky Scarf', price: 45, desc: 'From the hour on, they tire a fifth slower.', fx: { late: .2 } },
@@ -160,7 +160,7 @@ wOpenPitchCard = function () {
 
 /* ---------- How to play ---------- */
 function wPitchKitHow() {
-  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
+  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle that takes the ball off them knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
 }
 const wW166RenderHelp = renderHelp;
 renderHelp = function () {

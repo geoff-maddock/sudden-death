@@ -318,7 +318,8 @@ function scCpuPowers(dt) {
     // (and keeps the flow for its curse while it has one to lay this half)
     const curser = curseTime && L.pl.some(p => p.side === s && !p.off && (scPowFor(G.teams[s].roster[p.ri], 'def') || {}).curse);
     if (curser) keep = Math.max(keep, SC_FLOW.curse);
-    const afford = os.filter(o => G.flow[s] - o.cost >= keep);
+    // (a curse only by the branch above's rule: one a half, while there's time for it)
+    const afford = os.filter(o => G.flow[s] - o.cost >= keep && (!o.curse || curseTime));
     // with the ball: a power for the whole side; the carrier's own power when they're in range of goal (a power for the
     // caster alone is wasted on anyone else, and on a carrier about to pass it on: a Knight now and then all the same)
     const own = afford.find(o => o.i === h && o.me), wide = afford.filter(o => !o.me);

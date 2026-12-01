@@ -293,6 +293,8 @@ function scPeriodOver() {
   scCursesOff();
   // (powers are for open play: none goes on into the shoot-out, where only From the Spot counts)
   if (r === 'shootout' && G.fxs && G.fxs.length) { G.fxs = []; scFxNow(); }
+  // (and no potion goes on into it either: a Steadying Tonic and Boot Grease wear off as it starts)
+  if (r === 'shootout' && G.tonic) { G.tonic = [-1, -1]; G.grease = [-1, -1]; }
   if (r === 'shootout') {
     // each side's kickers: the best shooters first, the keeper last; round again if it lasts
     GD.so = { order: [0, 1].map(s => L.pl.map((p, i) => i).filter(i => L.pl[i].side === s && !L.pl[i].off).sort((a, b) => (scIsGk(L.pl[a]) - scIsGk(L.pl[b])) || L.pl[b].r.shoot - L.pl[a].r.shoot || a - b)), n: [0, 0], last: null, cur: null, wait: null, goals: [0, 0] };
