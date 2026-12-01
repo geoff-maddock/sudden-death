@@ -3,3 +3,8 @@
 src/scoped/util.js
 # phase 0: the rules: the clock, goals, the shoot-out, fouls, cards, offside, restarts and a match's end
 src/sc/parts/02-rules.js
+# phase 1: the live play, CPU against CPU: teams and the formation, the play on a fixed step, the CPU by skill, a match
+src/sc/parts/04-teams.js
+src/sc/parts/05-live.js
+src/sc/parts/06-cpu.js
+src/sc/parts/07-game.js

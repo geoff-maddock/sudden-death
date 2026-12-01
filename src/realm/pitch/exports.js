@@ -12,7 +12,15 @@
    The shoot-out: soTurn(), soKick(scored, side), soGoals().
    The end: over (G.over: { win, score, by: 'full' | 'golden' | 'so' | 'short', so, played }: short is awarded 3-0), scoreText(s), matchText(s).
    Every call that changes the match answers { ok, ... }, or { ok: false, why } and changes nothing.
-   The page: show() and hide() (#v-pitch, empty until phase 2), on. */
+   The page: show() and hide() (#v-pitch, empty until phase 2), on.
+   Phase 1 is the live play, CPU against CPU: stats, kinds, forms (the formations: each spot [name, role, u, v]),
+   skills (Squire, Knight, Archmage), cpu (each skill's numbers) and the model's tables (model: shot, tackle, fouls,
+   touch, run, sta, the live ones a lab may tune); rate(kind), team(t) (a team as the engine takes it). start(opts)
+   puts a match on the pitch ({ teams: [2 × { name, short, color, light, form, roster: [{ n, kind, num, r }] | kinds }],
+   skill: n | [2], mins, offside, first, soFirst, seed }), tick(dt) moves it on, phase (intro, live, dead, set, take,
+   break, so, over), msg, L (the play: players, ball, move; plain JSON), summary(), simMatch(opts) (a whole match
+   headless; keep: true leaves the match on show and the random stream as they were); shotOdds(i, kind) (player i's
+   shot from where they are); onOver hears the summary, onPhase a new beat, onEv each of the play's events. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
   get G() { return G; }, newMatch: o => scNewMatch(o),
@@ -25,5 +33,12 @@ return {
   soTurn: () => scSoTurn(), soKick: (scored, s) => scSoKick(scored, s), soGoals: () => scSoGoals(),
   get over() { return G && G.over ? JSON.parse(JSON.stringify(G.over)) : null; }, scoreText: s => scScoreText(s), matchText: s => scMatchText(s),
   // the page
-  show: () => scShow(), hide: () => scHide(), get on() { return SCP.on; }
+  show: () => scShow(), hide: () => scHide(), get on() { return SCP.on; },
+  // the live play, CPU against CPU (phase 1)
+  stats: SC_STATS.slice(), kinds: JSON.parse(JSON.stringify(SC_KIND)), forms: JSON.parse(JSON.stringify(SC_FORM)), skills: SC_SKILL.slice(), cpu: JSON.parse(JSON.stringify(SC_CPU)),
+  model: { shot: SC_SHOT, tackle: SC_TACKLE, fouls: SC_FOULS, touch: SC_TOUCH, run: SC_RUN, sta: SC_STA, cpu: SC_CPU, think: SC_THINK },
+  rate: k => scRate(k), team: t => scTeam(t), start: o => scStart(o), tick: dt => scTick(dt), summary: () => G && G.teams ? scSummary() : null, simMatch: o => scSimMatch(o),
+  get phase() { return GD ? GD.ph : null; }, get msg() { return GD ? GD.msg : ''; }, get L() { return L; }, get GD() { return GD; },
+  shotOdds: (i, kind) => L && L.pl[i] ? scShotOdds(L.pl[i], kind || 'shot', L.pl[i].x, L.pl[i].y) : null,
+  set onOver(f) { SC_HOOK.onOver = f; }, get onOver() { return SC_HOOK.onOver; }, set onPhase(f) { SC_HOOK.onPhase = f; }, get onPhase() { return SC_HOOK.onPhase; }, set onEv(f) { SC_HOOK.onEv = f; }, get onEv() { return SC_HOOK.onEv; }
 };
