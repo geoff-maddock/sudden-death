@@ -82,6 +82,8 @@ function scThink(h) {
   // the passes
   // (each pass is valued, and only the best few are weighed: a player doesn't dither between ten)
   const here = scSpotVal(s, p.x, p.y), pc = [], padd = (v, f) => pc.push([v, f]);
+  // (the snow, read by skill: a ground pass weighed for the drifts, scGndPassV; more crosses in heavy snow: 15-ground.js)
+  const GR = G.ground ? scGndRead(s) : null;
   L.pl.forEach((q, j) => {
     if (q.side !== s || q.off || j === h || q.stun > 0) return;
     const d = hyp(q.x - p.x, q.y - p.y); if (d < 4 || d > 45) return;
@@ -110,7 +112,7 @@ function scThink(h) {
     const inBox = L.pl.filter(q => q.side === s && !q.off && q !== p && scInBox(1 - s, q)).length;
     if (inBox) {
       const post = R() < .5 ? -1 : 1, [tx, ty] = scAt(s, SC_RULES.len - 7 - R() * 5, post * (2 + R() * 4)), mate = L.pl.reduce((b, q, j) => q.side === s && !q.off && j !== h && !scIsGk(q) && (b < 0 || hyp(q.x - tx, q.y - ty) < hyp(L.pl[b].x - tx, L.pl[b].y - ty)) ? j : b, -1);
-      if (mate >= 0) add((.18 + inBox * .1) * C.cross * (up > 85 ? 1.6 : 1), () => scPassTo(h, mate, 'air', tx, ty, { cross: true, err: .02, flat: .8 }));
+      if (mate >= 0) add((.18 + inBox * .1) * C.cross * (up > 85 ? 1.6 : 1) * (GR ? 1 + GR.cross * G.ground.fall : 1), () => scPassTo(h, mate, 'air', tx, ty, { cross: true, err: .02, flat: .8 }));
     }
   }
   // the clearance
@@ -139,6 +141,8 @@ function scCarry(h) {
   else { tx = gx - dir * 6; ty = p.y * .4; }
   // (where they were going is where they are: a new angle, across the box and a step back)
   if (hyp(tx - p.x, ty - p.y) < 2.5 || (L.carry && hyp(L.carry[0] - p.x, L.carry[1] - p.y) < 1.5)) { tx = p.x - dir * (1 + R() * 3); ty = clamp(p.y + (p.y > 0 ? -1 : 1) * (6 + R() * 6), -22, 22); }
+  // (a Knight and up steers the ball round the ice: 15-ground.js)
+  if (G.ground && scGndRead(s).ice && (scOnIce(tx, ty) || scOnIce((tx + p.x) / 2, (ty + p.y) / 2))) { for (const dy of [7, -7, 12, -12]) { const ny = clamp(ty + dy, -28, 28); if (!scOnIce(tx, ny) && !scOnIce((tx + p.x) / 2, (ny + p.y) / 2)) { ty = ny; break; } } }
   L.carry = [tx, ty];
 }
 // the keeper has it: an open defender close by (a Knight and up), or a long kick upfield

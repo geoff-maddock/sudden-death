@@ -287,6 +287,8 @@ SPORTS = [
          # (phase 7) a player's piece reaches the engine's copy of the player; their bag by tier, yours the page's
          gear=dict(got="(m, id) => !!m.gear && m.gear.id === id", help=('wHelpPitchKit', [r'gear'])),
          potions=dict(table="wSC.potions", fn='potionWhy', live="__bags(wSC.G.bags, wPitchBagTheirs(wBallTier('local')), null)", help=('wHelpPitchKit', [r'potion'])),
+         # (phase 8) the falling snow and the ice patches, on in every match at the Pitch (not the wall)
+         ground=dict(have="wSC.groundRules", live="!!wSC.G.ground && Array.isArray(wSC.G.ground.drift) && Array.isArray(wSC.G.ground.ice)", help=('wPitchHowGround', [r'snow', r'ice'])),
          play=dict(adv="wSC.tick(0.2)", over="wSC.phase === 'over'",
                    until={'auto': ('your side casts as the match goes on', "wSC.G.casts.some(c => c.side === 0)"),
                           'meter': ('the song fills as the match goes on', "wSC.G.song.some(v => v > 0)")})),

@@ -56,7 +56,11 @@
    advice(bag) (your bench's), pots (every potion given, with its reason), bags, gxOf(i) (player i's gear effects),
    tonic(s), grease(s), and what the live play reads for player i: accel(i), badTouch(i), hold(i) (a keeper), late(i);
    summary() adds pots.
-   Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
+   Phase 8 is the Pitch's own ways (15-ground.js): start({ ground: true | { noRead: [a, b] } }) (off unless asked);
+   groundRules (SC_GND), ground (G.ground: the snow, the drifts, the ice, the tally), drift(x, y), onIce(x, y),
+   snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
+   on ice), passV(d); summary() adds ground (the tally).
+      Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
@@ -105,6 +109,8 @@ return {
   potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
+  // the Pitch's own ways (phase 8)
+  groundRules: SC_GND, get ground() { return G && G.ground ? JSON.parse(JSON.stringify(G.ground)) : null; }, drift: (x, y) => scDrift(x, y), onIce: (x, y) => scOnIce(x, y), snowWord: () => scSnowWord(), gndPassV: (i, tx, ty) => L && L.pl[i] && G.ground ? scGndPassV(i, hyp(tx - L.ball.x, ty - L.ball.y), tx, ty) : null, gndCap: i => L && L.pl[i] && G.ground ? scGndCap(L.pl[i], i) : 1, passV: d => scPassV(d), slipNow: i => L && L.pl[i] && G.ground ? (scGndSlip(i), true) : false,
   // tactics, set pieces and the read (phase 4)
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },

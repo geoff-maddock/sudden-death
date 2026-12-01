@@ -5,6 +5,7 @@
 # player plays on. A set piece of yours waits on a card until you pick, and the pick is what's taken. In the shoot-out
 # your kick is a side and a power and their kick is your dive, on the card or with a swipe on the pitch. At phone
 # width the pad (a stick and buttons) is there and nothing scrolls sideways. Asserts; exits nonzero on failure.
+# (the hand controls are checked on the plain pitch: ground: false, the Pitch's snow and ice are realm_pitch_ground's)
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -66,7 +67,7 @@ async def main():
             await pg.wait_for_function("UI.view === 'world'")
 
         # ---------- by hand: a pass, a through ball, a shot ----------
-        await pg.evaluate("wPitchGame({ mode: 'play', seed: 41 }); wSC.pause(true)")
+        await pg.evaluate("wPitchGame({ ground: false, mode: 'play', seed: 41 }); wSC.pause(true)")
         ok = await pg.evaluate("__live(20)")
         check(ok, 'the kick-off is taken and the ball is in play')
         r = await pg.evaluate("""(() => { const i = __put(0, 6, 40, 0); __put(0, 7, 52, 8); __put(0, 10, 60, -4); wSC.give(i); return { me: wSC.me, i }; })()""")
@@ -177,7 +178,7 @@ async def main():
               'their kick: a long swipe up the pitch is an early dive to the left, and the keeper goes that way', {'wait': dv, 'kick': k2['last']})
 
         # (phase 2's review: while the pitch is up the game's keys are the game's: Space on a focused button or box at a dead ball does nothing else)
-        await pg.evaluate("wPitchGame({ mode: 'play', seed: 77 }); wSC.pause(true); __live(20); (() => { const G = wSC.G, L = wSC.L; Object.assign(L.ball, { st: 'dead', h: -1, x: 40, y: 32.5, z: 0, vx: 0, vy: 0, vz: 0, k: '' }); G.restart = { k: 'throw', side: 1, at: { x: 40, y: 32.5 }, why: 'test' }; Object.assign(wSC.GD, { ph: 'dead', t: 0, deadT: 9 }); window.__g = wSC.G; })()")
+        await pg.evaluate("wPitchGame({ ground: false, mode: 'play', seed: 77 }); wSC.pause(true); __live(20); (() => { const G = wSC.G, L = wSC.L; Object.assign(L.ball, { st: 'dead', h: -1, x: 40, y: 32.5, z: 0, vx: 0, vy: 0, vz: 0, k: '' }); G.restart = { k: 'throw', side: 1, at: { x: 40, y: 32.5 }, why: 'test' }; Object.assign(wSC.GD, { ph: 'dead', t: 0, deadT: 9 }); window.__g = wSC.G; })()")
         sp = []
         for sel in ('#wPitchAgain', '#wPitchOff'):
             await pg.focus(sel); y0 = await pg.evaluate("[scrollY, document.getElementById('wPitchOff').checked]")
@@ -188,7 +189,7 @@ async def main():
         check(ov['score'] == [3, 0] and '<strong>3</strong>' in ov['strip'] and ov['shown'] == [3, 0] and ov['focus'] != 'wPitchAgain',
               'a short side\'s match shows the award (3-0) on the strip and the board, and the end doesn\'t put the focus on Another match', ov)
         # (the half and offside on the bar apply from the next match, and the note says so)
-        await pg.evaluate("wPitchGame({ mode: 'watch', seed: 78 }); wSC.pause(true)")
+        await pg.evaluate("wPitchGame({ ground: false, mode: 'watch', seed: 78 }); wSC.pause(true)")
         await pg.select_option('#wPitchMins', '6')
         hm = await pg.evaluate("({ mins: wSC.G.mins, note: document.getElementById('wPitchNote').textContent, title: document.getElementById('wPitchMins').title + ' ' + document.getElementById('wPitchOff').parentElement.title })")
         await pg.select_option('#wPitchMins', '4')
@@ -199,7 +200,7 @@ async def main():
         ph = await br.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True)
         ph.on('pageerror', lambda e: errs.append('phone: ' + str(e)))
         await new_world(ph)
-        await ph.evaluate("wPitchGame({ mode: 'play', seed: 5 })")
+        await ph.evaluate("wPitchGame({ ground: false, mode: 'play', seed: 5 })")
         await ph.wait_for_function("wSC.phase === 'live'", timeout=20000)
         lay = await ph.evaluate("""(() => { const vis = el => { if (!el || el.hidden) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1; };
           const btns = [...document.querySelectorAll('#wPitchBtns button')];

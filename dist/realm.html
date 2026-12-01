@@ -51268,10 +51268,10 @@ function scStep(dt) {
     if (p.off) return;
     if (scIsGk(p)) return scKeeper(p, i, dt);
     if (p.act === 'slide' || p.stun > 0) { p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); return scGlide(p, dt); }
-    const tg = scYoursNow(i) ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
+    const mine = scYoursNow(i), tg = mine ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, G.ground && !mine ? (tg[2] || 1) * scGndCap(p, i) : tg[2]);
   });
   scSeparate();
-  scTackles(); scSpStep(); scTmStep(dt); if (G.powers) scPowersStep(dt);
+  scTackles(); scSpStep(); scTmStep(dt); if (G.powers) scPowersStep(dt); if (G.ground) scGndStep(dt);
   if (GD.ph !== 'live') return;
   scBall(dt);
   if (GD.ph === 'live') G.possT[G.poss] += dt;
@@ -51416,10 +51416,12 @@ function scTackle(di, ci, kind, dist, behind) {
   const gd = scFxP(c, 'guard'), pw = gd <= -1 ? 0 : clamp((kind === 'slide' ? SC_TACKLE.slide - (dist - SC_TACKLE.reach) * .12 : SC_TACKLE.stand) + (d.r.tackle - c.r.touch) * SC_TACKLE.k - (behind ? .08 : 0) + scFxP(d, 'tk') + gd, gd < 0 ? .01 : .06, .82);
   // (in their own box a defender goes in with care: fewer fouls there, so penalties are rare)
   const pf = clamp((kind === 'slide' ? SC_FOULS.slide : SC_FOULS.stand) + (behind ? SC_FOULS.behind : 0) + tired * SC_FOULS.tired - (d.r.tackle - 6) * .008, .01, .6) * (scInBox(d.side, c) ? SC_FOULS.box : 1) * scFxP(d, 'foul');
-  if (kind === 'slide') { d.act = 'slide'; d.actT = .7; d.stun = .6; d.vx = d.vx * .5 + (c.x - d.x) * 2; d.vy = d.vy * .5 + (c.y - d.y) * 2; } else { d.act = 'tackle'; d.actT = .3; }
+  // (a slide on ice goes further than meant, and is more often a foul: 15-ground.js)
+  const ice = kind === 'slide' && !!G.ground && scOnIce(d.x, d.y), go = ice ? SC_GND.slideGo : 1; if (ice) G.ground.tally.iceSlides++;
+  if (kind === 'slide') { d.act = 'slide'; d.actT = .7; d.stun = .6; d.vx = (d.vx * .5 + (c.x - d.x) * 2) * go; d.vy = (d.vy * .5 + (c.y - d.y) * 2) * go; } else { d.act = 'tackle'; d.actT = .3; }
   const won = R() < pw;
   // (a slide that wins the ball cleanly isn't a foul, unless it came from behind; a miss can still take them down)
-  if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf)) return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind);
+  if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf) * (ice ? SC_GND.slideFoul : 1)) { if (ice) G.ground.tally.iceFouls++; return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind); }
   if (!won) { scEv('tacklemiss', d.n, c.n); return; }
   G.stat[d.side][d.ri].tk++; scEv('tackle', d.n, c.n); scSongEv(d.side, 'tackle');
   c.stun = .35 * (1 - scGxN(c, 'knock'));
@@ -51467,7 +51469,7 @@ function scBall(dt) {
     if (B.z > 0 || B.vz > 0) {
       B.z += B.vz * h; B.vz -= SC_GRAV * h;
       if (B.z <= 0) { B.z = 0; if (Math.abs(B.vz) > 2.5) B.vz = -B.vz * .35; else B.vz = 0; B.vx *= .7; B.vy *= .7; }
-    } else { const v = hyp(B.vx, B.vy), nv = Math.max(0, v - scDrag(v) * h); if (v > 1e-6) { B.vx *= nv / v; B.vy *= nv / v; } }
+    } else { const v = hyp(B.vx, B.vy), nv = G.ground ? scGndRoll2(B.x, B.y, v, h) : Math.max(0, v - scDrag(v) * h); if (v > 1e-6) { B.vx *= nv / v; B.vy *= nv / v; } }
     // (a pass that has all but stopped is anybody's ball)
     if (B.k === 'pass' && B.z <= 0 && B.vz === 0 && hyp(B.vx, B.vy) < 3) { B.k = 'loose'; B.to = -1; B.tried = []; }
     if (scBallOut()) return;
@@ -51605,7 +51607,8 @@ function scPassTo(h, j, kind, tx, ty, o) {
     const T = clamp(.55 + d / 26, .7, 2.5) * (O.flat || 1), hv = d * (1 + gauss() * .05) / T;
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross, sp: O.sp || '' });
   } else {
-    const V = scPassV(d) * (kind === 'through' ? 1.05 : 1);
+    // (in snow a Knight and up, and you, hit it harder for the drifts in its way: 15-ground.js)
+    const V = (G.ground ? scGndPassV(h, d, tx, ty) : scPassV(d)) * (kind === 'through' ? 1.05 : 1);
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * V, vy: Math.sin(a) * V, z: 0, vz: 0, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
   }
   L.last = s; p.act = 'pass'; p.actT = .2; L.carry = null;
@@ -51818,6 +51821,8 @@ function scThink(h) {
   // the passes
   // (each pass is valued, and only the best few are weighed: a player doesn't dither between ten)
   const here = scSpotVal(s, p.x, p.y), pc = [], padd = (v, f) => pc.push([v, f]);
+  // (the snow, read by skill: a ground pass weighed for the drifts, scGndPassV; more crosses in heavy snow: 15-ground.js)
+  const GR = G.ground ? scGndRead(s) : null;
   L.pl.forEach((q, j) => {
     if (q.side !== s || q.off || j === h || q.stun > 0) return;
     const d = hyp(q.x - p.x, q.y - p.y); if (d < 4 || d > 45) return;
@@ -51846,7 +51851,7 @@ function scThink(h) {
     const inBox = L.pl.filter(q => q.side === s && !q.off && q !== p && scInBox(1 - s, q)).length;
     if (inBox) {
       const post = R() < .5 ? -1 : 1, [tx, ty] = scAt(s, SC_RULES.len - 7 - R() * 5, post * (2 + R() * 4)), mate = L.pl.reduce((b, q, j) => q.side === s && !q.off && j !== h && !scIsGk(q) && (b < 0 || hyp(q.x - tx, q.y - ty) < hyp(L.pl[b].x - tx, L.pl[b].y - ty)) ? j : b, -1);
-      if (mate >= 0) add((.18 + inBox * .1) * C.cross * (up > 85 ? 1.6 : 1), () => scPassTo(h, mate, 'air', tx, ty, { cross: true, err: .02, flat: .8 }));
+      if (mate >= 0) add((.18 + inBox * .1) * C.cross * (up > 85 ? 1.6 : 1) * (GR ? 1 + GR.cross * G.ground.fall : 1), () => scPassTo(h, mate, 'air', tx, ty, { cross: true, err: .02, flat: .8 }));
     }
   }
   // the clearance
@@ -51875,6 +51880,8 @@ function scCarry(h) {
   else { tx = gx - dir * 6; ty = p.y * .4; }
   // (where they were going is where they are: a new angle, across the box and a step back)
   if (hyp(tx - p.x, ty - p.y) < 2.5 || (L.carry && hyp(L.carry[0] - p.x, L.carry[1] - p.y) < 1.5)) { tx = p.x - dir * (1 + R() * 3); ty = clamp(p.y + (p.y > 0 ? -1 : 1) * (6 + R() * 6), -22, 22); }
+  // (a Knight and up steers the ball round the ice: 15-ground.js)
+  if (G.ground && scGndRead(s).ice && (scOnIce(tx, ty) || scOnIce((tx + p.x) / 2, (ty + p.y) / 2))) { for (const dy of [7, -7, 12, -12]) { const ny = clamp(ty + dy, -28, 28); if (!scOnIce(tx, ny) && !scOnIce((tx + p.x) / 2, (ny + p.y) / 2)) { ty = ny; break; } } }
   L.carry = [tx, ty];
 }
 // the keeper has it: an open defender close by (a Knight and up), or a long kick upfield
@@ -51963,6 +51970,8 @@ function scStart(opts) {
   GD.autoPow = o.autoPow !== false; scPowersStart(o.powers);
   // (the bags: 14-kit.js; none unless given)
   GD.potUsed = [false, false]; scKitStart(o.bags);
+  // (the Pitch's own ways: 15-ground.js; none unless asked)
+  scGndStart(o.ground);
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -52211,6 +52220,8 @@ function scPeriodOver() {
   }
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
+  // (Sister Hogline rolls the pitch: the drifts go)
+  if (G.ground) { scGndRoll(); GD.msg += ` ${G.ground.said}`; }
   GD.big = { k: r === 'half' ? 'half' : 'et' };
   GD.potUsed = [false, false]; scTacWhistle(); scGo('break'); scCpuSubs(); scCpuPotion(); scSubOffer(); scCommit('break'); return true;
 }
@@ -52225,7 +52236,7 @@ function scSummary() {
   const c = a => a.slice();
   return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
-    subs: c(G.subs), tac: c(G.tac), pots: (G.pots || []).map(e => Object.assign({}, e)), powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
+    subs: c(G.subs), tac: c(G.tac), pots: (G.pots || []).map(e => Object.assign({}, e)), ground: G.ground ? JSON.parse(JSON.stringify(G.ground.tally)) : null, powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
     sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
     // (the box: everyone who played for each side, by roster index, on now or come off)
@@ -52297,6 +52308,7 @@ function scDraw(c) {
   c.save(); c.beginPath(); c.rect(0, 64, 960, 536); c.clip();
   c.translate(-SCC.left * SCC.k, SC_CAM.top - SCC.top * SCC.k); c.scale(SCC.k, SCC.k);
   scDrawBack(c, dens);
+  if (G.ground) scDrawGround(c);
   scDrawSmoke(c);
   scDrawGoal(c, 0, true); scDrawGoal(c, 1, true);
   scDrawRuns(c);
@@ -52308,6 +52320,7 @@ function scDraw(c) {
   scDrawBig(c);
   scDrawHud(c);
   scDrawPowers(c);
+  if (G.ground) scDrawSnow(c);
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
@@ -52319,6 +52332,37 @@ function scDrawBack(c, dens) {
     SCT.bg = cv; SCT.bgKey = key;
   }
   c.drawImage(SCT.bg, 0, 0, 960, 600);
+}
+// the Pitch's ways (15-ground.js): the snow lying, the drifts as soft white banks, the ice as a pale blue sheen
+function scDrawGround(c) {
+  const D = G.ground;
+  c.save();
+  if (D.lay > .02) { scPitchPath(c, 0); c.fillStyle = `rgba(255,255,255,${Math.min(.35, D.lay * .35)})`; c.fill(); }
+  for (const z of D.ice) {
+    if (z.g < .05) continue;
+    const s = scScr(z.x, z.y), on = z.g >= SC_GND.iceAt, rx = z.r * SC_PX * s.k, ry = z.r * SC_PY;
+    c.fillStyle = on ? `rgba(150,205,240,${.3 + .35 * Math.min(1, z.g)})` : `rgba(170,210,235,${z.g * .5})`;
+    c.beginPath(); c.ellipse(s.x, s.y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    if (on) { c.strokeStyle = 'rgba(235,250,255,.8)'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(s.x - rx * .2, s.y - ry * .25, rx * .45, ry * .25, -.3, 0, Math.PI); c.stroke(); }
+  }
+  for (const z of D.drift) {
+    if (z.d < .03) continue;
+    const s = scScr(z.x, z.y), rx = z.rx * SC_PX * s.k, ry = z.ry * SC_PY;
+    for (const [m, a] of [[1.25, .35], [1, 1]]) { c.fillStyle = `rgba(255,255,255,${(.2 + .65 * z.d) * a})`; c.beginPath(); c.ellipse(s.x, s.y - ry * .15 * z.d, rx * m, ry * m * (.6 + .5 * z.d), 0, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = `rgba(150,175,195,${.25 * z.d})`; c.lineWidth = 1; c.beginPath(); c.ellipse(s.x, s.y + ry * .2, rx, ry * .5, 0, 0, Math.PI); c.stroke();
+  }
+  c.restore();
+}
+// the snow falling over the pitch, as heavy as it is, and a panel naming it
+function scDrawSnow(c) {
+  const D = G.ground, n = Math.round(D.fall * 160);
+  c.save(); c.fillStyle = 'rgba(255,255,255,.85)';
+  for (let i = 0; i < n; i++) { const a = (i * 97.13) % 1, b = (i * 57.31) % 1, x = ((a * 960 + Math.sin(SCT.t * .8 + i) * 18) % 960 + 960) % 960, y = 64 + ((b * 536 + SCT.t * (40 + (i % 5) * 12)) % 536); c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * .6, 0, Math.PI * 2); c.fill(); }
+  const ice = D.ice.filter(z => z.g >= SC_GND.iceAt).length, w = `${scSnowWord()[0].toUpperCase()}${scSnowWord().slice(1)}${ice ? ` · ice: ${ice} patch${ice > 1 ? 'es' : ''}` : ''}`;
+  c.font = `700 12px ${SC_FONT}`; const tw = c.measureText(w).width + 16;
+  rr(c, 480 - tw / 2, 70, tw, 18, 9); c.fillStyle = 'rgba(13,9,7,.75)'; c.fill();
+  txt(c, w, 480, 83, `700 12px ${SC_FONT}`, D.fall > .5 ? '#ffffff' : '#cfe6f5', 'center');
+  c.restore();
 }
 function scDrawBank(c) {
   const sky = c.createLinearGradient(0, 64, 0, 170); sky.addColorStop(0, '#1b2a3a'); sky.addColorStop(1, '#5a7488');
@@ -53605,6 +53649,102 @@ function scCpuPotion() {
     if (vals[0].v >= SC_KIT.take[sk]) scPotionGive(side, vals[0].id, vals[0].ri, vals[0].why);
   }
 }
+/* The Hoarfrost Pitch: the ground's own ways (issue #122, phase 8), as the Pond Rink's and the Tilting Lists' are
+   theirs. A match has them when started with { ground: true } (the Realm's matches at the Pitch do; the bare engine,
+   its tests and the labs don't, unless asked; the kick-about wall never). With them off nothing here acts and nothing
+   draws from the seeded stream, so a match plays exactly as before.
+   - The falling snow. It comes and goes through a match (G.ground.fall, 0 to 1, drifting toward a new strength drawn
+     from the seeded stream every SC_GND.every seconds of play: often none, sometimes heavy). As it falls, drifts build
+     where it settles, along the touchlines and in the goalmouths (G.ground.drift: { x, y, rx, ry, d }, d 0 to 1, deeper
+     the more it snows), and a layer lies over the whole pitch (G.ground.lay, half a drift's at most). A ball rolled through a drift slows (SC_GND.drag at full depth) and, deep and slow, stops dead;
+     a ball in the air flies true. Sister Hogline rolls the pitch at half time (and before extra time): the drifts go,
+     and the second half starts clear.
+   - The ice patches. Where the snow is packed hardest (G.ground.ice: { x, y, r, g }) it turns to glass as it snows (g
+     builds, and a patch is ice from SC_GND.iceAt). On ice a player running fast may slip (SC_GND.slip a second, less
+     with a good touch and much less in Spiked Boots' grip, 14-kit.js): down for a moment, and a carrier loses the ball;
+     a rolled ball skids on (SC_GND.skid of the drag); a slide goes further than meant (SC_GND.slideGo) and is more often
+     a foul (SC_GND.slideFoul). Rolling packs it: the ice stays through half time.
+   - The CPU reads both by skill (SC_GND.read; a lofted ball over the drifts was tried, and lost more than the drifts cost): a Squire doesn't (its ground passes are weighed as on clear grass, and die
+     in the drifts); a Knight hits a ground pass harder for the snow in its way (scGndPassV, as you do by hand), crosses
+     more in heavy snow and steers the ball round ice; an Archmage also keeps its players off a sprint on ice. A side can be kept from reading it in the lab (ground: { noRead: [a, b] }).
+   It is drawn: the snow falling, the drifts as soft white banks, the ice as a pale blue sheen; the panel names the snow.
+   G.ground = { fall, want, next (seconds of play to the next change), drift, ice, said (Sister Hogline's line for the
+   status line), tally: { slips: [2], skids, stops, iceSlides, iceFouls, rolls }, noRead: [2] }, plain JSON, so a
+   snapshot keeps it. */
+const SC_GND = { every: 25, none: .35, ease: .06, build: 1.6, goalW: 1.2, iceBuild: 1.4, iceAt: .25, drag: 9, stop: [.45, 2.5], skid: .35,
+  slip: .2, slipAt: .8, lay: 2.2, layK: .5, touchK: .06, gripK: 9, slideGo: 1.4, slideFoul: 1.7,
+  // by skill: lane (weighs a ground pass for the drifts in its way), the cross's lift in heavy snow, ice (steers the ball
+  // round it), calm (keeps every player off a sprint on it)
+  read: [{ lane: 0, cross: 0, ice: false, calm: false }, { lane: 1, cross: .35, ice: true, calm: false }, { lane: 1, cross: .5, ice: true, calm: true }] };
+// on: false, true, or { noRead: [a, b] } (the lab)
+function scGndStart(on) {
+  if (!on) { G.ground = null; return; }
+  const hw = SC_RULES.wid / 2, drift = [], ice = [];
+  for (const sgn of [-1, 1]) for (let k = 0; k < 3; k++) drift.push({ x: 12 + k * 28 + R() * 16, y: sgn * (hw - 2.5), rx: 7 + R() * 4, ry: 2.6 + R() * 1.2, d: 0 });
+  for (const gx of [2.5, SC_RULES.len - 2.5]) drift.push({ x: gx, y: (R() - .5) * 3, rx: 3.5, ry: 4.5, d: 0, goal: true });
+  const spots = [[50, 0], [SC_RULES.len - 18, 0], [18, 0], [30 + R() * 40, (R() < .5 ? -1 : 1) * (8 + R() * 10)]];
+  for (const [x, y] of spots) ice.push({ x: x + (R() - .5) * 6, y: y + (R() - .5) * 6, r: 2.6 + R() * 1.6, g: 0 });
+  const nr = on && Array.isArray(on.noRead) ? on.noRead.map(Boolean) : [false, false];
+  G.ground = { fall: 0, lay: 0, want: R() < SC_GND.none ? 0 : .3 + R() * .7, next: SC_GND.every, drift, ice, said: '', tally: { slips: [0, 0], skids: 0, stops: 0, iceSlides: 0, iceFouls: 0, rolls: 0 }, noRead: nr };
+}
+// play goes on dt seconds: the snow comes and goes, the drifts build, the snow packs to ice
+function scGndStep(dt) {
+  const D = G.ground; if (!D) return;
+  if ((D.next -= dt) <= 0) { D.next = SC_GND.every; const was = D.want; D.want = R() < SC_GND.none ? 0 : .3 + R() * .7; if (was < .5 && D.want >= .6) D.said = 'Sister Hogline, from the stove: "Here it comes. Get it in the air."'; else if (was > .2 && D.want === 0) D.said = 'Sister Hogline: "That\'s it stopping. The drifts will stay, mind."'; else D.said = ''; if (D.said && GD) GD.msg = D.said; }
+  D.fall += (D.want - D.fall) * Math.min(1, SC_GND.ease * dt * 10);
+  const k = D.fall * dt / G.plen;
+  for (const z of D.drift) z.d = Math.min(1, z.d + k * SC_GND.build * (z.goal ? SC_GND.goalW : 1));
+  D.lay = Math.min(1, (D.lay || 0) + k * SC_GND.lay);
+  for (const z of D.ice) z.g = Math.min(1, z.g + k * SC_GND.iceBuild);
+  // (a player running fast on ice may slip; the CPU's carrier and an Archmage's players keep off a sprint on it)
+  for (let i = 0; i < L.pl.length; i++) {
+    const p = L.pl[i]; if (p.off || p.stun > 0 || scIsGk(p) || p.act === 'slide' || !scOnIce(p.x, p.y)) continue;
+    const v = hyp(p.vx, p.vy), full = (SC_RUN.top + p.r.pace * SC_RUN.topK) * scFxP(p, 'spd'); if (v < full * SC_GND.slipAt) continue;
+    const pr = SC_GND.slip * dt * clamp(1 - (p.r.touch - 6) * SC_GND.touchK, .3, 1.6) * Math.max(.1, 1 - scGxN(p, 'grip') * SC_GND.gripK);
+    if (R() < pr) scGndSlip(i);
+  }
+}
+function scGndSlip(i) {
+  const p = L.pl[i], D = G.ground; p.stun = .6; p.act = 'down'; p.actT = .6; D.tally.slips[p.side]++;
+  scEv('slip', p.n);
+  if (scHand() === i) scLoose(p.x, p.y, Math.atan2(p.vy, p.vx) + (R() - .5) * 1.5, Math.max(4, hyp(p.vx, p.vy) * .8), i, p.side);
+  if (GD) GD.msg = `${p.n} slips on the ice!`;
+}
+// Sister Hogline rolls the pitch (half time, and before extra time): the drifts go; the ice stays, packed harder
+function scGndRoll() { const D = G && G.ground; if (!D) return; for (const z of D.drift) z.d = 0; D.lay = 0; D.tally.rolls++; D.said = 'Sister Hogline rolls the pitch flat at the break. The drifts are gone; the ice is still there, mind.'; }
+// how deep the drift is at (x, y): 0 to 1
+function scDrift(x, y) {
+  const D = G && G.ground; if (!D) return 0;
+  // (the snow lying everywhere, and deeper in a drift)
+  let d = (D.lay || 0) * SC_GND.layK; for (const z of D.drift) { const u = (x - z.x) / z.rx, v = (y - z.y) / z.ry, q = u * u + v * v; if (q < 1) d = Math.max(d, z.d * (1 - q * .5)); }
+  return d;
+}
+// is (x, y) on a patch that has turned to ice
+function scOnIce(x, y) { const D = G && G.ground; if (!D) return false; for (const z of D.ice) if (z.g >= SC_GND.iceAt && hyp(x - z.x, y - z.y) < z.r) return true; return false; }
+// a rolled ball's slowing at (x, y), going v: the grass's, more in a drift, less on ice; and whether it stops dead
+function scGndRoll2(x, y, v, h) {
+  const d = scDrift(x, y), ice = scOnIce(x, y), D = G.ground;
+  let nv = Math.max(0, v - (scDrag(v) * (ice ? SC_GND.skid : 1) + d * SC_GND.drag) * h);
+  if (d > SC_GND.stop[0] && nv < SC_GND.stop[1] && nv > 0) { nv = 0; D.tally.stops++; }
+  if (ice && v > 3) D.tally.skids += h;
+  return nv;
+}
+const scGndRead = s => G.ground && !G.ground.noRead[s] ? SC_GND.read[G.skill[s]] || SC_GND.read[1] : SC_GND.read[0];
+// the cap on a CPU player's pace just now: a Knight's carrier and all an Archmage's players keep off a sprint on ice
+function scGndCap(p, i) {
+  const r = scGndRead(p.side); if (!r.ice || !(r.calm || i === scHand())) return 1;
+  return scOnIce(p.x + p.vx * .3, p.y + p.vy * .3) ? .68 : 1;
+}
+// a ground pass's pace from h over d yards to (tx, ty) in snow: a reader (a Knight and up, or your own player) hits it
+// harder for the snow along the way, to arrive as it would on clear grass; a Squire weighs it as on clear grass
+function scGndPassV(h, d, tx, ty) {
+  const p = L.pl[h]; if (!(scGndRead(p.side).lane > 0) && !scYoursNow(h) && !(scHandsOn() && p.side === GD.you)) return scPassV(d);
+  let sum = 0; for (let k = 1; k <= 6; k++) { const t = k / 6; sum += scDrift(L.ball.x + (tx - L.ball.x) * t, L.ball.y + (ty - L.ball.y) * t); }
+  const extra = sum / 6 * SC_GND.drag;
+  return Math.min(SC_PASS.max * 1.3, Math.sqrt(SC_PASS.arrive * SC_PASS.arrive + 2 * (SC_PASS.drag + extra) * d));
+}
+// the snow in words, for the panel
+const scSnowWord = () => { const f = G.ground ? G.ground.fall : 0; return f < .08 ? 'no snow' : f < .35 ? 'light snow' : f < .65 ? 'snow' : 'heavy snow'; };
 /* The Pitch's page in the Realm (issue #122, phases 0 and 2). A canvas in #v-pitch, after the Lists', and a frame loop
    that runs only while it is on screen (show/hide): it moves the match on (scTick) and draws it (scDraw), at the
    screen's density. The engine's parts don't touch the page; this file is the only one that does.
@@ -53748,7 +53888,11 @@ function scHide() { SCK.clear(); SCHELD.clear(); if (GD) scInputClear(); SCP.hos
    advice(bag) (your bench's), pots (every potion given, with its reason), bags, gxOf(i) (player i's gear effects),
    tonic(s), grease(s), and what the live play reads for player i: accel(i), badTouch(i), hold(i) (a keeper), late(i);
    summary() adds pots.
-   Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
+   Phase 8 is the Pitch's own ways (15-ground.js): start({ ground: true | { noRead: [a, b] } }) (off unless asked);
+   groundRules (SC_GND), ground (G.ground: the snow, the drifts, the ice, the tally), drift(x, y), onIce(x, y),
+   snowWord(), gndPassV(i, tx, ty) (a ground pass's pace in snow, as player i weighs it), gndCap(i) (the CPU's pace cap
+   on ice), passV(d); summary() adds ground (the tally).
+      Phase 5's review: onSave hears each commit point (a whistle once its changes are made, a set-piece pick, a shoot-out
    pick and each kick as it settles, a change, a power cast at the end of its tick, the physio): the Realm saves there. */
 return {
   rules: JSON.parse(JSON.stringify(SC_RULES)), restartWords: JSON.parse(JSON.stringify(SC_RESTART)), fouls: JSON.parse(JSON.stringify(SC_FOUL)), cards: JSON.parse(JSON.stringify(SC_CARD)),
@@ -53797,6 +53941,8 @@ return {
   potion: (id, ri) => GD && G && G.teams ? scPotion(id, ri) : 'No match.', advice: bag => scPotionAdvice(bag), get pots() { return G && G.pots ? JSON.parse(JSON.stringify(G.pots)) : []; },
   get bags() { return G && G.bags ? JSON.parse(JSON.stringify(G.bags)) : null; }, gxOf: i => L && L.pl[i] ? Object.assign({}, scGxOf(L.pl[i])) : null, tonic: s => scTonic(s), grease: s => scGrease(s),
   accel: i => L && L.pl[i] ? scAccel(L.pl[i], false) : 0, badTouch: i => L && L.pl[i] ? scBadTouch(L.pl[i], 12, 0, 9, false) : 0, hold: i => L && L.pl[i] ? scHold(L.pl[i], 'shot') : 0, late: i => L && L.pl[i] ? scLate(L.pl[i]) : 1,
+  // the Pitch's own ways (phase 8)
+  groundRules: SC_GND, get ground() { return G && G.ground ? JSON.parse(JSON.stringify(G.ground)) : null; }, drift: (x, y) => scDrift(x, y), onIce: (x, y) => scOnIce(x, y), snowWord: () => scSnowWord(), gndPassV: (i, tx, ty) => L && L.pl[i] && G.ground ? scGndPassV(i, hyp(tx - L.ball.x, ty - L.ball.y), tx, ty) : null, gndCap: i => L && L.pl[i] && G.ground ? scGndCap(L.pl[i], i) : 1, passV: d => scPassV(d), slipNow: i => L && L.pl[i] && G.ground ? (scGndSlip(i), true) : false,
   // tactics, set pieces and the read (phase 4)
   tacs: JSON.parse(JSON.stringify(SC_TAC)), tacBeats: Object.assign({}, SC_TAC_BEATS), readRules: SC_READ, cornerRules: SC_CORNER, tac: s => G && G.tac ? G.tac[s] : null, setTac: t => scSetTacMine(t),
   get tacNext() { return GD ? GD.tacNext : null; }, sheet: v => G && G.teams && G.habit ? scSheet(v == null ? 0 : v) : null, get habits() { return G && G.habit ? JSON.parse(JSON.stringify(G.habit)) : null; },
@@ -75808,7 +75954,7 @@ function wPitchGame(opts) {
   WSC = { over: null }; wPitchTick(true); W_PITCH_CARDKEY = ''; W_PITCH_AGAIN = typeof o.again === 'function' ? o.again : null;
   $('wPitchTitle').textContent = o.title || 'An exhibition at the Hoarfrost Pitch';
   if (o.mode) W_PITCH_MODE = o.mode;
-  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill, habits: o.habits, powers: o.powers, autoPow: o.autoPow });
+  wSC.start({ teams: o.teams || wPitchTeams(), mins: o.mins || wPitchMins(), offside: o.offside == null ? wPitchOffside() : !!o.offside, seed: o.seed, mode: W_PITCH_MODE, skill: o.skill == null ? 1 : o.skill, habits: o.habits, powers: o.powers, autoPow: o.autoPow, ground: o.ground });
   showView('pitch');
   wPitchBarNote(); wPitchRows(); wPitchBox();
 }
@@ -76412,7 +76558,7 @@ function wStartPitch(o) {
   if (!o.cup) B.met[club] = WG.dayAbs;
   B.live = { world, snap: null };
   const seed = (Math.random() * 1e9) | 0;
-  const opts = { teams: [mine, opp], skill: wPitchSkillOf(tier), mins: wPitchMins(), offside: wPitchOffside(), habits: [B.habit[club] || null, null], seed, powers: true };
+  const opts = { teams: [mine, opp], skill: wPitchSkillOf(tier), mins: wPitchMins(), offside: wPitchOffside(), habits: [B.habit[club] || null, null], seed, powers: true, ground: typeof wScGndRules === 'function' ? wScGndRules() : false };
   if (how === 'sim') { const s = wSC.simMatch(opts); wPitchResultCard(wPitchSettle(s), s); return ''; }
   if (WSCG.keepMode == null) WSCG.keepMode = W_PITCH_MODE;
   W_PITCH_MODE = how;
@@ -76851,7 +76997,7 @@ renderHelp = function () {
 W_GEAR_CFG.sports.pitch = 'soccer';
 W_GEAR_STATN.pitch = { pace: 'pace', touch: 'touch', pass: 'passing', vision: 'vision', shoot: 'shooting', tackle: 'tackling', head: 'heading', keep: 'keeping', stam: 'stamina' };
 const W_PITCH_GEAR = {
-  sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, and turn a little tighter at speed.', fx: { grip: .08 } },
+  sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, turn a little tighter at speed, and on the Pitch\'s ice they slip far less.', fx: { grip: .08 } },
   sc_laced: { sport: 'pitch', name: 'Laced Ball', price: 45, desc: 'Kept to practise with, an old laced ball: a poor first touch is a little rarer.', fx: { touch: .03 } },
   sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle or a foul knocks them down half as long.', fx: { knock: .5 } },
   sc_mittens: { sport: 'pitch', name: 'Keeper\'s Mittens', price: 60, desc: 'In goal only: they hold more of what they save, and keep out a little more.', fx: { hands: .08 } },
@@ -76988,13 +77134,64 @@ wOpenPitchCard = function () {
 
 /* ---------- How to play ---------- */
 function wPitchKitHow() {
-  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
+  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
 }
 const wW166RenderHelp = renderHelp;
 renderHelp = function () {
   wW166RenderHelp();
   const how = $('wPitchHow'); if (how && !$('wPitchHowKit')) how.insertAdjacentHTML('beforeend', wPitchKitHow());
   const after = $('wHelpPitchPow') || $('wHelpPitchGame'); if (after && !$('wHelpPitchKit')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchKit"><b>Soccer gear and potions.</b> One piece of soccer gear a player (Sister Hogline's stall at the Pitch and the Rimewatch store sell Spiked Boots, a Laced Ball and Shin Guards; chests hold Keeper's Mittens, a Captain's Armband and a Lucky Scarf); put it on from the Bag on the Team screen. Soccer potions come from your bag in a real match, at a stoppage, one a stoppage. See Soccer: how it works.</p>`);
+};
+/* w167: the Hoarfrost Pitch's ways (issue #122, phase 8), soccer's ground; the engine's side is src/sc/parts/15-ground.js.
+   On in every match the Realm plays at the Pitch (Play, Manage and Simulate against a club, the exhibition GAME, the
+   practice match; the fixtures and the Frost Boot when they come); never at the kick-about wall (a keeper and a wall,
+   no pitch to snow on), and in LAB mode off unless the lab sets W_SCGND.lab, so the other balance numbers stand. A
+   match whose options already say (ground, even false) plays that.
+   - The falling snow comes and goes through a match: the panel at the top of the pitch names it, and it falls on screen
+     as hard as it falls. It lies over the pitch, and drifts build along the touchlines and in the goalmouths, drawn as
+     soft white banks: a ball rolled through snow slows, and in a deep drift can stop dead; a ball in the air flies
+     true. A Knight and up (and you) hit a ground pass harder for the snow in its way; a Squire doesn't. Sister Hogline
+     rolls the pitch at half time, and the second half starts clear.
+   - The ice patches: where the snow is packed hardest it turns to glass, drawn as a pale blue sheen. A player running
+     fast on it may slip (less with a good touch, much less in Spiked Boots), a rolled ball skids on, and a slide goes
+     further than meant and is more often a foul. A Knight steers the ball round it; an Archmage keeps everyone off a
+     sprint on it. Rolling packs it: it stays after half time.
+   Sister Hogline has a line for the SNOW and the ICE (and calls the snow from the stove as it comes and goes), and
+   Halla Frost's SNOW tells it from the bank. Soccer: how it works has both (#wPitchHowGround), with a line in How to
+   play (#wHelpPitchGround).
+   Wraps: wPitchGame (wW167PitchGame: the ground in, at the Realm's call sites; the engine called bare has none; w164's
+   wStartPitch asks wScGndRules for Simulate), renderHelp (wW167RenderHelp: #wPitchHowGround, #wHelpPitchGround). */
+
+const W_SCGND = { on: true, lab: false };
+function wScGndRules() {
+  if (!W_SCGND.on) return false;
+  if (LAB) return !!W_SCGND.lab;
+  return true;
+}
+const wScGndNext = o => { o = o || {}; if (o.ground !== undefined || o.yard) return o; return wScGndRules() ? Object.assign({}, o, { ground: true }) : o; };
+const wW167PitchGame = wPitchGame;
+wPitchGame = function (opts) { return wW167PitchGame(wScGndNext(opts)); };
+
+/* ---------- Sister Hogline and Halla Frost ---------- */
+(() => {
+  const K = DB.chars.gk_sheet, H = DB.chars.gf_sheet;
+  if (K) {
+    K.topics.job.t += ' Ask me about the SNOW, or the ICE, before you play.';
+    K.topics.snow = { t: 'It comes and goes, out here. While it falls it lies on the pitch and drifts up along the touchlines and in the goalmouths: roll a ball through it and it slows, and in a deep drift it stops dead. Get it in the air and it flies true. Hit your ground passes harder in it. I roll the pitch at half time, so the second half starts clear.' };
+    K.topics.ice = { t: 'Where the snow packs hardest it turns to glass: you will see the blue on it. Run flat out across it and you go over, unless you have a good touch or spiked boots. The ball skids on, and a slide goes further than you meant, and the referee sees it. Rolling only packs it harder, so it stays.' };
+  }
+  if (H && H.topics.snow) H.topics.snow.t = 'It falls on the bank, and on me, and on the pitch: the drifts build along the touchlines and in the goalmouths, and a ball rolled into one dies in it. In the air it flies true. Sister Hogline rolls it flat at half time. I help. Mostly I watch.';
+})();
+
+/* ---------- How to play ---------- */
+function wPitchGroundHow() {
+  return `<p class="hint" id="wPitchHowGround"><b>The Hoarfrost Pitch's ways.</b> In every match at the Pitch (not at the kick-about wall), the falling snow comes and goes, and the panel at the top of the pitch names it. While it falls it lies on the pitch and drifts build along the touchlines and in the goalmouths, the soft white banks: a ball rolled through snow slows, and in a deep drift it can stop dead, but a ball in the air flies true. Your player hits a ground pass harder for the snow in its way, as a Knight or an Archmage does (a Squire doesn't). Sister Hogline rolls the pitch at half time, so the second half starts clear. Where the snow packs hardest it turns to ice, the pale blue sheen: a player running fast on it may slip (less with a good touch, much less in Spiked Boots), the ball skids on, and a slide goes further than meant and is more often a foul. The ice stays after half time. A Knight steers the ball round it, and an Archmage keeps its players off a sprint on it. Ask Sister Hogline about the SNOW and the ICE.</p>`;
+}
+const wW167RenderHelp = renderHelp;
+renderHelp = function () {
+  wW167RenderHelp();
+  const how = $('wPitchHow'); if (how && !$('wPitchHowGround')) how.insertAdjacentHTML('beforeend', wPitchGroundHow());
+  const after = $('wHelpPitchKit') || $('wHelpPitchPow'); if (after && !$('wHelpPitchGround')) after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpPitchGround"><b>The Hoarfrost Pitch's ways.</b> The falling snow comes and goes: it slows a ball rolled through it and drifts up along the touchlines and in the goalmouths (a ball in the air flies true), and Sister Hogline rolls it flat at half time; where it packs hardest it turns to ice, where a fast runner may slip and a slide goes too far. See Soccer: how it works.</p>`);
 };
 /* w132: owning pets (issue #104, phase 2). Pets are small monsters at your side in the card battles (the rules and the
    pets are Sudden Death's: engine/pets.js, data/pets.js); the Realm is where you own them.

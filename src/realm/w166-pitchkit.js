@@ -23,7 +23,7 @@
 W_GEAR_CFG.sports.pitch = 'soccer';
 W_GEAR_STATN.pitch = { pace: 'pace', touch: 'touch', pass: 'passing', vision: 'vision', shoot: 'shooting', tackle: 'tackling', head: 'heading', keep: 'keeping', stam: 'stamina' };
 const W_PITCH_GEAR = {
-  sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, and turn a little tighter at speed.', fx: { grip: .08 } },
+  sc_spikes: { sport: 'pitch', name: 'Spiked Boots', price: 55, desc: 'Grip in the snow: they get going a twelfth quicker, turn a little tighter at speed, and on the Pitch\'s ice they slip far less.', fx: { grip: .08 } },
   sc_laced: { sport: 'pitch', name: 'Laced Ball', price: 45, desc: 'Kept to practise with, an old laced ball: a poor first touch is a little rarer.', fx: { touch: .03 } },
   sc_shins: { sport: 'pitch', name: 'Shin Guards', price: 40, desc: 'A tackle or a foul knocks them down half as long.', fx: { knock: .5 } },
   sc_mittens: { sport: 'pitch', name: 'Keeper\'s Mittens', price: 60, desc: 'In goal only: they hold more of what they save, and keep out a little more.', fx: { hands: .08 } },
@@ -160,7 +160,7 @@ wOpenPitchCard = function () {
 
 /* ---------- How to play ---------- */
 function wPitchKitHow() {
-  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
+  return `<p class="hint" id="wPitchHowKit"><b>Gear and potions.</b> Each player can wear one piece for the pitch: Spiked Boots (they get going quicker in the snow, and slip far less on ice), a Laced Ball (a better first touch) and Shin Guards (a tackle or a foul knocks them down half as long) from Sister Hogline's stall (ask her for KIT) and the Rimewatch store; Keeper's Mittens (in goal: more saves held), a Captain's Armband (pressure weighs less) and a Lucky Scarf (they tire slower from the hour on) from chests. Gear never changes a player's ratings. Potions come from your bag in a real match, at a stoppage, one a stoppage: ${Object.values(wSC.potions).map(P => `the ${P.n} (${P.desc.charAt(0).toLowerCase()}${P.desc.slice(1).replace(/\.$/, '')})`).join('; ')}. Your bench gives advice, but only you open your bag: Manage, Watch, Auto powers and Simulate never do. The other side's bench brings potions by its tier and gives them at its skill, every one in This match with its reason.</p>`;
 }
 const wW166RenderHelp = renderHelp;
 renderHelp = function () {

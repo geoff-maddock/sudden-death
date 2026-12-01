@@ -149,10 +149,10 @@ function scStep(dt) {
     if (p.off) return;
     if (scIsGk(p)) return scKeeper(p, i, dt);
     if (p.act === 'slide' || p.stun > 0) { p.vx *= 1 - Math.min(1, dt * 3); p.vy *= 1 - Math.min(1, dt * 3); return scGlide(p, dt); }
-    const tg = scYoursNow(i) ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, tg[2]);
+    const mine = scYoursNow(i), tg = mine ? scSteerAim(p, i) : scAim(p, i); scMove(p, i, tg[0], tg[1], dt, G.ground && !mine ? (tg[2] || 1) * scGndCap(p, i) : tg[2]);
   });
   scSeparate();
-  scTackles(); scSpStep(); scTmStep(dt); if (G.powers) scPowersStep(dt);
+  scTackles(); scSpStep(); scTmStep(dt); if (G.powers) scPowersStep(dt); if (G.ground) scGndStep(dt);
   if (GD.ph !== 'live') return;
   scBall(dt);
   if (GD.ph === 'live') G.possT[G.poss] += dt;
@@ -297,10 +297,12 @@ function scTackle(di, ci, kind, dist, behind) {
   const gd = scFxP(c, 'guard'), pw = gd <= -1 ? 0 : clamp((kind === 'slide' ? SC_TACKLE.slide - (dist - SC_TACKLE.reach) * .12 : SC_TACKLE.stand) + (d.r.tackle - c.r.touch) * SC_TACKLE.k - (behind ? .08 : 0) + scFxP(d, 'tk') + gd, gd < 0 ? .01 : .06, .82);
   // (in their own box a defender goes in with care: fewer fouls there, so penalties are rare)
   const pf = clamp((kind === 'slide' ? SC_FOULS.slide : SC_FOULS.stand) + (behind ? SC_FOULS.behind : 0) + tired * SC_FOULS.tired - (d.r.tackle - 6) * .008, .01, .6) * (scInBox(d.side, c) ? SC_FOULS.box : 1) * scFxP(d, 'foul');
-  if (kind === 'slide') { d.act = 'slide'; d.actT = .7; d.stun = .6; d.vx = d.vx * .5 + (c.x - d.x) * 2; d.vy = d.vy * .5 + (c.y - d.y) * 2; } else { d.act = 'tackle'; d.actT = .3; }
+  // (a slide on ice goes further than meant, and is more often a foul: 15-ground.js)
+  const ice = kind === 'slide' && !!G.ground && scOnIce(d.x, d.y), go = ice ? SC_GND.slideGo : 1; if (ice) G.ground.tally.iceSlides++;
+  if (kind === 'slide') { d.act = 'slide'; d.actT = .7; d.stun = .6; d.vx = (d.vx * .5 + (c.x - d.x) * 2) * go; d.vy = (d.vy * .5 + (c.y - d.y) * 2) * go; } else { d.act = 'tackle'; d.actT = .3; }
   const won = R() < pw;
   // (a slide that wins the ball cleanly isn't a foul, unless it came from behind; a miss can still take them down)
-  if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf)) return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind);
+  if (R() < (won ? (behind ? pf * .5 : pf * .15) : pf) * (ice ? SC_GND.slideFoul : 1)) { if (ice) G.ground.tally.iceFouls++; return scFoulCall(di, ci, kind === 'slide' ? (behind ? 'behind' : 'slide') : behind ? 'behind' : 'slide', behind); }
   if (!won) { scEv('tacklemiss', d.n, c.n); return; }
   G.stat[d.side][d.ri].tk++; scEv('tackle', d.n, c.n); scSongEv(d.side, 'tackle');
   c.stun = .35 * (1 - scGxN(c, 'knock'));
@@ -348,7 +350,7 @@ function scBall(dt) {
     if (B.z > 0 || B.vz > 0) {
       B.z += B.vz * h; B.vz -= SC_GRAV * h;
       if (B.z <= 0) { B.z = 0; if (Math.abs(B.vz) > 2.5) B.vz = -B.vz * .35; else B.vz = 0; B.vx *= .7; B.vy *= .7; }
-    } else { const v = hyp(B.vx, B.vy), nv = Math.max(0, v - scDrag(v) * h); if (v > 1e-6) { B.vx *= nv / v; B.vy *= nv / v; } }
+    } else { const v = hyp(B.vx, B.vy), nv = G.ground ? scGndRoll2(B.x, B.y, v, h) : Math.max(0, v - scDrag(v) * h); if (v > 1e-6) { B.vx *= nv / v; B.vy *= nv / v; } }
     // (a pass that has all but stopped is anybody's ball)
     if (B.k === 'pass' && B.z <= 0 && B.vz === 0 && hyp(B.vx, B.vy) < 3) { B.k = 'loose'; B.to = -1; B.tried = []; }
     if (scBallOut()) return;
@@ -486,7 +488,8 @@ function scPassTo(h, j, kind, tx, ty, o) {
     const T = clamp(.55 + d / 26, .7, 2.5) * (O.flat || 1), hv = d * (1 + gauss() * .05) / T;
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * hv, vy: Math.sin(a) * hv, z: .2, vz: SC_GRAV * T / 2, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: !!O.cross, sp: O.sp || '' });
   } else {
-    const V = scPassV(d) * (kind === 'through' ? 1.05 : 1);
+    // (in snow a Knight and up, and you, hit it harder for the drifts in its way: 15-ground.js)
+    const V = (G.ground ? scGndPassV(h, d, tx, ty) : scPassV(d)) * (kind === 'through' ? 1.05 : 1);
     Object.assign(B, { st: 'free', h: -1, vx: Math.cos(a) * V, vy: Math.sin(a) * V, z: 0, vz: 0, k: 'pass', from: h, to: j, tx, ty, go: 0, tried: [], shot: null, skip: h, head: [], cross: false });
   }
   L.last = s; p.act = 'pass'; p.actT = .2; L.carry = null;

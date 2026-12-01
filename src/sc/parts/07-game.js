@@ -51,6 +51,8 @@ function scStart(opts) {
   GD.autoPow = o.autoPow !== false; scPowersStart(o.powers);
   // (the bags: 14-kit.js; none unless given)
   GD.potUsed = [false, false]; scKitStart(o.bags);
+  // (the Pitch's own ways: 15-ground.js; none unless asked)
+  scGndStart(o.ground);
   scInputClear();
   const S = scSetSpots(G.restart);
   L.pl.forEach((p, i) => { [p.x, p.y] = S.to[i]; });
@@ -299,6 +301,8 @@ function scPeriodOver() {
   }
   for (const p of L.pl) p.sta = Math.min(1, p.sta + SC_STA.ht);
   GD.msg = r === 'half' ? `Half time: ${G.teams[0].name} ${G.score[0]}, ${G.teams[1].name} ${G.score[1]}.` : `Level at ${G.score[0]}-${G.score[1]} at full time. Extra time: the next goal wins.`;
+  // (Sister Hogline rolls the pitch: the drifts go)
+  if (G.ground) { scGndRoll(); GD.msg += ` ${G.ground.said}`; }
   GD.big = { k: r === 'half' ? 'half' : 'et' };
   GD.potUsed = [false, false]; scTacWhistle(); scGo('break'); scCpuSubs(); scCpuPotion(); scSubOffer(); scCommit('break'); return true;
 }
@@ -313,7 +317,7 @@ function scSummary() {
   const c = a => a.slice();
   return { score: (G.over ? G.over.score : G.score).slice(), played: G.over && G.over.played ? G.over.played.slice() : null, teams: G.teams.map(t => t.name), skill: G.skill.slice(), win: G.over ? G.over.win : null, by: G.over ? G.over.by : null, so: G.over && G.over.so ? G.over.so.slice() : null,
     et: G.half === 3 || !!G.so, mins: G.mins, shots: c(G.shots), sot: c(G.sot), saves: c(G.saves), blocks: c(G.blocks), fouls: c(G.fouls), yellow: c(G.cards.y), red: c(G.cards.r), y2: c(G.cards.y2),
-    subs: c(G.subs), tac: c(G.tac), pots: (G.pots || []).map(e => Object.assign({}, e)), powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
+    subs: c(G.subs), tac: c(G.tac), pots: (G.pots || []).map(e => Object.assign({}, e)), ground: G.ground ? JSON.parse(JSON.stringify(G.ground.tally)) : null, powers: !!G.powers, casts: (G.casts || []).map(e => Object.assign({}, e)), ultUsed: G.ultUsed ? c(G.ultUsed) : [false, false], flow: G.flow ? G.flow.map(v => Math.round(v * 10) / 10) : [0, 0], song: G.song ? c(G.song) : [0, 0], tacLog: G.tacLog.map(e => Object.assign({}, e)), habit: JSON.parse(JSON.stringify(G.habit)), read: JSON.parse(JSON.stringify(G.read)),
     line: G.tm.map(m => m.ln ? Math.round(m.line / m.ln * 10) / 10 : null), pressD: G.tm.map(m => m.pn ? Math.round(m.press / m.pn * 10) / 10 : null), longShare: G.passTry.map((n, s) => n ? Math.round(G.longP[s] / n * 1000) / 1000 : 0),
     sp: G.spLog.map(e => ({ k: e.k, side: e.side, pick: e.pick, goal: e.goal, shot: e.shot, kept: e.kept })),
     // (the box: everyone who played for each side, by roster index, on now or come off)

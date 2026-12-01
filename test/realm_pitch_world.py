@@ -184,8 +184,8 @@ async def main():
         await pg.evaluate("wLeavePitch()")
         # (her greeting and her JOB lead to MATCH and SNOW; SNOW says only what's true now)
         hg = await pg.evaluate("(() => { const H = DB.chars.gf_sheet; return { greet: H.greet, job: H.topics.job && H.topics.job.t, snow: H.topics.snow.t }; })()")
-        check(all(w in hg['greet'] for w in ('MATCH', 'SNOW')) and hg['job'] and all(w in hg['job'] for w in ('MATCH', 'SNOW')) and 'slow' not in hg['snow'],
-              "Halla's greeting and her JOB lead to her MATCH and SNOW topics; SNOW claims nothing the pitch doesn't do yet", hg)
+        check(all(w in hg['greet'] for w in ('MATCH', 'SNOW')) and hg['job'] and all(w in hg['job'] for w in ('MATCH', 'SNOW')) and 'drift' in hg['snow'],
+              "Halla's greeting and her JOB lead to her MATCH and SNOW topics; SNOW tells what the snow does now", hg)
         # (after Resume she cheers only a new goal, never an old one again)
         hr = await pg.evaluate("""(() => { WG.dayAbs++; wStartPitch({ club: 'local', how: 'manage' }); wSC.pause(true); __run(99999, 200); wSC.goal(0, {}); wSC.onPhase('dead'); const said = WSC.halla.length;
           wPitchLeaveGame(); wResumePitch(); wSC.pause(true); wSC.onPhase('dead'); const again = WSC.halla.length, bank = document.getElementById('wPitchBank').hidden;

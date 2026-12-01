@@ -48,6 +48,7 @@ function scDraw(c) {
   c.save(); c.beginPath(); c.rect(0, 64, 960, 536); c.clip();
   c.translate(-SCC.left * SCC.k, SC_CAM.top - SCC.top * SCC.k); c.scale(SCC.k, SCC.k);
   scDrawBack(c, dens);
+  if (G.ground) scDrawGround(c);
   scDrawSmoke(c);
   scDrawGoal(c, 0, true); scDrawGoal(c, 1, true);
   scDrawRuns(c);
@@ -59,6 +60,7 @@ function scDraw(c) {
   scDrawBig(c);
   scDrawHud(c);
   scDrawPowers(c);
+  if (G.ground) scDrawSnow(c);
   scDrawMsg(c);
 }
 // what never moves (the sky, the pines, the abbey, the snow and the chalk) is drawn once into a canvas of its own
@@ -70,6 +72,37 @@ function scDrawBack(c, dens) {
     SCT.bg = cv; SCT.bgKey = key;
   }
   c.drawImage(SCT.bg, 0, 0, 960, 600);
+}
+// the Pitch's ways (15-ground.js): the snow lying, the drifts as soft white banks, the ice as a pale blue sheen
+function scDrawGround(c) {
+  const D = G.ground;
+  c.save();
+  if (D.lay > .02) { scPitchPath(c, 0); c.fillStyle = `rgba(255,255,255,${Math.min(.35, D.lay * .35)})`; c.fill(); }
+  for (const z of D.ice) {
+    if (z.g < .05) continue;
+    const s = scScr(z.x, z.y), on = z.g >= SC_GND.iceAt, rx = z.r * SC_PX * s.k, ry = z.r * SC_PY;
+    c.fillStyle = on ? `rgba(150,205,240,${.3 + .35 * Math.min(1, z.g)})` : `rgba(170,210,235,${z.g * .5})`;
+    c.beginPath(); c.ellipse(s.x, s.y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    if (on) { c.strokeStyle = 'rgba(235,250,255,.8)'; c.lineWidth = 1.2; c.beginPath(); c.ellipse(s.x - rx * .2, s.y - ry * .25, rx * .45, ry * .25, -.3, 0, Math.PI); c.stroke(); }
+  }
+  for (const z of D.drift) {
+    if (z.d < .03) continue;
+    const s = scScr(z.x, z.y), rx = z.rx * SC_PX * s.k, ry = z.ry * SC_PY;
+    for (const [m, a] of [[1.25, .35], [1, 1]]) { c.fillStyle = `rgba(255,255,255,${(.2 + .65 * z.d) * a})`; c.beginPath(); c.ellipse(s.x, s.y - ry * .15 * z.d, rx * m, ry * m * (.6 + .5 * z.d), 0, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = `rgba(150,175,195,${.25 * z.d})`; c.lineWidth = 1; c.beginPath(); c.ellipse(s.x, s.y + ry * .2, rx, ry * .5, 0, 0, Math.PI); c.stroke();
+  }
+  c.restore();
+}
+// the snow falling over the pitch, as heavy as it is, and a panel naming it
+function scDrawSnow(c) {
+  const D = G.ground, n = Math.round(D.fall * 160);
+  c.save(); c.fillStyle = 'rgba(255,255,255,.85)';
+  for (let i = 0; i < n; i++) { const a = (i * 97.13) % 1, b = (i * 57.31) % 1, x = ((a * 960 + Math.sin(SCT.t * .8 + i) * 18) % 960 + 960) % 960, y = 64 + ((b * 536 + SCT.t * (40 + (i % 5) * 12)) % 536); c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * .6, 0, Math.PI * 2); c.fill(); }
+  const ice = D.ice.filter(z => z.g >= SC_GND.iceAt).length, w = `${scSnowWord()[0].toUpperCase()}${scSnowWord().slice(1)}${ice ? ` · ice: ${ice} patch${ice > 1 ? 'es' : ''}` : ''}`;
+  c.font = `700 12px ${SC_FONT}`; const tw = c.measureText(w).width + 16;
+  rr(c, 480 - tw / 2, 70, tw, 18, 9); c.fillStyle = 'rgba(13,9,7,.75)'; c.fill();
+  txt(c, w, 480, 83, `700 12px ${SC_FONT}`, D.fall > .5 ? '#ffffff' : '#cfe6f5', 'center');
+  c.restore();
 }
 function scDrawBank(c) {
   const sky = c.createLinearGradient(0, 64, 0, 170); sky.addColorStop(0, '#1b2a3a'); sky.addColorStop(1, '#5a7488');
