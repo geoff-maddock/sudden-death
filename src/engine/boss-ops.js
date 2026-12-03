@@ -11,11 +11,13 @@ function bossPhaseCheck(e) {
     if (!e.dead && B.phase === 'player') chooseIntent(e); // it changes its plan straight away
   }
 }
+// what a boss's cleanse shakes off (the tooltip names them from ST, ui/fight/screen.js)
+const BOSS_CLEANSE = ['weak', 'vuln', 'psn', 'burn', 'stun'];
 function bossOp(e, op) {
   const P = B.P;
   switch (op[0]) {
     case 'stripblock': if (P.block) { fx({ k: 'num', p: 1, t: `Block wiped (${P.block})`, col: '#9fd2ff' }); log(`${e.n} wipes away your ${P.block} Block.`, 'bad'); } P.block = 0; break;
-    case 'cleanse': for (const k of ['weak', 'vuln', 'psn', 'burn', 'stun']) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
+    case 'cleanse': for (const k of BOSS_CLEANSE) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
     case 'dispel': { const pool = ['ritual', 'plate', 'barricade', 'haunt', 'kindle', 'nightgame', 'trollblood', 'spin', 'tempest', 'necro', 'basilisk', 'coldsnap', 'pads', 'helmet', 'shoulder', 'luckybat', 'sweat', 'ward', 'thorns'].filter(k => sv(P, k) > 0); const gone = shuffle(pool).slice(0, op[1]); for (const k of gone) delete P.st[k]; if (gone.length) { log(`Unmade: ${gone.map(k => ST[k].n).join(', ')}.`, 'bad'); fx({ k: 'num', p: 1, t: `Unmade: ${gone.map(k => ST[k].n).join(', ')}`, col: '#b494ff' }); } break; }
     case 'charge': addSt(e, 'charge', 1); break;
     case 'land': delete e.st.air; delete e.st.charge; break;

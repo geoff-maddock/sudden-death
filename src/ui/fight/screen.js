@@ -13,12 +13,17 @@ function intentDesc(e) {
   const m = ENEMIES[e.id].moves[e.intent]; if (!m || e.disguised) return 'Just sitting there. Being a chest.';
   return (e.plan || planOps(e)).map(op => {
     switch (op[0]) {
-      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : ''}`;
+      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : op[3] === 'pierce' ? ', straight through your Block' : ''}`;
       case 'b': return `gain ${op[1]} Block`; case 'ba': return `give every ally ${op[1]} Block`;
       case 's': return `gain ${op[2]} ${ST[op[1]].n}`; case 'sa': return `give every ally ${op[2]} ${ST[op[1]].n}`;
       case 'p': return `give you ${op[2]} ${ST[op[1]].n}`; case 'add': return `shuffle ${op[2]} ${CARDS[op[1]].n} into your ${op[3] === 'draw' ? 'draw' : 'discard'} pile`;
       case 'steal': return `steal up to ${op[1]} gold`; case 'flee': return 'run for home with your gold'; case 'summon': return 'call a Bone Lineman onto the field';
       case 'engulf': return `swallow ${op[1]} of your cards until it falls`; case 'heal': return `heal ${op[1]}`;
+      // the bosses' own moves (engine/boss-ops.js)
+      case 'stripblock': return 'wipe away all your Block'; case 'cleanse': { const n = BOSS_CLEANSE.map(k => ST[k].n); return `shake off its ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; }
+      case 'dispel': return `undo ${op[1] > 1 ? `${op[1]} of your Powers` : 'one of your Powers'}`; case 'charge': return 'wind up for something big';
+      case 'land': return 'come back down'; case 'sacrifice': return `eat one of its own side, healing ${op[1]} and gaining ${op[2]} Strength`;
+      case 'stealbest': return 'steal the best card in your deck until you beat it'; case 'mirrorstr': return 'copy your Strength';
     }
     return '';
   }).filter(Boolean).join(', then ');

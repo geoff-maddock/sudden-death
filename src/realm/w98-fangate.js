@@ -1,7 +1,8 @@
 /* w98: what a following does in the card game (issue #79, phase 2): the gate and the away end. Loads after
    w97-following.js; changes earlier parts only by reassignment (saved originals carry the wW98 prefix).
 
-   The gate (a few regulars, 100 fans): at every card match at a ground (a Friendly, a Challenge, a league fixture) your
+   The gate (a few regulars, 100 fans): at every card match at a ground (a Friendly, a Challenge; a league fixture only
+   on w24's card path, which players no longer reach: each ground's fixture is in its own engine) your
    fans pay in: 1 gold for every W_FANS.per fans, up to W_FANS.cap a match, half as much again once you have a
    travelling army (W_FANS.big), doubled where the match is at home. Win or lose. It is on top of the ground's own gate (w36), which a win
    takes.

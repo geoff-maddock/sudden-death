@@ -1,10 +1,17 @@
 # Realm: build dist/realm.html, build every map, and assert the ported world data is sound
 # (worldProblems, dungeonProblems, wAudit, maps for every location, NPC kinds, region sports, no page errors).
+# Asserts; exits nonzero on failure.
 import asyncio, json, sys, subprocess
 import os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 from paths import REALM_URL, REALM_BUILD
 from playwright.async_api import async_playwright
+
+FAILS = []
+def check(ok, what, detail=None):
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:600]))
+    if not ok: FAILS.append(what)
+    return ok
 
 CHECK = r'''() => {
   const out = {};
@@ -49,15 +56,20 @@ async def main():
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: errs.append('console:' + m.text) if m.type == 'error' else None)
         await pg.goto(REALM_URL)
-        await pg.wait_for_timeout(1200)
+        # (the title up, the fonts in and two frames drawn: boot's own errors, the title's frame and fonts-loaded among them, are caught)
+        await pg.wait_for_function("typeof UI !== 'undefined' && UI.screen === 'title' && !!document.getElementById('bNew')")
+        await pg.evaluate("document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))")
         r = await pg.evaluate(CHECK)
         await b.close()
     print('maps:', ' '.join(r['maps']))
-    bad = {k: r[k] for k in ('world', 'dungeons', 'audit', 'other', 'sdErrs') if r[k]}
-    if errs: bad['pageErrors'] = errs
-    if bad:
-        print('FAIL', json.dumps(bad, indent=1))
-        sys.exit(1)
-    print('ok: worldProblems, dungeonProblems, wAudit and map/NPC/region checks all clean;', len(r['maps']), 'maps')
+    check(len(r['maps']) > 0, f"every map builds ({len(r['maps'])} maps)")
+    check(not r['world'], 'the world has no problems (worldProblems)', r['world'])
+    check(not r['dungeons'], 'no dungeon has problems (dungeonProblems)', r['dungeons'])
+    check(not r['audit'], 'the realm audit is clean (wAudit)', r['audit'])
+    check(not r['other'], 'every place has its map, every map its grid, spawn, tiles and people, every region its sports and kinds, and the world builds the same twice', r['other'])
+    check(not r['sdErrs'], "no errors caught by the game's own handler (window.__sdErrs)", r['sdErrs'])
+    check(not errs, 'no page errors', errs[:10])
+    print('errors:', FAILS)
+    sys.exit(1 if FAILS else 0)
 
 asyncio.run(main())

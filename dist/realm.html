@@ -3631,11 +3631,13 @@ function bossPhaseCheck(e) {
     if (!e.dead && B.phase === 'player') chooseIntent(e); // it changes its plan straight away
   }
 }
+// what a boss's cleanse shakes off (the tooltip names them from ST, ui/fight/screen.js)
+const BOSS_CLEANSE = ['weak', 'vuln', 'psn', 'burn', 'stun'];
 function bossOp(e, op) {
   const P = B.P;
   switch (op[0]) {
     case 'stripblock': if (P.block) { fx({ k: 'num', p: 1, t: `Block wiped (${P.block})`, col: '#9fd2ff' }); log(`${e.n} wipes away your ${P.block} Block.`, 'bad'); } P.block = 0; break;
-    case 'cleanse': for (const k of ['weak', 'vuln', 'psn', 'burn', 'stun']) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
+    case 'cleanse': for (const k of BOSS_CLEANSE) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
     case 'dispel': { const pool = ['ritual', 'plate', 'barricade', 'haunt', 'kindle', 'nightgame', 'trollblood', 'spin', 'tempest', 'necro', 'basilisk', 'coldsnap', 'pads', 'helmet', 'shoulder', 'luckybat', 'sweat', 'ward', 'thorns'].filter(k => sv(P, k) > 0); const gone = shuffle(pool).slice(0, op[1]); for (const k of gone) delete P.st[k]; if (gone.length) { log(`Unmade: ${gone.map(k => ST[k].n).join(', ')}.`, 'bad'); fx({ k: 'num', p: 1, t: `Unmade: ${gone.map(k => ST[k].n).join(', ')}`, col: '#b494ff' }); } break; }
     case 'charge': addSt(e, 'charge', 1); break;
     case 'land': delete e.st.air; delete e.st.charge; break;
@@ -4068,7 +4070,7 @@ const foeHurt = () => alive().slice().sort((a, b) => (b.max - b.hp) - (a.max - a
 // a rival pet's hit: plain damage, not an attack (no gear, Spikes, Seeing Red or score is set off by it, nor your
 // pet's answers to an attack), though a big one spooks your pet as any big hit does
 const foeHit = n => { const t = hurtPlayer(n, null, { plain: 1 }); petSpook(t); return t; };
-// its debuff: Weak and Vulnerable laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
+// its debuff: Weak and Exposed laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
 // so they get that turn back
 const foeDeb = (k, n) => debuffP(k, n + ((k === 'weak' || k === 'vuln') && B.foePet && B.foePet.atEnd ? 1 : 0));
 const FOE_PETS = {
@@ -4079,11 +4081,11 @@ const FOE_PETS = {
   wisp: { n: 'Will-o\'-Wisp', from: 'will-o\'-wisp', el: 'aether', club: 'mirewood',
     trait: { d: 'You start each match Weak 1.', on: { fightStart: () => foeDeb('weak', 1) } },
     power: { d: 'At the end of each of your turns, it mends their most hurt player by 3.', on: { turnEnd: () => { const e = foeHurt(); if (e && e.hp < e.max) { const h = Math.min(3, e.max - e.hp); e.hp += h; foeSay(`mends ${e.n} by ${h}.`); } } } },
-    trick: { n: 'Lure', d: 'You are Vulnerable 2, and have 1 less Stamina next turn.', when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
+    trick: { n: 'Lure', d: `You are ${ST.vuln.n} 2, and have 1 less Stamina next turn.`, when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
   shrieker: { n: 'Shrieker Sprout', from: 'shrieker', el: 'bloom', club: 'gallowmere',
     trait: { d: 'Every one of their players starts with 4 Block.', on: { fightStart: () => { for (const e of alive()) blockE(e, 4); } } },
     power: { d: 'The fourth card you play in a turn sets it off: you are Weak 1.', on: { cardPlayed: (c, p) => { if (B.cardsThisTurn === 4 && !p.t.shriek) { p.t.shriek = 1; foeSay('SHRIEKS.'); foeDeb('weak', 1); } } } },
-    trick: { n: 'Wail', d: 'You are Weak 2 and Vulnerable 2, and your pet is spooked.', when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
+    trick: { n: 'Wail', d: `You are ${ST.weak.n} 2 and ${ST.vuln.n} 2, and your pet is spooked.`, when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
   basilisk: { n: 'Basilisk Hatchling', from: 'basilisk', el: 'rime', club: 'cragspire',
     trait: { d: 'As each of your turns begins, their players gain 2 Block.', on: { turnStart: () => { for (const e of alive()) blockE(e, 2); } } },
     power: { d: 'Its first glare each match: you have 1 less Stamina next turn.', on: { turnEnd: (a, p) => { if (!p.f.glare && B.turn >= 2) { p.f.glare = 1; foeSay('glares.'); debuffP('drained', 1); } } } },
@@ -5556,12 +5558,17 @@ function intentDesc(e) {
   const m = ENEMIES[e.id].moves[e.intent]; if (!m || e.disguised) return 'Just sitting there. Being a chest.';
   return (e.plan || planOps(e)).map(op => {
     switch (op[0]) {
-      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : ''}`;
+      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : op[3] === 'pierce' ? ', straight through your Block' : ''}`;
       case 'b': return `gain ${op[1]} Block`; case 'ba': return `give every ally ${op[1]} Block`;
       case 's': return `gain ${op[2]} ${ST[op[1]].n}`; case 'sa': return `give every ally ${op[2]} ${ST[op[1]].n}`;
       case 'p': return `give you ${op[2]} ${ST[op[1]].n}`; case 'add': return `shuffle ${op[2]} ${CARDS[op[1]].n} into your ${op[3] === 'draw' ? 'draw' : 'discard'} pile`;
       case 'steal': return `steal up to ${op[1]} gold`; case 'flee': return 'run for home with your gold'; case 'summon': return 'call a Bone Lineman onto the field';
       case 'engulf': return `swallow ${op[1]} of your cards until it falls`; case 'heal': return `heal ${op[1]}`;
+      // the bosses' own moves (engine/boss-ops.js)
+      case 'stripblock': return 'wipe away all your Block'; case 'cleanse': { const n = BOSS_CLEANSE.map(k => ST[k].n); return `shake off its ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; }
+      case 'dispel': return `undo ${op[1] > 1 ? `${op[1]} of your Powers` : 'one of your Powers'}`; case 'charge': return 'wind up for something big';
+      case 'land': return 'come back down'; case 'sacrifice': return `eat one of its own side, healing ${op[1]} and gaining ${op[2]} Strength`;
+      case 'stealbest': return 'steal the best card in your deck until you beat it'; case 'mirrorstr': return 'copy your Strength';
     }
     return '';
   }).filter(Boolean).join(', then ');
@@ -56466,6 +56473,14 @@ WOBJ['!'] = (c, P, r, e) => {
    goes on your row of the table, the head to head, and the league's results; a win against a rival can bring a bid
    (w18), and the crowd adds W_FIX.fans fans. Miss it and it is postponed: no result.
 
+   The card match is no longer what players get (issue #124). Since soccer (#122) every ground but the Ballpark has an
+   engine of its own, and each engine's part takes this card's League fixture row over and plays the fixture in its
+   own game (W_GFIX w46, W_BFIX w54, W_BKFIX w84, W_HKFIX w95, W_LKFIX w110, W_LNFIX w120, W_CRFIX w129, W_JTFIX w150,
+   W_SCFIX w169); your fixture is never drawn at the Ballpark (wFixGround(a, true)). The card-match path here is kept
+   all the same, and must keep working, because a save made mid-fight in an older card fixture finishes through
+   W_ON_END.ground below. The realm bot can play it too, when asked (test/realm_lab.js with { grounds: true,
+   groundMode: 'fixture' }, straight through wStartGrd(id, 'fixture')); nothing runs it that way today. test/realm_fixtures.py tests it at the Pitch with soccer's row switched off (W_SCFIX.g = null).
+
    The crowd. The fans at the grounds greet you by your place in the table, and the pre-game card at a ground says
    how the crowd takes you there.
 
@@ -56673,10 +56688,15 @@ wRunAct = function (act, id) {
 
 /* ---------- How to play ---------- */
 const wW24RenderHelp = renderHelp;
+// each ground's own game, in words, for How to play ('football at the Ash Bowl, ... and soccer at the Hoarfrost Pitch')
+function wFixGames() {
+  const L = W_GRDS.filter(g => g.sport !== 'baseball').map(g => `${SPORT_NAME[g.sport].toLowerCase()} at ${g.name.replace(/^The /, 'the ')}`);
+  return L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1] : L.join('');
+}
 renderHelp = function () {
   wW24RenderHelp();
   const h = $('wHelpGrdPlay') || $('wHelp'); if (!h || $('wHelpFixtures')) return;
-  h.insertAdjacentHTML(h.id === 'wHelp' ? 'beforeend' : 'afterend', `<p class="hint" id="wHelpFixtures"><b>League fixtures.</b> Every league round is drawn up in advance, and the clubs play at the grounds: each game at one of the home side's two grounds, and the result goes on that ground's scoreboard. You have a fixture every round too, away at your opponent's city. Go there by the round day and ask the groundskeeper for a GAME. It is a hard match in the ground's sport, and the squad rule holds. A win is two points on the table and ${W_FIX.fans} fans; miss it and it is postponed. Ask a groundskeeper about FIXTURES, or an innkeeper for the TABLE. The fans at the grounds know where you stand.</p>`);
+  h.insertAdjacentHTML(h.id === 'wHelp' ? 'beforeend' : 'afterend', `<p class="hint" id="wHelpFixtures"><b>League fixtures.</b> Every league round is drawn up in advance, and the clubs play at the grounds: each game at one of the home side's two grounds, and the result goes on that ground's scoreboard. You have a fixture every round too, away at your opponent's city. Go there by the round day and ask the groundskeeper for a GAME. It is played in that ground's own game, against that club: ${wFixGames()} (never baseball: your fixture is never at the Ballpark). A win is two points on the table and ${W_FIX.fans} fans; miss it and it is postponed. Ask a groundskeeper about FIXTURES, or an innkeeper for the TABLE. The fans at the grounds know where you stand.</p>`);
 };
 /* w25: home grounds move to the sports grounds (issue #6, phase 6). Loads after w24-fixtures.js; changes earlier parts
    only by reassignment (saved originals carry the wW25 prefix).
@@ -57363,16 +57383,16 @@ const W_CAPTAIN = {
   minotaur: { n: 'Stampede', d: '4 damage to every enemy at kickoff.', on: { fightStart: () => { for (const e of alive()) hurtEnemy(e, 4, { raw: true }); } } },
   troll:    { n: 'Thick Hide', d: 'Heal 1 HP at the end of every turn.', on: { turnEndHeal: () => healP(1) } },
   golem:    { n: 'Bedrock', d: '1 Dexterity at kickoff.', on: { fightStart: () => addSt(B.P, 'dex', 1) } },
-  harpy:    { n: 'Shriek', d: 'Every enemy starts Vulnerable for a turn.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
+  harpy:    { n: 'Shriek', d: `Every enemy starts ${ST.vuln.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'vuln', 1); } } },
   elf:      { n: 'Light Feet', d: '4 Block at the start of each of the first three turns.', on: { turnStart: () => { if (B.turn <= 3) B.P.block += 4; } } },
   wraith:   { n: 'Dread', d: 'The toughest enemy starts Weak for two turns.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e) addSt(e, 'weak', 2); } } },
   vampire:  { n: 'Bloodthirst', d: 'Heal 3 HP whenever an enemy falls.', on: { enemyFalls: () => healP(3) } },
-  lich:     { n: 'Rot', d: 'Every enemy starts with 3 Poison.', on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
+  lich:     { n: 'Rot', d: `Every enemy starts with 3 ${ST.psn.n}.`, on: { fightStart: () => { for (const e of alive()) addSt(e, 'psn', 3); } } },
   zombie:   { n: 'Shamble', d: '2 Strength at the start of turn 3.', on: { turnStart: () => { if (B.turn === 3) addSt(B.P, 'str', 2); } } },
   gorgon:   { n: 'Stone Gaze', d: 'The toughest enemy starts Stunned: it loses its first turn.', on: { fightStart: () => { const e = alive().slice().sort((a, b) => b.hp - a.hp)[0]; if (e && !isBoss(e)) addSt(e, 'stun', 1); } } },
-  spider:   { n: 'Web', d: 'Every enemy starts with 1 Poison and Weak for a turn.', on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
+  spider:   { n: 'Web', d: `Every enemy starts with 1 ${ST.psn.n} and ${ST.weak.n} for a turn.`, on: { fightStart: () => { for (const e of alive()) { addSt(e, 'psn', 1); addSt(e, 'weak', 1); } } } },
   skeleton: { n: 'Bone Armour', d: '2 Block at the start of every turn.', on: { turnStart: () => { B.P.block += 2; } } },
-  witch:    { n: 'Hex', d: 'One enemy starts Vulnerable for two turns.', on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
+  witch:    { n: 'Hex', d: `One enemy starts ${ST.vuln.n} for two turns.`, on: { fightStart: () => { const e = pick(alive()); if (e) addSt(e, 'vuln', 2); } } },
 };
 const W_CAPT = { off: false };
 
@@ -57452,7 +57472,7 @@ const wW29RenderHelp = renderHelp;
 renderHelp = function () {
   wW29RenderHelp();
   const sec = $('wHelpTeam'); if (!sec || $('wHelpCaptain')) return;
-  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 Poison on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
+  sec.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpCaptain"><b>The captain.</b> Name one starter captain on the Team screen (the Captain button; the armband shows as C). While the captain starts, their kind gives the team a bonus in every match: a dwarf's Shield Wall is 8 Block at kickoff, a lich's Rot is 3 ${ST.psn.n} on every enemy, a goblin's Pickpocket is 6 gold more after each win. The button says what each player's would be. A captain on the bench gives nothing.</p>`);
 };
 /* w30: weather (epic 2, phase 7). Loads after w29-captain.js; changes earlier parts only by reassignment (saved
    originals carry the wW30 prefix).
@@ -67604,7 +67624,8 @@ renderHelp = function () {
 /* w98: what a following does in the card game (issue #79, phase 2): the gate and the away end. Loads after
    w97-following.js; changes earlier parts only by reassignment (saved originals carry the wW98 prefix).
 
-   The gate (a few regulars, 100 fans): at every card match at a ground (a Friendly, a Challenge, a league fixture) your
+   The gate (a few regulars, 100 fans): at every card match at a ground (a Friendly, a Challenge; a league fixture only
+   on w24's card path, which players no longer reach: each ground's fixture is in its own engine) your
    fans pay in: 1 gold for every W_FANS.per fans, up to W_FANS.cap a match, half as much again once you have a
    travelling army (W_FANS.big), doubled where the match is at home. Win or lose. It is on top of the ground's own gate (w36), which a win
    takes.

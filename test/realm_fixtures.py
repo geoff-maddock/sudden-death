@@ -4,8 +4,11 @@
 # (the keeper's GAME card): a rival match in the ground's sport against that club, which goes on the table, the
 # results and the head to head, and the crowd adds fans. The fans greet you by your place in the table; the keepers
 # post the FIXTURES; the save keeps the draw; How to play says so; the audit is clean.
-# (A fixture at the Ash Bowl or the Anvil Ring is moved to another ground here: those are tested in their engines' own
-# checks, realm_gridiron_cup.py and realm_ring_cup.py.)
+# Your fixture here is w24's card match, the path players no longer reach: every ground but the Ballpark plays its
+# fixture in its own engine (each tested in that engine's own check, named below), and yours is never at the Ballpark.
+# The path is kept because an older save made mid-fight in a card fixture finishes through it (and the realm bot can play
+# it when asked: test/realm_lab.js with grounds and groundMode 'fixture'), so it is tested at the Hoarfrost Pitch with
+# soccer's own fixture row switched off.
 # Asserts; exits nonzero on failure. Screenshots: /tmp/realm-fixtures-*.png.
 import asyncio, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -83,8 +86,9 @@ async def main():
         # test/realm_court_cup.py, one at the Pond Rink a hockey game, in test/realm_rink_kettle.py, and one at Mossgate
         # Links a golf match, in test/realm_links_cup.py, and one at the Tilting Lists a jousting match, in
         # test/realm_lists_game.py, and one at the Hoarfrost Pitch a soccer match, in test/realm_pitch_cup.py; each has its own engine and its own card)
-        # Since soccer (#122) every ground but the Ballpark has its own engine, so the card match's fixture is tested at the
-        # Hoarfrost Pitch with soccer's own fixture row turned off for this page (W_SCFIX.g), leaving the card game's row.
+        # Since soccer (#122) every ground but the Ballpark has its own engine, so players never get the card match's
+        # fixture; it is kept for older mid-fight saves (w24's header), and tested here at the Hoarfrost
+        # Pitch with soccer's own fixture row turned off for this page (W_SCFIX.g), leaving the card game's row.
         OWN = "['g_bowl', 'g_ring', 'g_court', 'g_rink', 'g_links', 'g_lanes', 'g_shed', 'g_lists']"
         await pg.evaluate("W_SCFIX.g = null")
         mine = await pg.evaluate(f"""(() => {{ const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me'), own = {OWN};
@@ -138,6 +142,10 @@ async def main():
         check(await pg.evaluate("JSON.stringify(wLeague().next)") == nx, 'the save keeps the draw')
         help_ = await pg.evaluate("(() => { renderHelp(); const h = document.getElementById('wHelpFixtures'); return h ? h.textContent : ''; })()")
         check('League fixtures' in help_, 'How to play explains the fixtures', help_)
+        # (what players get: each ground's fixture in that ground's own game, never a card match, never at the Ballpark)
+        gs = await pg.evaluate("W_GRDS.filter(g => g.sport !== 'baseball').map(g => [g.name, SPORT_NAME[g.sport].toLowerCase()])")
+        miss = [n for n, sp in gs if f'{sp} at ' + (('the ' + n[4:]) if n.startswith('The ') else n) not in help_]
+        check(not miss and 'own game' in help_ and 'never at the Ballpark' in help_ and 'card match' not in help_, "How to play says each ground's fixture is played in its own game, naming each (never the Ballpark)", {'missing': miss, 'help': help_[-600:]})
         check(await pg.evaluate("wAudit().length === 0 && worldProblems().length === 0"), 'the audit is clean', await pg.evaluate("wAudit().concat(worldProblems())"))
         check(not errs and await pg.evaluate("window.__sdErrs.length === 0"), 'no page errors or drawing errors', errs + await pg.evaluate("window.__sdErrs"))
         await br.close()

@@ -1,11 +1,19 @@
-import asyncio, os
+import asyncio, json, os, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 from paths import GAME_URL
 from playwright.async_api import async_playwright
-# every trophy that has a hook does what it says, checked one at a time in a lab fight
+# every trophy that has a hook does what it says, checked one at a time in a lab fight, and every trophy in TROPHY_FX
+# (core/hooks.js) is checked here (a new one needs its line). Asserts; exits nonzero on failure.
+
+FAILS = []
+def check(ok, what, detail=None):
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:600]))
+    if not ok: FAILS.append(what)
+    return ok
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(); pg = await b.new_page()
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.add_init_script('window.__SD_LAB = true;')
         await pg.goto(GAME_URL); await pg.add_script_tag(path=ROOT + '/test/lab.js')
         r = await pg.evaluate("""(() => { LAB = true; const res = {};
@@ -40,7 +48,11 @@ async def main():
           chk('foam', () => { B.energy = 9; const t = B.enemies[1]; for (let i = 0; i < 3; i++) B.hand.unshift(mkCard('check')); const before = B.enemies[0].hp + B.enemies[0].block; for (let i = 0; i < 3; i++) playCard(0, t.uid); return B.enemies[0].hp + B.enemies[0].block <= before - 5; });
           chk('sled', () => { B.turn = 2; fire('turnStart'); const a = sv(B.P,'str'); B.turn = 3; fire('turnStart'); return sv(B.P,'str') === a + 2; });
           return res; })()""")
-        bad = {k: v for k, v in r.items() if v != 'ok'}
-        print(len(r), 'trophies checked; problems:', bad or 'none')
+        fx = await pg.evaluate("Object.keys(TROPHY_FX)")
+        check(sorted(fx) == sorted(r), f'every trophy in TROPHY_FX ({len(fx)}) is checked here', {'unchecked': sorted(set(fx) - set(r)), 'not a hook': sorted(set(r) - set(fx))})
+        for k, v in r.items(): check(v == 'ok', f'{k} ({await pg.evaluate("(k) => (RELICS[k] || {}).n || k", k)}) does what it says', v)
+        check(not errs, 'no page errors', errs[:10])
         await b.close()
+    print('errors:', FAILS)
+    sys.exit(1 if FAILS else 0)
 asyncio.run(main())

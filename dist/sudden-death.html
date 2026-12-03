@@ -2962,11 +2962,13 @@ function bossPhaseCheck(e) {
     if (!e.dead && B.phase === 'player') chooseIntent(e); // it changes its plan straight away
   }
 }
+// what a boss's cleanse shakes off (the tooltip names them from ST, ui/fight/screen.js)
+const BOSS_CLEANSE = ['weak', 'vuln', 'psn', 'burn', 'stun'];
 function bossOp(e, op) {
   const P = B.P;
   switch (op[0]) {
     case 'stripblock': if (P.block) { fx({ k: 'num', p: 1, t: `Block wiped (${P.block})`, col: '#9fd2ff' }); log(`${e.n} wipes away your ${P.block} Block.`, 'bad'); } P.block = 0; break;
-    case 'cleanse': for (const k of ['weak', 'vuln', 'psn', 'burn', 'stun']) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
+    case 'cleanse': for (const k of BOSS_CLEANSE) delete e.st[k]; fx({ k: 'say', e: e.uid, t: 'Clean sheet' }); break;
     case 'dispel': { const pool = ['ritual', 'plate', 'barricade', 'haunt', 'kindle', 'nightgame', 'trollblood', 'spin', 'tempest', 'necro', 'basilisk', 'coldsnap', 'pads', 'helmet', 'shoulder', 'luckybat', 'sweat', 'ward', 'thorns'].filter(k => sv(P, k) > 0); const gone = shuffle(pool).slice(0, op[1]); for (const k of gone) delete P.st[k]; if (gone.length) { log(`Unmade: ${gone.map(k => ST[k].n).join(', ')}.`, 'bad'); fx({ k: 'num', p: 1, t: `Unmade: ${gone.map(k => ST[k].n).join(', ')}`, col: '#b494ff' }); } break; }
     case 'charge': addSt(e, 'charge', 1); break;
     case 'land': delete e.st.air; delete e.st.charge; break;
@@ -3399,7 +3401,7 @@ const foeHurt = () => alive().slice().sort((a, b) => (b.max - b.hp) - (a.max - a
 // a rival pet's hit: plain damage, not an attack (no gear, Spikes, Seeing Red or score is set off by it, nor your
 // pet's answers to an attack), though a big one spooks your pet as any big hit does
 const foeHit = n => { const t = hurtPlayer(n, null, { plain: 1 }); petSpook(t); return t; };
-// its debuff: Weak and Vulnerable laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
+// its debuff: Weak and Exposed laid as your turn ends (B.foePet.atEnd, set by foePetOn) would lose a turn at once,
 // so they get that turn back
 const foeDeb = (k, n) => debuffP(k, n + ((k === 'weak' || k === 'vuln') && B.foePet && B.foePet.atEnd ? 1 : 0));
 const FOE_PETS = {
@@ -3410,11 +3412,11 @@ const FOE_PETS = {
   wisp: { n: 'Will-o\'-Wisp', from: 'will-o\'-wisp', el: 'aether', club: 'mirewood',
     trait: { d: 'You start each match Weak 1.', on: { fightStart: () => foeDeb('weak', 1) } },
     power: { d: 'At the end of each of your turns, it mends their most hurt player by 3.', on: { turnEnd: () => { const e = foeHurt(); if (e && e.hp < e.max) { const h = Math.min(3, e.max - e.hp); e.hp += h; foeSay(`mends ${e.n} by ${h}.`); } } } },
-    trick: { n: 'Lure', d: 'You are Vulnerable 2, and have 1 less Stamina next turn.', when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
+    trick: { n: 'Lure', d: `You are ${ST.vuln.n} 2, and have 1 less Stamina next turn.`, when: () => B.turn >= 2, go: () => { foeDeb('vuln', 2); debuffP('drained', 1); } } },
   shrieker: { n: 'Shrieker Sprout', from: 'shrieker', el: 'bloom', club: 'gallowmere',
     trait: { d: 'Every one of their players starts with 4 Block.', on: { fightStart: () => { for (const e of alive()) blockE(e, 4); } } },
     power: { d: 'The fourth card you play in a turn sets it off: you are Weak 1.', on: { cardPlayed: (c, p) => { if (B.cardsThisTurn === 4 && !p.t.shriek) { p.t.shriek = 1; foeSay('SHRIEKS.'); foeDeb('weak', 1); } } } },
-    trick: { n: 'Wail', d: 'You are Weak 2 and Vulnerable 2, and your pet is spooked.', when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
+    trick: { n: 'Wail', d: `You are ${ST.weak.n} 2 and ${ST.vuln.n} 2, and your pet is spooked.`, when: () => B.turn <= 2, go: () => { foeDeb('weak', 2); foeDeb('vuln', 2); foeSpook(); } } },
   basilisk: { n: 'Basilisk Hatchling', from: 'basilisk', el: 'rime', club: 'cragspire',
     trait: { d: 'As each of your turns begins, their players gain 2 Block.', on: { turnStart: () => { for (const e of alive()) blockE(e, 2); } } },
     power: { d: 'Its first glare each match: you have 1 less Stamina next turn.', on: { turnEnd: (a, p) => { if (!p.f.glare && B.turn >= 2) { p.f.glare = 1; foeSay('glares.'); debuffP('drained', 1); } } } },
@@ -4887,12 +4889,17 @@ function intentDesc(e) {
   const m = ENEMIES[e.id].moves[e.intent]; if (!m || e.disguised) return 'Just sitting there. Being a chest.';
   return (e.plan || planOps(e)).map(op => {
     switch (op[0]) {
-      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : ''}`;
+      case 'a': return `attack for ${enemyHitDmg(e, op[1])}${(op[2] || 1) > 1 ? ` × ${op[2]}` : ''}${op[3] === 'drain' ? ', healing what gets through' : op[3] === 'pierce' ? ', straight through your Block' : ''}`;
       case 'b': return `gain ${op[1]} Block`; case 'ba': return `give every ally ${op[1]} Block`;
       case 's': return `gain ${op[2]} ${ST[op[1]].n}`; case 'sa': return `give every ally ${op[2]} ${ST[op[1]].n}`;
       case 'p': return `give you ${op[2]} ${ST[op[1]].n}`; case 'add': return `shuffle ${op[2]} ${CARDS[op[1]].n} into your ${op[3] === 'draw' ? 'draw' : 'discard'} pile`;
       case 'steal': return `steal up to ${op[1]} gold`; case 'flee': return 'run for home with your gold'; case 'summon': return 'call a Bone Lineman onto the field';
       case 'engulf': return `swallow ${op[1]} of your cards until it falls`; case 'heal': return `heal ${op[1]}`;
+      // the bosses' own moves (engine/boss-ops.js)
+      case 'stripblock': return 'wipe away all your Block'; case 'cleanse': { const n = BOSS_CLEANSE.map(k => ST[k].n); return `shake off its ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`; }
+      case 'dispel': return `undo ${op[1] > 1 ? `${op[1]} of your Powers` : 'one of your Powers'}`; case 'charge': return 'wind up for something big';
+      case 'land': return 'come back down'; case 'sacrifice': return `eat one of its own side, healing ${op[1]} and gaining ${op[2]} Strength`;
+      case 'stealbest': return 'steal the best card in your deck until you beat it'; case 'mirrorstr': return 'copy your Strength';
     }
     return '';
   }).filter(Boolean).join(', then ');
