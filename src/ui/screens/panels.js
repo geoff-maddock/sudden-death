@@ -135,12 +135,14 @@ function renderEvent() {
     return;
   }
   body.innerHTML = `<p class="result">${esc(P.res)}</p><div id="thenBox"></div><div class="row"><button class="btn" id="bEvDone">Back to the map</button></div>`;
-  const T = P.then, box = $('thenBox');
-  $('bEvDone').onclick = () => { if (P.then && P.then.relic) { gainRelic(P.then.relic); } backToMap(); };
+  // P.then may be a list (two rewards from one option): the first is offered, then the next
+  const T = Array.isArray(P.then) ? P.then[0] : P.then, box = $('thenBox');
+  const next = () => { P.then = Array.isArray(P.then) && P.then.length > 1 ? P.then.slice(1) : null; };
+  $('bEvDone').onclick = () => { for (const t of [].concat(P.then || [])) if (t && t.relic) gainRelic(t.relic); backToMap(); };
   if (!T) return;
-  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { P.then = null; saveRun(); renderEvent(); } }); }
-  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); P.then = null; saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
-  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); P.then = null; saveRun(); renderEvent(); renderRunBar(); }; }
+  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { next(); saveRun(); renderEvent(); } }); }
+  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); next(); saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
+  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); next(); saveRun(); renderEvent(); renderRunBar(); }; }
 }
 
 /* ---------- the end ---------- */

@@ -1,11 +1,11 @@
 /* ---------- events: the dungeon between fights ---------- */
-// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight} }
+// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight}, or a list of them taken in turn }
 const EVENTS = [
   { id: 'deck', t: 'The Deck of Many Fates', art: { kind: 'goblin', team: { color: '#7a5a34', light: '#e8c27a', short: 'BKE' }, num: 7 }, acts: [0, 1, 2],
     text: 'A goblin bookie with a green visor fans a deck of glowing cards across an overturned beer keg. "Pick one, any one. The house always pays out. Mostly."',
     opts: () => [
       { label: 'Draw one card', desc: 'A boon or a bane, at random.', go: () => fate() },
-      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: a.then || b.then }; } },
+      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: fateBoth(a.then, b.then) }; } },
       { label: 'Walk away', desc: '', go: () => ({ text: 'The bookie shrugs and shuffles. "Your loss. Literally, usually."' }) },
     ] },
   { id: 'bowling', t: 'The Ogre’s Bowling Alley', art: { kind: 'ogre', team: { color: '#c94a3a', light: '#ffd9a0', short: 'LNS' }, num: 300 }, acts: [0, 1, 2],
@@ -70,7 +70,7 @@ const EVENTS = [
   { id: 'tryouts', t: 'Open Tryouts', art: null, scene: 'tryouts', acts: [0, 1],
     text: '', opts: () => { const k = RUN.tryout || (RUN.tryout = pick(Object.keys(KIND_NAME).filter(k => !runKinds().includes(k)))); return [
       { label: `Sign the ${KIND_NAME[k]}`, desc: `Add ${CARDS[SIG[k]].n} to your deck. ${KIND_NAME[k]} cards join your rewards.`, go: () => { RUN.extra.push(k); RUN.deck.push(mkCard(SIG[k])); RUN.tryout = null; return { text: `The ${KIND_NAME[k]} signs on the practice squad, with a clause about snacks.` }; } },
-      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { for (let i = 0; i < 2; i++) { const j = RUN.deck.findIndex(c => (c.id === 'check' || c.id === 'hold') && !c.up); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
+      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { const basic = c => c.id === 'check' || c.id === 'hold'; for (let i = 0; i < 2; i++) { let j = RUN.deck.findIndex(c => basic(c) && !c.up); if (j < 0) j = RUN.deck.findIndex(basic); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
       { label: 'No thanks', desc: '', go: () => { RUN.tryout = null; return { text: 'You keep the line as it is.' }; } },
     ]; } },
   { id: 'boxing', t: 'The Pit Boxing Ring', art: { kind: 'bugbear', team: { color: '#9a1a1a', light: '#ffc8a8', short: 'BOX' }, num: 0 }, acts: [1, 2],
@@ -101,6 +101,13 @@ function fate() {
     case 8: RUN.hp = Math.max(1, RUN.hp - 10); return { text: 'The Flames: −10 HP.' };
     default: { const ok = gainTonic(pick(Object.keys(TONICS))); return { text: ok ? 'The Fool: a free tonic.' : 'The Fool: a free tonic, but your belt is full.' }; }
   }
+}
+// two draws can both carry a reward: keep both, one after the other on the event panel (a second trophy that came up
+// the same as the first is drawn again, since a trophy can only be held once)
+function fateBoth(a, b) {
+  if (a && b && a.relic && b.relic === a.relic) for (let i = 0; i < 8 && b.relic === a.relic; i++) b.relic = randomRelic();
+  const L = [a, b].filter(Boolean);
+  return L.length > 1 ? L : L[0];
 }
 function pickEvent() {
   const seenE = RUN.events || (RUN.events = []);

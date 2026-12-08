@@ -1,0 +1,104 @@
+# Events that pay two things pay both, and an event does what its text says (issue #129, phase 2):
+#   - the Deck of Many Fates, "Draw two cards": when both draws carry a reward (The Star's rare pick, The Key's
+#     trophy) both are kept, in the outcome, on the event panel (one after the other) and through "Back to the map";
+#   - Open Tryouts, "Run cuts": the option is offered when two basics are in the deck, and it removes two basics,
+#     plain ones first, even when some are upgraded.
+# The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
+import asyncio, json, sys, os, subprocess
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+from paths import GAME_URL, GAME_BUILD
+from playwright.async_api import async_playwright
+
+FAILS = []
+def check(ok, what, detail=None):
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:600]))
+    if not ok: FAILS.append(what)
+    return ok
+
+# draw two with the deck's two d9 rolls forced; returns the outcome's rewards as a list
+DRAW = r'''(rolls) => {
+  newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 100;
+  __force(rolls);
+  try { const r = EVENTS.find(e => e.id === 'deck').opts()[1].go(); const T = r.then;
+    return { text: r.text, list: T == null ? [] : Array.isArray(T) ? T : [T] }; }
+  finally { __unforce(); }
+}'''
+# fate() with its face forced: each call takes the next face from the list (then plays as usual)
+FORCE = r'''() => {
+  const realFate = fate, realR = R; let seq = [];
+  window.__force = rolls => { seq = rolls.slice(); };
+  window.__unforce = () => { seq = []; };
+  fate = function () {
+    if (!seq.length) return realFate();
+    const f = seq.shift(); let first = true;
+    R = () => { if (first) { first = false; return (f - 0.5) / 9; } return realR(); };
+    try { return realFate(); } finally { R = realR; }
+  };
+}'''
+kinds = lambda L: sorted('cards' if isinstance(t, dict) and t.get('cards') else 'relic' if isinstance(t, dict) and t.get('relic') else str(t) for t in L)
+
+async def main():
+    subprocess.run(GAME_BUILD, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 1200, 'height': 900})
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.goto(GAME_URL); await pg.wait_for_function("typeof renderPanel === 'function' && typeof EVENTS !== 'undefined'")
+        await pg.evaluate(FORCE)
+
+        # the outcome keeps both rewards
+        sk = await pg.evaluate(DRAW, [2, 3])
+        check(kinds(sk['list']) == ['cards', 'relic'], 'The Star and The Key: both the rare pick and the trophy are kept', sk)
+        kk = await pg.evaluate(DRAW, [3, 3])
+        check(kinds(kk['list']) == ['relic', 'relic'] and len({t['relic'] for t in kk['list']}) == 2, 'The Key twice: two different trophies are kept', kk)
+        ss = await pg.evaluate(DRAW, [2, 2])
+        check(kinds(ss['list']) == ['cards', 'cards'], 'The Star twice: two rare picks are kept', ss)
+        one = await pg.evaluate(DRAW, [2, 1])
+        check(kinds(one['list']) == ['cards'], 'one reward and one plain draw: the one reward', one)
+        bad = await pg.evaluate("""(() => { const out = []; for (let t = 0; t < 400; t++) { newRun('ironmaw', [0, 1, 2]); const r = EVENTS.find(e => e.id === 'deck').opts()[1].go();
+          for (const T of [].concat(r.then || [])) { if (T.cards && !T.cards.every(c => CARDS[c.id])) out.push(JSON.stringify(T)); if ('relic' in T && !RELICS[T.relic]) out.push(JSON.stringify(T)); } } return out; })()""")
+        check(not bad, 'every reward the deck gives exists (400 random double draws)', bad[:5])
+
+        # the panel offers them one after the other: pick the card, then take the trophy
+        await pg.evaluate("""(() => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.panel = { t: 'event', id: 'deck' };
+          __force([2, 3]); renderPanel(); })()""")
+        await pg.click('[data-o="1"]')
+        await pg.evaluate("__unforce()")
+        before = await pg.evaluate("({ deck: RUN.deck.length, relics: RUN.relics.slice() })")
+        await pg.wait_for_selector('[data-ec="0"]'); await pg.click('[data-ec="0"]')
+        # the card click draws the panel again at once: the trophy is offered next, or it isn't
+        if await pg.evaluate("!!document.getElementById('bTR')"):
+            await pg.click('#bTR')
+            await pg.wait_for_function("!document.getElementById('bTR')")
+        after = await pg.evaluate("({ deck: RUN.deck.length, relics: RUN.relics.slice(), then: RUN.panel && RUN.panel.then })")
+        check(after['deck'] == before['deck'] + 1 and len(after['relics']) == len(before['relics']) + 1 and not after['then'],
+              'on the panel: the rare pick, then the trophy, both taken', {'before': before, 'after': after})
+
+        # Back to the map with the trophy still waiting takes it, as a single draw's does
+        await pg.evaluate("""(() => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.panel = { t: 'event', id: 'deck' };
+          __force([2, 3]); renderPanel(); })()""")
+        await pg.click('[data-o="1"]'); await pg.evaluate("__unforce()")
+        n0 = await pg.evaluate("RUN.relics.length")
+        await pg.wait_for_selector('[data-ec="0"]'); await pg.click('[data-ec="0"]')
+        await pg.wait_for_selector('#bEvDone'); await pg.click('#bEvDone')
+        n1 = await pg.evaluate("RUN.relics.length")
+        check(n1 == n0 + 1, 'Back to the map after the pick still gives the waiting trophy', [n0, n1])
+
+        # Run cuts: two basics go home, plain ones first, upgraded ones when that is all there is
+        cuts = await pg.evaluate("""(() => { const basic = c => c.id === 'check' || c.id === 'hold', E = EVENTS.find(e => e.id === 'tryouts'), out = {};
+          newRun('ironmaw', [0, 1, 2]); RUN.deck.filter(basic).forEach((c, i) => c.up = i > 0);
+          let o = E.opts()[1], n = RUN.deck.filter(basic).length; out.mixed = { ok: o.ok(), before: n }; if (out.mixed.ok) o.go(); out.mixed.after = RUN.deck.filter(basic).length; out.mixed.text = '';
+          newRun('ironmaw', [0, 1, 2]); RUN.deck.filter(basic).forEach(c => c.up = true);
+          o = E.opts()[1]; n = RUN.deck.filter(basic).length; out.allUp = { ok: o.ok(), before: n }; if (out.allUp.ok) out.allUp.text = o.go().text; out.allUp.after = RUN.deck.filter(basic).length;
+          newRun('ironmaw', [0, 1, 2]); const bs = RUN.deck.filter(basic); bs.forEach((c, i) => c.up = i < 2);
+          o = E.opts()[1]; const ups = RUN.deck.filter(c => basic(c) && c.up).length; o.go(); out.plainFirst = { upsBefore: ups, upsAfter: RUN.deck.filter(c => basic(c) && c.up).length };
+          newRun('ironmaw', [0, 1, 2]); RUN.deck = RUN.deck.filter(c => !basic(c)).concat(RUN.deck.filter(basic).slice(0, 1)); out.one = E.opts()[1].ok();
+          return out; })()""")
+        check(cuts['mixed']['ok'] and cuts['mixed']['after'] == cuts['mixed']['before'] - 2, 'Run cuts with one plain basic and the rest upgraded removes two', cuts['mixed'])
+        check(cuts['allUp']['ok'] and cuts['allUp']['after'] == cuts['allUp']['before'] - 2 and 'Two basics' in cuts['allUp']['text'], 'Run cuts with every basic upgraded removes two', cuts['allUp'])
+        check(cuts['plainFirst']['upsAfter'] == cuts['plainFirst']['upsBefore'], 'plain basics go first: the upgraded ones stay when there are two plain ones', cuts['plainFirst'])
+        check(cuts['one'] is False, 'Run cuts is not offered with one basic', cuts['one'])
+
+        check(not errs, 'no page errors', errs[:10])
+        await b.close()
+    sys.exit(1 if FAILS else 0)
+asyncio.run(main())

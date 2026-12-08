@@ -270,7 +270,8 @@ function wUse(x, y) {
       const rg = meta.ring; if (!rg) return wLog(wLookText(x, y), 'd');
       if (!wHas(rg.item)) return wLog('A great bronze bell, silent. You have nothing that would make it ring true.', 'd');
       if (rg.night && wDarkness() < .3) return wLog('You strike the bell. In daylight the note just dies in the snow. Come back after dark.', 'd');
-      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver. Nothing comes down tonight.', 'g');
+      const calls = rg.set && !wFlag(rg.set) && (!rg.need || wFlag(rg.need)); // the first time it answers (w5-bridge.js, then wBellMate)
+      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver.' + (calls ? '' : ' Nothing comes down tonight.'), 'g');
       wEncounterHook(wRegionHere(), c, { kind: 'bell', ring: rg }); break;
     }
     case 'lair': {

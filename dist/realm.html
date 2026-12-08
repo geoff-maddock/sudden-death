@@ -4416,13 +4416,13 @@ function makeShop() {
 }
 
 /* ---------- events: the dungeon between fights ---------- */
-// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight} }
+// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight}, or a list of them taken in turn }
 const EVENTS = [
   { id: 'deck', t: 'The Deck of Many Fates', art: { kind: 'goblin', team: { color: '#7a5a34', light: '#e8c27a', short: 'BKE' }, num: 7 }, acts: [0, 1, 2],
     text: 'A goblin bookie with a green visor fans a deck of glowing cards across an overturned beer keg. "Pick one, any one. The house always pays out. Mostly."',
     opts: () => [
       { label: 'Draw one card', desc: 'A boon or a bane, at random.', go: () => fate() },
-      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: a.then || b.then }; } },
+      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: fateBoth(a.then, b.then) }; } },
       { label: 'Walk away', desc: '', go: () => ({ text: 'The bookie shrugs and shuffles. "Your loss. Literally, usually."' }) },
     ] },
   { id: 'bowling', t: 'The Ogre’s Bowling Alley', art: { kind: 'ogre', team: { color: '#c94a3a', light: '#ffd9a0', short: 'LNS' }, num: 300 }, acts: [0, 1, 2],
@@ -4487,7 +4487,7 @@ const EVENTS = [
   { id: 'tryouts', t: 'Open Tryouts', art: null, scene: 'tryouts', acts: [0, 1],
     text: '', opts: () => { const k = RUN.tryout || (RUN.tryout = pick(Object.keys(KIND_NAME).filter(k => !runKinds().includes(k)))); return [
       { label: `Sign the ${KIND_NAME[k]}`, desc: `Add ${CARDS[SIG[k]].n} to your deck. ${KIND_NAME[k]} cards join your rewards.`, go: () => { RUN.extra.push(k); RUN.deck.push(mkCard(SIG[k])); RUN.tryout = null; return { text: `The ${KIND_NAME[k]} signs on the practice squad, with a clause about snacks.` }; } },
-      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { for (let i = 0; i < 2; i++) { const j = RUN.deck.findIndex(c => (c.id === 'check' || c.id === 'hold') && !c.up); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
+      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { const basic = c => c.id === 'check' || c.id === 'hold'; for (let i = 0; i < 2; i++) { let j = RUN.deck.findIndex(c => basic(c) && !c.up); if (j < 0) j = RUN.deck.findIndex(basic); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
       { label: 'No thanks', desc: '', go: () => { RUN.tryout = null; return { text: 'You keep the line as it is.' }; } },
     ]; } },
   { id: 'boxing', t: 'The Pit Boxing Ring', art: { kind: 'bugbear', team: { color: '#9a1a1a', light: '#ffc8a8', short: 'BOX' }, num: 0 }, acts: [1, 2],
@@ -4518,6 +4518,13 @@ function fate() {
     case 8: RUN.hp = Math.max(1, RUN.hp - 10); return { text: 'The Flames: −10 HP.' };
     default: { const ok = gainTonic(pick(Object.keys(TONICS))); return { text: ok ? 'The Fool: a free tonic.' : 'The Fool: a free tonic, but your belt is full.' }; }
   }
+}
+// two draws can both carry a reward: keep both, one after the other on the event panel (a second trophy that came up
+// the same as the first is drawn again, since a trophy can only be held once)
+function fateBoth(a, b) {
+  if (a && b && a.relic && b.relic === a.relic) for (let i = 0; i < 8 && b.relic === a.relic; i++) b.relic = randomRelic();
+  const L = [a, b].filter(Boolean);
+  return L.length > 1 ? L : L[0];
 }
 function pickEvent() {
   const seenE = RUN.events || (RUN.events = []);
@@ -6637,12 +6644,14 @@ function renderEvent() {
     return;
   }
   body.innerHTML = `<p class="result">${esc(P.res)}</p><div id="thenBox"></div><div class="row"><button class="btn" id="bEvDone">Back to the map</button></div>`;
-  const T = P.then, box = $('thenBox');
-  $('bEvDone').onclick = () => { if (P.then && P.then.relic) { gainRelic(P.then.relic); } backToMap(); };
+  // P.then may be a list (two rewards from one option): the first is offered, then the next
+  const T = Array.isArray(P.then) ? P.then[0] : P.then, box = $('thenBox');
+  const next = () => { P.then = Array.isArray(P.then) && P.then.length > 1 ? P.then.slice(1) : null; };
+  $('bEvDone').onclick = () => { for (const t of [].concat(P.then || [])) if (t && t.relic) gainRelic(t.relic); backToMap(); };
   if (!T) return;
-  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { P.then = null; saveRun(); renderEvent(); } }); }
-  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); P.then = null; saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
-  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); P.then = null; saveRun(); renderEvent(); renderRunBar(); }; }
+  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { next(); saveRun(); renderEvent(); } }); }
+  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); next(); saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
+  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); next(); saveRun(); renderEvent(); renderRunBar(); }; }
 }
 
 /* ---------- the end ---------- */
@@ -7849,7 +7858,7 @@ DB.chars.pyre.topics.pits={t:'The pit champion, before the ban, was a lion with 
 DB.chars.pyre.topics.inside={t:'I do not know what is in his box. Grit Halloway does. Ask him.'};
 DB.chars.pyre.topics.price.t2='Hit them first. Hit them hardest. The rest is paperwork. Ask me about the PITS some time.';
 DB.chars.grit.topics.inside={t:'Inside? It cracked last night. I did not want to tell anybody. There is an egg in the box where the heart was, and it is too hot to hold, and it is purring. Take it. Please.',need:['q_glass','rq_cind1'],once:'rq_cind2',xp:25,t2:'The box is empty and it still hums.',needNo:'The box? It is just a box. Why do you ask?'}; // dropped: giveEgg cindermane; the once flag marks it for a phase 3 quest companion
-DB.chars.halvard.topics.call={t:'The first bell was not cast to call the Matriarch. It was cast to call her young. Take the abbey tuning rod and strike the old bell in the Frozen Chapel after dark. Something will come down out of the lights. Be ready; it will not stay.',need:'q_clapper',needNo:'Bring the first bell\'s clapper home before you ask me about bells.',give:{tuningrod:1},once:'rq_aur1',xp:15,t2:'Strike the chapel bell after dark, with the rod.'};
+DB.chars.halvard.topics.call={t:'The first bell was not cast to call the Matriarch. It was cast to call her young. Take the abbey tuning rod and strike the old bell in the Frozen Chapel after dark. Something will come down out of the lights. Be ready for it.',need:'q_clapper',needNo:'Bring the first bell\'s clapper home before you ask me about bells.',give:{tuningrod:1},once:'rq_aur1',xp:15,t2:'Strike the chapel bell after dark, with the rod.'};
 DB.chars.halvard.topics.clapper.t2='It rang at dawn. Did you hear? The whole town heard. Ask me what it was cast to CALL.';
 DB.chars.pell.topics.capsule={t:'A dormant capsule. Pre-League. Oh, you beautiful thing. Six Aether, straight into the cell, and let us see. ... There. It grew a shell, and something stepped out of it. Do not tell the League.',take:{capsule:1},takeEn:{aether:6},once:'rq_vault',xp:25,t2:'I have been reading the capsule for a week. It has a serial number. It has a MANUFACTURER.',needNo:'A capsule? If you ever find one, bring it, and six Aether to wake it. The Sealed Vault is where they would be.'}; // dropped: giveEgg vaultling; the once flag marks it for a phase 3 quest companion
 DB.chars.pell.topics.manufacturer={t:'Apex. The serial prefix is Apex, from before the League, and before the club. Make of that what you like.',need:'rq_vault',needNo:'What manufacturer?'};
@@ -8274,7 +8283,8 @@ function wUse(x, y) {
       const rg = meta.ring; if (!rg) return wLog(wLookText(x, y), 'd');
       if (!wHas(rg.item)) return wLog('A great bronze bell, silent. You have nothing that would make it ring true.', 'd');
       if (rg.night && wDarkness() < .3) return wLog('You strike the bell. In daylight the note just dies in the snow. Come back after dark.', 'd');
-      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver. Nothing comes down tonight.', 'g');
+      const calls = rg.set && !wFlag(rg.set) && (!rg.need || wFlag(rg.need)); // the first time it answers (w5-bridge.js, then wBellMate)
+      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver.' + (calls ? '' : ' Nothing comes down tonight.'), 'g');
       wEncounterHook(wRegionHere(), c, { kind: 'bell', ring: rg }); break;
     }
     case 'lair': {
@@ -9758,6 +9768,7 @@ wEncounterHook = function (region, tileCh, info) {
     if (info.kind === 'bell' && info.ring && info.ring.set && !wFlag(info.ring.set) && (!info.ring.need || wFlag(info.ring.need))) {
       wSetFlag(info.ring.set);
       const sp = DB.sideplots.find(x => x.id === info.ring.set); if (sp) wLog('Done: ' + sp.title + '.', 'g');
+      if (info.ring.set === 'rq_aur2' && typeof wBellMate === 'function') wBellMate(); // who comes down (w6-party.js)
     }
     return;
   }
@@ -10014,7 +10025,7 @@ function wShowCardOffer() {
    WG.rivals   { companyId: SD club id }: the four rival slots (TC's companies) play as these SD clubs (never yours). Phase 6 uses it.
    WG.tavern   { townId: { week, list: [player + fee] } }: free agents, new every week.
    WG.wprompts [{ t: 'level', pid, lvl } | { t: 'recruit', p }]: things to show the player once the world is free.
-   WG.wwait    quest companions who could not join a full roster; they wait at camp.
+   WG.wwait    quest companions and hatched prospects who could not join a full roster; they wait at camp.
 
    Cards belong to players. RUN.deck is the whole collection while you are in the world. A card with `wp` (a player
    id) belongs to that player and only plays when they start; a card without one (league cards, and kind cards
@@ -10304,6 +10315,7 @@ function wSigCard(kind) { return SIG[kind] ? cardHTML({ uid: 'wsig' + kind, id: 
 /* the recruit card: portrait, kind, signature card. how: 'postgame' | 'quest' */
 function wShowRecruit(p, how, done) {
   const lede = how === 'quest' ? `${esc(p.n)} the ${esc(wKindName(p.kind))} wants to come with you.`
+    : how === 'hatched' ? `${esc(p.n)} the ${esc(wKindName(p.kind))}, fresh out of Pell's incubator, wants to come with you.`
     : `${esc(p.n)}, a ${esc(wKindName(p.kind))} from the team you just beat, asks to join.`;
   let chose = false;
   const close = modal(`<header><h3>${esc(p.n)} wants to join</h3></header>
@@ -10320,14 +10332,15 @@ function wShowRecruit(p, how, done) {
   $('wPass').onclick = () => close();
 }
 function wPassRecruit(p, how) {
-  if (how === 'quest') { if (!WG.wwait.some(x => x.n === p.n)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
+  // a quest companion or a hatched prospect is one of a kind: they wait at camp rather than go home
+  if (how === 'quest' || how === 'hatched') { if (!WG.wwait.some(x => x.n === p.n)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
   else wLog(`${p.n} shrugs and heads home.`, 'd');
   wSave();
 }
 /* a quest companion who waited at camp */
 function wSignWaiting(i) {
   const p = WG.wwait[i]; if (!p) return;
-  wRecruit(p, 'quest', ok => { if (ok) WG.wwait = WG.wwait.filter(x => x !== p); wSave(); wDrain(); });
+  wRecruit(p, p.from || 'quest', ok => { if (ok) WG.wwait = WG.wwait.filter(x => x !== p); wSave(); wDrain(); });
 }
 
 /* ---------- quest companions: the sideplots whose eggs were dropped now give a named player ----------
@@ -10352,6 +10365,15 @@ for (const k in W_QUEST_MATES) {
   const sp = DB.sideplots.find(s => s.id === Q.sp);
   if (sp) sp.pay = `${Q.n} joins the team (a level ${Q.lvl} ${wKindName(Q.kind)}).`;
 }
+/* the bell's answer (rq_aur2): struck after dark with Halvard's rod, the first bell calls down one of the Aurora
+   Matriarch's young, who joins at the team's level (w5-bridge.js's bell calls wBellMate when it sets the flag) */
+const W_BELL_MATE = { kind: 'wraith', n: 'Vela', flav: 'One of the Aurora Matriarch\'s young, called down by the first bell. Trails light. Plays like weather.',
+  t: 'Something comes down the note like a falling lamp: a young wraith trailing green light, the Matriarch\'s own. She lands in the snow by the bell and will not leave your side. Her name, as near as anyone can say it, is Vela.' };
+function wBellMate() {
+  wLog(W_BELL_MATE.t, 'g');
+  wRecruitTopic({ kind: W_BELL_MATE.kind, n: W_BELL_MATE.n, flav: W_BELL_MATE.flav, lvl: typeof wStarLvl === 'function' ? wStarLvl() : 1 });
+}
+{ const sp = DB.sideplots.find(s => s.id === 'rq_aur2'); if (sp) sp.pay = `${W_BELL_MATE.n} joins the team (a ${wKindName(W_BELL_MATE.kind)} at the team's level).`; }
 function wRecruitTopic(spec) {
   const p = wMakePlayer(spec, 'quest');
   if (LAB) { wRecruit(p, 'quest'); return; }
@@ -11750,7 +11772,8 @@ renderHelp = function () {
    Gating. W_GATE: a dungeon door wants a number of cups won (wCupsWon, w9; phase 6 sets the cup flags) and/or a key
    item, and says plainly what is missing. Lairs are in the table too.
 
-   Skipped (still not built): the Frozen Chapel bell companion and TC's stray event. See CONTRACT.md, phase 5.
+   Skipped (still not built): TC's stray event. See CONTRACT.md, phase 5. (The Frozen Chapel bell's companion is
+   built: wBellMate in w6-party.js, issue #129.)
 
    Realm functions wrapped: wTryMove (rooms), wEncounterHook (no wild roll on the step into a room), wStepEnter (the
    gate, and a line on arrival), wStartAlpha (bosses), wNameLead (the boss takes the alpha's name), wLevelInfo (depth),
@@ -58822,7 +58845,7 @@ const wW41RenderHelp = renderHelp;
 renderHelp = function () {
   wW41RenderHelp();
   const e = $('wHelpEggs'); if (!e || $('wHelpHatch')) return;
-  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}.</p>`);
+  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}. With a full roster, a prospect waits at camp until there is room.</p>`);
 };
 /* w42: the gridiron (issue #9, phase 1). Cinder Gridiron, the football engine, runs in the wGF scope (src/gf/ and
    src/realm/gridiron/: a canvas in #v-gridiron, and none of its names reach ours). This part gives it a view beside the

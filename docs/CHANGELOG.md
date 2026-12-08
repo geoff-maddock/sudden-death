@@ -7,6 +7,9 @@ Milestones from development, newest first. The game was built in claude.ai and p
 - **The Fixed Game:** the docks name Orla Vantage and point you to her about the LEAGUE, and the accusation chapter says to tell Foss about the FIXING.
 - **Easier to find:** Halvard's BELL, Ingrith's MAP, Hermit Oak's ELDER and the innkeepers' RUMOURS are links now.
 - **A check** (`test/realm_talk_reach.py`) that every quest, sideplot and adventure step can be started from words the player sees.
+- **The bell's answer pays:** striking the Frozen Chapel bell after dark brings down Vela, one of the Aurora Matriarch's young, who joins at the team's level (or waits at camp).
+- **A hatched prospect is never lost:** turned down on a full roster, they wait at camp like a quest recruit.
+- **Sudden Death's events give what they say:** the Deck of Many Fates' double draw keeps both rewards (a rare pick and a trophy, or two of either), and Run cuts always sends two basics home.
 
 ## Soccer at the Hoarfrost Pitch (the Realm's tenth engine)
 - **Real soccer:** eleven a side on the snow at Rimewatch, two halves on a running clock, extra time (a golden goal), then penalties. Passing with through balls, crosses and the move, shots wound up and aimed at a corner, keepers a moment late, tackles, slides, fouls and cards, offside at the pass, every restart.

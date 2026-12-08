@@ -121,5 +121,5 @@ const wW41RenderHelp = renderHelp;
 renderHelp = function () {
   wW41RenderHelp();
   const e = $('wHelpEggs'); if (!e || $('wHelpHatch')) return;
-  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}.</p>`);
+  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}. With a full roster, a prospect waits at camp until there is room.</p>`);
 };

@@ -15,7 +15,8 @@
    Gating. W_GATE: a dungeon door wants a number of cups won (wCupsWon, w9; phase 6 sets the cup flags) and/or a key
    item, and says plainly what is missing. Lairs are in the table too.
 
-   Skipped (still not built): the Frozen Chapel bell companion and TC's stray event. See CONTRACT.md, phase 5.
+   Skipped (still not built): TC's stray event. See CONTRACT.md, phase 5. (The Frozen Chapel bell's companion is
+   built: wBellMate in w6-party.js, issue #129.)
 
    Realm functions wrapped: wTryMove (rooms), wEncounterHook (no wild roll on the step into a room), wStepEnter (the
    gate, and a line on arrival), wStartAlpha (bosses), wNameLead (the boss takes the alpha's name), wLevelInfo (depth),

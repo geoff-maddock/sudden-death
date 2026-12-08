@@ -19,7 +19,7 @@ from playwright.async_api import async_playwright
 
 FAILS = []
 # sideplots known not to pay yet, each with the phase of issue #129 that fixes it
-PENDING = {'rq_aur2': "phase 2 builds the bell's companion"}
+PENDING = {}
 def check(ok, what, detail=None):
     print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:900]))
     if not ok: FAILS.append(what)

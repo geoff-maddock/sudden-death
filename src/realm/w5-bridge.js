@@ -145,6 +145,7 @@ wEncounterHook = function (region, tileCh, info) {
     if (info.kind === 'bell' && info.ring && info.ring.set && !wFlag(info.ring.set) && (!info.ring.need || wFlag(info.ring.need))) {
       wSetFlag(info.ring.set);
       const sp = DB.sideplots.find(x => x.id === info.ring.set); if (sp) wLog('Done: ' + sp.title + '.', 'g');
+      if (info.ring.set === 'rq_aur2' && typeof wBellMate === 'function') wBellMate(); // who comes down (w6-party.js)
     }
     return;
   }
