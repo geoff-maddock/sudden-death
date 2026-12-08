@@ -238,7 +238,7 @@ function wRingSettle(result, bouts, pairs) {
   B.cards.length = Math.min(B.cards.length, W_BXG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = won[0]; W.them = won[1];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'boxing'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BXG.minutes);
   const how = result.by && result.by !== 'bouts' && result.by !== 'draw' && result.by !== 'conceded' ? `, on ${result.by}` : '';
   const head = result.by === 'conceded' ? `you concede against ${wBallName(W.club)}, at ${won[0]}–${won[1]} in bouts` : `${win ? 'you win' : tie ? 'a draw' : 'you lose'} ${won[0]}–${won[1]} against ${wBallName(W.club)}${how}`;

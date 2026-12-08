@@ -182,6 +182,25 @@ function wDispatchEnd(W, r) {
   if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
 }
 
+/* an engine game's end (issue #129): every engine (baseball to soccer) ends here, with its sport, not through
+   wDispatchEnd (whose wraps read the card game's RUN.games). W_ON_END[kind] runs first, as before; then w17 (personal
+   quests) and w27 (notices) hear the result through their wraps of wEngineEnd, reading wEngineFacts. */
+function wEngineEnd(W, r, sport) {
+  if (!W) return;
+  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+}
+/* what an engine result means outside its engine, or null in the Umbral: the region and ground it was played in (a
+   fixture's ground, or the sport's own ground when you are in its city, but not an adventure's game), the sport, the
+   score, the club, and who played (W.ids: roster ids, null for a call-up) */
+function wEngineFacts(W, r, sport) {
+  if (!W || !WG || /^u(nadir|legend|guard|nbox)/.test(String(W.kind)) || String(WG.map).startsWith('u:')) return null;
+  const ref = W.ref || {}, home = typeof W_GRDS !== 'undefined' ? W_GRDS.find(g => g.sport === sport) : null;
+  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && WG.map === home.city ? home.id : null, G = gid && wGrd(gid);
+  const club = W.club && W.club !== 'local' ? W.club : ref.club || null;
+  return { region: G ? W_GRD_REG[G.city] : wRegionHere(), sport, night: wDarkness() >= .3, us: +W.us || 0, them: +W.them || 0, won: r === 'win',
+    type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.ids || []).filter(x => typeof x === 'number') };
+}
+
 /* ---------- the end of a match ---------- */
 const wSdFinishFight = finishFight;
 finishFight = function () {

@@ -10,6 +10,9 @@ Milestones from development, newest first. The game was built in claude.ai and p
 - **The bell's answer pays:** striking the Frozen Chapel bell after dark brings down Vela, one of the Aurora Matriarch's young, who joins at the team's level (or waits at camp).
 - **A hatched prospect is never lost:** turned down on a full roster, they wait at camp like a quest recruit.
 - **Sudden Death's events give what they say:** the Deck of Many Fates' double draw keeps both rewards (a rare pick and a trophy, or two of either), and Run cuts always sends two basics home.
+- **Engine games count:** a win on any of the ten engines (a fixture, a cup game, a game at a ground) meets notice-board contracts in its sport, including "beat Apex Athletic" at the Charter Court, and counts for players' "win N matches" quests.
+- **The GAME card at an engine ground** says its squad warning is about the Friendly and the Challenge, so it no longer contradicts a playable league fixture.
+- **The home-ground sale** says the Ballpark hosts no league fixtures.
 
 ## Soccer at the Hoarfrost Pitch (the Realm's tenth engine)
 - **Real soccer:** eleven a side on the snow at Rimewatch, two halves on a running clock, extra time (a golden goal), then penalties. Passing with through balls, crosses and the move, shots wound up and aimed at a corner, keepers a moment late, tackles, slides, fouls and cards, offside at the pass, every restart.

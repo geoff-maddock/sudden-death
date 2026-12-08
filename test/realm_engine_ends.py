@@ -1,0 +1,172 @@
+# Realm: engine games count where the game says they do (issue #129, phase 3).
+#   - Every engine (baseball, football, boxing, basketball, hockey, golf, bowling, curling, jousting, soccer) ends
+#     through wEngineEnd with its sport (a source check: no engine dispatches W_ON_END itself).
+#   - A real simulated win in each engine, at its ground, meets a notice for its sport in the region, a notice for its
+#     ground (not the Ballpark, which posts none), and a personal "win <sport> matches" quest of a player who played.
+#     A loss meets nothing.
+#   - The Charter Plains contract "beat Apex Athletic" is met by a league fixture against Apex at the Charter Court,
+#     played on the engine, and so is the court's ground contract ("your fixture there").
+#   - The GAME card at each engine ground: whenever a League fixture button is enabled, the card's alert says which
+#     offers it is about (the Friendly and the Challenge), at every squad size.
+#   - The home-ground sale says the Ballpark gets no league fixtures (its row, the terms, its keeper and How to play).
+# Engine games are simulated, so wins are not certain: each is played until a win, up to a cap (printed).
+# Asserts; exits nonzero on failure.
+import asyncio, json, sys, os, re, subprocess
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+from paths import REALM_URL, REALM_BUILD
+from playwright.async_api import async_playwright
+
+FAILS = []
+def check(ok, what, detail=None):
+    print(('ok   ' if ok else 'FAIL ') + what + ('' if ok or detail is None else ': ' + json.dumps(detail)[:700]))
+    if not ok: FAILS.append(what)
+    return ok
+
+# engine sport -> (its game file, its settle function, how to start a simulated game against the local side)
+ENGINES = {
+    'baseball': ('w20d-ballgame.js', 'wBallSettle', "wStartBall({ club: 'local', how: 'sim' })"),
+    'football': ('w44-gfgame.js', 'wGridSettle', "wStartGrid({ club: 'local', how: 'sim' })"),
+    'boxing': ('w53-ringgame.js', 'wRingSettle', "(() => { const t = new Set(), m = wRingSide(t), th = wRingOpp('local', 1, t); wRingGo({ club: 'local', how: 'sim', tier: 1 }, m, th, wBX.cardAuto(m.fighters, th.fighters)); return ''; })()"),
+    'basketball': ('w80-courtgame.js', 'wCourtSettle', "wStartCourt({ club: 'local', how: 'sim' })"),
+    'hockey': ('w91-rinkgame.js', 'wRinkSettle', "wStartRink({ club: 'local', how: 'sim' })"),
+    'golf': ('w107-linksgame.js', 'wLinksSettle', "wStartLinks({ club: 'local', how: 'sim' })"),
+    'bowling': ('w116-lanesgame.js', 'wLanesSettle', "wStartLanes({ club: 'local', how: 'sim' })"),
+    'curling': ('w125-shedgame.js', 'wShedSettle', "wStartShed({ club: 'local', how: 'sim' })"),
+    'jousting': ('w150-listsgame.js', 'wListsSettle', "wStartLists({ club: 'local', how: 'sim' })"),
+    'soccer': ('w164-pitchgame.js', 'wPitchSettle', "wStartPitch({ club: 'local', how: 'sim' })"),
+}
+TRIES = 60
+
+def source_checks():
+    src = os.path.join(ROOT, 'src', 'realm')
+    for sport, (f, fn, _) in ENGINES.items():
+        s = open(os.path.join(src, f)).read()
+        m = re.search(r'\nfunction ' + fn + r'\(.*?\n}\n', s, re.S)
+        body = m.group(0) if m else ''
+        check(f"wEngineEnd(W, r, '{sport}')" in body, f'{sport}: {fn} ends through wEngineEnd with its sport', f)
+    direct = []
+    for root, _, files in os.walk(src):
+        for f in files:
+            if not f.endswith('.js') or f == 'w5-bridge.js': continue
+            for i, line in enumerate(open(os.path.join(root, f)), 1):
+                if re.search(r'const f = W_ON_END\[W\.kind\]', line): direct.append(f'{f}:{i}')
+    check(not direct, 'no engine dispatches W_ON_END[W.kind] itself', direct)
+
+async def new_journey(pg):
+    await pg.goto(REALM_URL); await pg.evaluate('localStorage.clear()'); await pg.goto(REALM_URL)
+    await pg.wait_for_function("typeof UI !== 'undefined' && UI.screen === 'title' && !!document.getElementById('bNew')")
+    await pg.evaluate("TIPS_SEEN.push(...Object.keys(TIPS))")
+    await pg.click('#bNew'); await pg.wait_for_function("!!document.getElementById('cfYes') || !!document.getElementById('wGo')")
+    if await pg.evaluate("!!document.getElementById('cfYes')"): await pg.click('#cfYes')
+    await pg.wait_for_selector('#wGo'); await pg.click('#wGo')
+    await pg.wait_for_function("UI.view === 'world' && !!WG")
+
+FILL = """(() => { const kinds = ['goblin', 'dwarf', 'ogre', 'elf', 'zombie', 'troll', 'skeleton', 'gorgon']; let i = 0;
+  while (wRoster().length < W_PARTY.max) wRecruit({ kind: kinds[i % kinds.length], n: 'Squad ' + (i++), lvl: 10 }, 'tavern');
+  for (const p of wRoster()) p.lvl = W_PARTY.maxLvl; WG.wwait = []; WG.wprompts = []; return wRoster().length; })()"""
+
+# set up the contracts and quests for one sport, at its ground's city
+SETUP = """(sport) => {
+  const G = W_GRDS.find(g => g.sport === sport), region = W_GRD_REG[G.city], N = wNotices(), day = WG.dayAbs;
+  wEnterMap(G.city, MAPS[G.city].spawn[0], MAPS[G.city].spawn[1]); WG.min = 12 * 60;
+  const c = (t, x) => Object.assign({ id: 't_' + t + '_' + sport, city: G.city, region, t, prog: 0, pay: { gold: 5, fans: 2, card: 0 }, until: day + 9999 }, x);
+  N.taken = [c('sport', { sport })].concat(sport === 'baseball' ? [] : [c('ground', { g: G.id })]); N.done = 0;
+  for (const p of wRoster()) p.pq = { t: 'sport', sport, n: 0, need: 9, st: 'go' };
+  return { g: G.id, city: G.city, region, taken: N.taken.map(x => x.t) };
+}"""
+STATE = """(() => ({ taken: wNotices().taken.map(c => c.t), done: wNotices().done, quests: wRoster().filter(p => p.pq && p.pq.n > 0).map(p => p.n),
+  last: WG.lastMatch, modal: !document.getElementById('modal').hidden }))()"""
+CLOSE = """(() => { const m = document.getElementById('modal'); if (!m.hidden) { const c = document.querySelector('#modalBox [data-close]'); if (c) c.click(); }
+  document.querySelectorAll('#modalBox button').forEach(() => {}); if (!m.hidden && typeof closeModal === 'function') closeModal(); UI.view = 'world'; wEnginesShow('world'); })()"""
+
+async def play_until(pg, start, want='win'):
+    for i in range(TRIES):
+        await pg.evaluate("WG.dayAbs += 1")  # each club plays you once a day
+        await pg.evaluate(start)
+        st = await pg.evaluate(STATE)
+        await pg.evaluate(CLOSE)
+        if st['last'] and st['last']['result'] == want: return i + 1, st
+    return TRIES, st
+
+async def main():
+    source_checks()
+    subprocess.run(REALM_BUILD, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    async with async_playwright() as p:
+        br = await p.chromium.launch(); pg = await br.new_page(viewport={'width': 1300, 'height': 900})
+        errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await new_journey(pg)
+        await pg.evaluate(FILL)
+
+        # ---------- a win in every engine meets its sport's and its ground's contract, and a personal quest ----------
+        for sport, (_, _, start) in ENGINES.items():
+            # a loss first, where one comes in a few games: it meets nothing (each game from fresh contracts and quests)
+            for i in range(8):
+                await pg.evaluate(SETUP, sport); await pg.evaluate("WG.dayAbs += 1"); await pg.evaluate(start)
+                st = await pg.evaluate(STATE); await pg.evaluate(CLOSE)
+                if st['last'] and st['last']['result'] == 'lose':
+                    check(st['done'] == 0 and len(st['taken']) == (1 if sport == 'baseball' else 2) and not st['quests'], f'{sport}: a lost game meets no contract and no quest', st)
+                    break
+            setup = await pg.evaluate(SETUP, sport)
+            n, st = await play_until(pg, start, 'win')
+            print(f'  {sport}: a win in {n} game(s)')
+            if not check(st['last'] and st['last']['result'] == 'win', f'{sport}: a simulated win came within {TRIES} games', st): continue
+            check('sport' not in st['taken'], f'{sport}: the win meets the contract "win a {sport} game in the region"', st)
+            if sport != 'baseball':
+                check('ground' not in st['taken'], f'{sport}: the win meets the contract "win a game at {setup["g"]}"', st)
+            check(len(st['quests']) > 0, f'{sport}: the win counts for the "win {sport} matches" quest of a player who played', st)
+
+        # ---------- Apex Athletic's fixture at the Charter Court meets the Plains' club contract ----------
+        f = await pg.evaluate("""(() => { wEnterMap('graftonbury', MAPS.graftonbury.spawn[0], MAPS.graftonbury.spawn[1]); const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me');
+          f.a = 'apex'; f.b = 'me'; f.g = 'g_court'; delete f.done;
+          const N = wNotices(), c = (t, x) => Object.assign({ id: 'x_' + t, city: 'graftonbury', region: 'plains', t, prog: 0, pay: { gold: 5, fans: 2, card: 0 }, until: WG.dayAbs + 9999 }, x);
+          N.taken = [c('club', { club: wNoticeClub('plains') }), c('ground', { g: 'g_court' })]; N.done = 0;
+          return { club: wNoticeClub('plains'), mine: wMyFixture(), here: !!wFixHere('g_court') }; })()""")
+        check(f['club'] == 'apex' and f['here'], 'the Plains\' club contract is Apex Athletic, and your fixture against them is at the Charter Court', f)
+        won = None
+        for i in range(TRIES):
+            st = await pg.evaluate("""(() => { const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me'); delete f.done; WG.dayAbs = Math.min(WG.dayAbs, F.day);
+              const r = wBkfixPlay('sim'); return { r, last: WG.lastMatch, taken: wNotices().taken.map(c => c.t), done: wNotices().done }; })()""")
+            await pg.evaluate(CLOSE)
+            if st['last'] and st['last']['kind'] == 'bkfix' and st['last']['result'] == 'win': won = st; break
+        print(f'  Apex fixture: {"a win in " + str(i + 1) if won else "no win in " + str(TRIES)}')
+        if check(won is not None, f'a simulated win over Apex in their fixture came within {TRIES} games', st):
+            check('club' not in won['taken'], 'beating Apex in the fixture, on the engine, meets "beat Apex Athletic"', won)
+            check('ground' not in won['taken'], 'and the Charter Court\'s ground contract ("your fixture there")', won)
+
+        # ---------- the GAME card never contradicts an enabled fixture button ----------
+        bad, seen = [], {}
+        for g in await pg.evaluate("W_GRDS.filter(g => g.sport !== 'baseball').map(g => g.id)"):
+            for n in range(1, 9):
+                r = await pg.evaluate("""([gid, n]) => { const G = wGrd(gid); wEnterMap(G.city, MAPS[G.city].spawn[0], MAPS[G.city].spawn[1]);
+                  const keep = WG.roster.slice(); WG.roster = keep.slice(0, n);
+                  const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me'); f.a = wLeagueClubs().find(c => c !== 'apex') || f.a; f.b = 'me'; f.g = gid; delete f.done;
+                  try { wOpenGrdCard(gid); const box = document.getElementById('modalBox'), alert = box.querySelector('[role="alert"]');
+                    const li = [...box.querySelectorAll('.wbclubs li')].find(x => /League fixture/.test(x.textContent));
+                    const on = li ? [...li.querySelectorAll('button')].filter(b => !b.disabled).length : 0;
+                    return { alert: alert ? alert.textContent : '', fixtureOn: on, row: !!li }; }
+                  finally { WG.roster = keep; const c = document.querySelector('#modalBox [data-close]'); if (c) c.click(); } }""", [g, n])
+                seen.setdefault(g, []).append((n, r['fixtureOn'] > 0, bool(r['alert'])))
+                if r['fixtureOn'] and r['alert'] and not r['alert'].startswith('Friendly and Challenge:'):
+                    bad.append(f"{g} with {n}: {r['alert'][:110]}")
+        print('  fixture buttons on / alert, by squad size:', json.dumps({g: ''.join('F' if on and al else 'f' if on else 'a' if al else '.' for _, on, al in v) for g, v in seen.items()}))
+        check(all(any(on for _, on, _ in v) for v in seen.values()), 'every engine ground shows a playable League fixture at some squad size', {g: v for g, v in seen.items() if not any(on for _, on, _ in v)})
+        check(not bad, 'with a League fixture button enabled, the GAME card\'s alert says it is about the Friendly and the Challenge', bad)
+
+        # ---------- the Ballpark gets no league fixtures, and the sale says so ----------
+        b = await pg.evaluate("""(() => { WG.ground = null; wEnterMap('graftonbury', MAPS.graftonbury.spawn[0], MAPS.graftonbury.spawn[1]); wOpenGround('graftonbury');
+          const box = document.getElementById('modalBox'), row = [...box.querySelectorAll('.wbclubs li')].find(x => /Ballpark/.test(x.textContent));
+          const out = { row: row ? row.textContent : '', terms: (box.querySelector('p.hint') || {}).textContent || '', keeper: DB.chars.gk_ballpark.topics.home.t };
+          const c = box.querySelector('[data-close]'); if (c) c.click(); renderHelp(); out.help = (document.getElementById('wHelpGround') || document.getElementById('wHelp') || {}).textContent || '';
+          out.draws = []; return out; })()""")
+        check('no league fixtures' in b['row'].lower(), 'the Ballpark\'s row in the sale says no league fixtures are played there', b['row'])
+        check('Ballpark' in b['terms'] and 'no fixtures' in b['terms'], 'the terms say home fixtures are not at the Ballpark', b['terms'][:300])
+        check('no fixtures' in b['keeper'], 'the Ballpark keeper\'s HOME line says the League plays no fixtures there', b['keeper'])
+        check(re.search(r'league fixture there every other round, at any ground but the Ballpark', b['help']) is not None, 'How to play says the same', b['help'][:200])
+        draws = await pg.evaluate("""(() => { WG.ground = { town: 'graftonbury', grd: 'g_ballpark' }; let at = 0; for (let i = 0; i < 40; i++) { const R = wDrawRound(), f = R.games.find(x => x.a === 'me' || x.b === 'me'); if (f && f.g === 'g_ballpark') at++; } WG.ground = null; return at; })()""")
+        check(draws == 0, 'and the draw never puts a fixture at the Ballpark, even as your home ground', draws)
+
+        check(not errs, 'no page errors', errs[:5])
+        await br.close()
+    sys.exit(1 if FAILS else 0)
+
+asyncio.run(main())

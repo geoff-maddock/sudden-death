@@ -20,7 +20,7 @@
    WG.wbondOffer  [a, b] while a combo card offer is open
 
    Wrapped: wChar and wSay (a player is someone you can talk to, id 'p:<pid>'), wRenderTalk (their own portrait),
-   wDispatchEnd (quest progress, chemistry), wNextPrompt and wPromptLab and wShowCardOffer (the combo card offer), wGainCard (a combo
+   wDispatchEnd (quest progress, chemistry), wEngineEnd (quest progress from an engine game), wNextPrompt and wPromptLab and wShowCardOffer (the combo card offer), wGainCard (a combo
    card belongs to the pair), wAddPlayer (a hometown), wRelease (the pair's combo cards go), wBenchCards and
    wNextMatchDeck and wLeagueCards (combo cards sit out unless both start), wRenderCamp (Talk buttons, quests,
    nicknames, chemistry), wCampDeck (the combo cards), renderHelp. Sudden Death's RAR_NAME gets 'b', a combo. */
@@ -199,6 +199,18 @@ function wComboRoom() { return W_BOND.maxCombos - wComboCards().length - ((WG &&
 function wComboCards(pid) { return wAllCards().filter(c => c.wb && (pid == null || c.wb.includes(pid))); }
 function wComboOn(c) { return !c.wb || c.wb.every(wIsStarter); }
 
+// an engine game counts for the quests of the players who played it, in its sport and region (issue #129)
+const wW17EngineEnd = wEngineEnd;
+wEngineEnd = function (W, r, sport) {
+  wW17EngineEnd(W, r, sport);
+  if (!W || !WG || !WG.roster) return;
+  try {
+    const M = wEngineFacts(W, r, sport); if (!M) return;
+    const ids = new Set(M.ids), who = wRoster().filter(p => ids.size ? ids.has(p.id) : wIsStarter(p.id));
+    wQuestTick(who, { region: M.region }, r, { sport, mvp: null }, M.type);
+  } catch (e) { console.error(e); }
+  wSave();
+};
 const wW17DispatchEnd = wDispatchEnd;
 wDispatchEnd = function (W, r) {
   const st = WG && WG.roster ? wStarters().slice() : [], type = WG && WG.wfoes ? WG.wfoes.type : null;

@@ -201,7 +201,7 @@ function wRinkSettle(r, us, them, box, sum) {
   B.games.length = Math.min(B.games.length, W_HKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'hockey'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_HKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${how === 'so' ? ', in a shootout' : how === 'ot' ? ', in sudden death' : ''}.${pay} ${bits}${win && who ? `, and +${W_HKG.mvpXp} for ${who.n}, player of the game` : ''}.`;

@@ -9805,6 +9805,25 @@ function wDispatchEnd(W, r) {
   if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
 }
 
+/* an engine game's end (issue #129): every engine (baseball to soccer) ends here, with its sport, not through
+   wDispatchEnd (whose wraps read the card game's RUN.games). W_ON_END[kind] runs first, as before; then w17 (personal
+   quests) and w27 (notices) hear the result through their wraps of wEngineEnd, reading wEngineFacts. */
+function wEngineEnd(W, r, sport) {
+  if (!W) return;
+  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+}
+/* what an engine result means outside its engine, or null in the Umbral: the region and ground it was played in (a
+   fixture's ground, or the sport's own ground when you are in its city, but not an adventure's game), the sport, the
+   score, the club, and who played (W.ids: roster ids, null for a call-up) */
+function wEngineFacts(W, r, sport) {
+  if (!W || !WG || /^u(nadir|legend|guard|nbox)/.test(String(W.kind)) || String(WG.map).startsWith('u:')) return null;
+  const ref = W.ref || {}, home = typeof W_GRDS !== 'undefined' ? W_GRDS.find(g => g.sport === sport) : null;
+  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && WG.map === home.city ? home.id : null, G = gid && wGrd(gid);
+  const club = W.club && W.club !== 'local' ? W.club : ref.club || null;
+  return { region: G ? W_GRD_REG[G.city] : wRegionHere(), sport, night: wDarkness() >= .3, us: +W.us || 0, them: +W.them || 0, won: r === 'win',
+    type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.ids || []).filter(x => typeof x === 'number') };
+}
+
 /* ---------- the end of a match ---------- */
 const wSdFinishFight = finishFight;
 finishFight = function () {
@@ -13238,7 +13257,7 @@ renderHelp = function () {
    WG.wbondOffer  [a, b] while a combo card offer is open
 
    Wrapped: wChar and wSay (a player is someone you can talk to, id 'p:<pid>'), wRenderTalk (their own portrait),
-   wDispatchEnd (quest progress, chemistry), wNextPrompt and wPromptLab and wShowCardOffer (the combo card offer), wGainCard (a combo
+   wDispatchEnd (quest progress, chemistry), wEngineEnd (quest progress from an engine game), wNextPrompt and wPromptLab and wShowCardOffer (the combo card offer), wGainCard (a combo
    card belongs to the pair), wAddPlayer (a hometown), wRelease (the pair's combo cards go), wBenchCards and
    wNextMatchDeck and wLeagueCards (combo cards sit out unless both start), wRenderCamp (Talk buttons, quests,
    nicknames, chemistry), wCampDeck (the combo cards), renderHelp. Sudden Death's RAR_NAME gets 'b', a combo. */
@@ -13417,6 +13436,18 @@ function wComboRoom() { return W_BOND.maxCombos - wComboCards().length - ((WG &&
 function wComboCards(pid) { return wAllCards().filter(c => c.wb && (pid == null || c.wb.includes(pid))); }
 function wComboOn(c) { return !c.wb || c.wb.every(wIsStarter); }
 
+// an engine game counts for the quests of the players who played it, in its sport and region (issue #129)
+const wW17EngineEnd = wEngineEnd;
+wEngineEnd = function (W, r, sport) {
+  wW17EngineEnd(W, r, sport);
+  if (!W || !WG || !WG.roster) return;
+  try {
+    const M = wEngineFacts(W, r, sport); if (!M) return;
+    const ids = new Set(M.ids), who = wRoster().filter(p => ids.size ? ids.has(p.id) : wIsStarter(p.id));
+    wQuestTick(who, { region: M.region }, r, { sport, mvp: null }, M.type);
+  } catch (e) { console.error(e); }
+  wSave();
+};
 const wW17DispatchEnd = wDispatchEnd;
 wDispatchEnd = function (W, r) {
   const st = WG && WG.roster ? wStarters().slice() : [], type = WG && WG.wfoes ? WG.wfoes.type : null;
@@ -54988,7 +55019,7 @@ function wBallSettle(r, us, them, box, inning) {
   wAdvance(W_BALL.minutes);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}.${pay} ${bits.join('')}${win && who ? `, and +${W_BALL.mvpXp} for ${who.n}, player of the game` : ''}.`;
   wLog(msg, win ? 'g' : 'b');
@@ -55873,7 +55904,7 @@ function wOpenGrdCard(id, msg) {
       <div class="row"><button class="${mode === 'friendly' ? 'btn' : 'ghost'}" data-gplay="${mode}" ${probs.length ? 'disabled' : ''}>Play</button></div></li>`;
   }).join('');
   const close = modal(`<header><h3>A game at ${esc(g.name)}</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert" id="wGrdWhy"><b>Friendly and Challenge:</b> ${probs.map(esc).join(' ')}</p>` : ''}${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
     <p class="wpgsport">${sportSVG(g.sport, 26)}<span><b>${esc(SPORT_NAME[g.sport])}</b> only: ${esc(S.rule)}. ${esc(SPORT_BRIEF[g.sport] || '')}</span></p>
     <p class="hint">Squad: ${n < need ? `<b>${n} of ${need}</b> players` : `<b>${n} players</b>, ${need} needed`} (${esc(W_GRD_WHY[g.sport])}). The ${esc(wGrdClub(g))} play you once a day, win or lose. A loss is a blackout, as on the road.${rec ? ' ' + esc(rec) : ''}</p>
     <ul class="wbclubs">${rows}</ul>`);
@@ -56770,8 +56801,8 @@ wOpenGround = function (where, msg) {
   if (!list.length) { modal(`<header><h3>A home ground</h3><button class="ghost" data-close>Done</button></header><p class="hint">There is no ground for sale here.</p>`); return; }
   const close = modal(`<header><h3>A home ground${P.g ? ': ' + esc(P.g.name) : ', ' + esc(wTownName(P.town))}</h3><button class="ghost" data-close>Done</button></header>${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
     <p>The League sells ${P.g ? 'this ground' : 'the grounds outside ' + esc(wTownName(P.town))} for <b class="wgold">${W_GROUND.price} gold</b>. You have ${RUN.gold}.</p>
-    <p class="hint">Buy one and ${esc(rg.name.replace(/^The /, 'the '))} is home: every match in the region has your crowd behind it (not the Crown, which is neutral ground), and you host your league fixture there every other round. Build stands, a training pitch, a kitchen and a scout's office. The ground has beds, free. You can only own one, so choose the region you will play in most.</p>
-    <ul class="wbclubs">${list.map((g, i) => `<li class="wbcl"><span class="wbsw" style="background:${W_GRD_COL[g.sport]}"></span><div><b>${esc(g.name)}</b><small>${esc(SPORT_NAME[g.sport])}${g.sport === 'baseball' ? ': host ball games on the diamond' : ''}.</small></div>
+    <p class="hint">Buy one and ${esc(rg.name.replace(/^The /, 'the '))} is home: every match in the region has your crowd behind it (not the Crown, which is neutral ground), and you host your league fixture there every other round${list.some(g => g.sport === 'baseball') ? ' (not at the Ballpark: the League plays no fixtures there)' : ''}. Build stands, a training pitch, a kitchen and a scout's office. The ground has beds, free. You can only own one, so choose the region you will play in most.</p>
+    <ul class="wbclubs">${list.map((g, i) => `<li class="wbcl"><span class="wbsw" style="background:${W_GRD_COL[g.sport]}"></span><div><b>${esc(g.name)}</b><small>${esc(SPORT_NAME[g.sport])}${g.sport === 'baseball' ? ': host ball games on the diamond. No league fixtures are played here' : ''}.</small></div>
       <div class="row"><button class="btn" ${i ? '' : 'id="wBuyGround"'} data-wbuy="${g.id}" ${RUN.gold < W_GROUND.price ? 'disabled' : ''}>Buy (${W_GROUND.price} gold)</button></div></li>`).join('')}</ul>`);
   $('modalBox').querySelectorAll('[data-wbuy]').forEach(b => b.onclick = () => { const id = b.dataset.wbuy, r = wBuyGround(id); close(); wDrain(); wOpenGround(r ? where : id, r); });
 };
@@ -56807,7 +56838,7 @@ wDrawRound = function () {
 /* ---------- talk ---------- */
 for (const g of W_GRDS) {
   const K = DB.chars['gk_' + g.id.slice(2)];
-  K.topics.home = { t: `The League will sell you this ground for ${W_GROUND.price} gold. Your crowd, your beds, your fixtures. Here are the terms.`, act: 'ground' };
+  K.topics.home = { t: `The League will sell you this ground for ${W_GROUND.price} gold. Your crowd, your beds, ${g.sport === 'baseball' ? 'your ball games. The League plays no fixtures here, mind' : 'your fixtures'}. Here are the terms.`, act: 'ground' };
   K.topics.job.t += ' The League will sell you this ground as your HOME.';
 }
 for (const town in W_GROUND.inns) {
@@ -56820,7 +56851,7 @@ wSay = function (id, kw) {
   if (H && id === 'gk_' + H.id.slice(2) && !(kw || '').trim()) r.text = 'Welcome home, boss. The ground is as you left it, give or take a pigeon.';
   return r;
 };
-TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to spend your gold on, and your league fixtures at home every other round. Ask a groundskeeper about a HOME ground.';
+TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to spend your gold on, and your league fixtures at home every other round (any ground but the Ballpark, where the League plays none). Ask a groundskeeper about a HOME ground.';
 
 /* ---------- How to play ---------- */
 const wW25RenderHelp = renderHelp;
@@ -56830,7 +56861,7 @@ renderHelp = function () {
   h.dataset.w25 = '1';
   const p = h.querySelector('p');
   const ball = $('wHelpBall'); if (ball) ball.innerHTML = ball.innerHTML.replace('Host a ball game at your ground', 'Host a ball game at your ground if it is the Ballpark');
-  if (p) p.innerHTML = `Your home ground is one of the sports grounds outside the cities, for ${W_GROUND.price} gold: ask its groundskeeper about a HOME ground (or the innkeeper about the GROUND). You can own one. Its region is <b>home</b>: every match there has your crowd behind it, except the Crown, which is neutral ground, and you host your league fixture there every other round. The ground has beds, free, and you wake there after a blackout if you slept there last.`;
+  if (p) p.innerHTML = `Your home ground is one of the sports grounds outside the cities, for ${W_GROUND.price} gold: ask its groundskeeper about a HOME ground (or the innkeeper about the GROUND). You can own one. Its region is <b>home</b>: every match there has your crowd behind it, except the Crown, which is neutral ground, and you host your league fixture there every other round, at any ground but the Ballpark, where the League plays no fixtures. The ground has beds, free, and you wake there after a blackout if you slept there last.`;
 };
 /* w26: the feel of the grounds (issue #6, phase 7, polish). Loads after w25-home.js; changes earlier parts only by
    reassignment (saved originals carry the wW26 prefix, Sudden Death's the wSd prefix) and by adding to SD's tables.
@@ -57069,6 +57100,7 @@ renderHelp = function () {
      margin   win a <sport> game in the region by <n> or more (the sports with a running score)
      club     beat the region's rival club (Apex Athletic for the Charter Plains), anywhere
      ground   win a game at one of the city's grounds (not the Ballpark)
+   A win on an engine (a fixture, a cup game, a game at a ground: wEngineEnd, w5-bridge.js) meets them too, in its sport.
      seeded   beat a seeded team (a scouting report) in the region
      count    win <n> games in the region
 
@@ -57076,7 +57108,7 @@ renderHelp = function () {
    A contract: { id, city, region, t, sport?, n?, club?, g?, pay: { gold, fans, card? }, prog, until? }
    W_NOTICE, wBoard(city), wTakeNotice(city, id), wDropNotice(id), wNoticeText(c), wNoticeMet(c, M), wOpenBoard(city)
    Also a tip (w_notice) and a medal (w_notices, Odd Jobs: realmNotices).
-   Wrapped: wDispatchEnd (contracts met by a win), wNewDay (lapsing), wRunAct (act 'board'), wOpenInn (the Notice
+   Wrapped: wDispatchEnd and wEngineEnd (contracts met by a win, card or engine), wNewDay (lapsing), wRunAct (act 'board'), wOpenInn (the Notice
    board button), wJQuests (contracts in the journal), renderHelp (#wHelpNotices). */
 
 const W_NOTICE = {
@@ -57164,7 +57196,7 @@ function wNoticeHow(c) {
     case 'night': return 'Night games are out in the wild after dark.';
     case 'margin': return 'You must win the game on the scoreboard too, by that much.';
     case 'club': return 'In a cup, a fixture or a grudge match, wherever they turn up.';
-    case 'ground': return 'A Friendly, a Challenge or your fixture there. The ground wants a full squad.';
+    case 'ground': return 'A Friendly, a Challenge, a cup game or your fixture there.';
     case 'seeded': return 'Seeded teams have a scouting report: a Challenge at a ground, a cup\'s second round, an alpha.';
     case 'count': return 'Any games you win in the region count.';
   }
@@ -57197,9 +57229,9 @@ function wNoticePayOut(c) {
   wLog(`Contract done: ${wNoticeText(c)}. ${p.gold} gold and ${p.fans} fans.`, 'g');
   if (p.card) wGainCard({ pick: 3, pool: wSportPool(DB.regions[c.region].sports.map(s => s[0])) }, 'a contract');
 }
-function wNoticeWin(W) {
-  const N = wNotices(); if (!N.taken.length) return;
-  const M = wNoticeFacts(W);
+function wNoticeWin(W) { return wNoticeMeet(wNoticeFacts(W)); }
+function wNoticeMeet(M) {
+  const N = wNotices(); if (!N.taken.length || !M) return;
   for (const c of N.taken.slice()) {
     if (!wNoticeMet(c, M)) continue;
     if (c.t === 'count' && ++c.prog < c.n) { wLog(`Contract: ${c.prog} of ${c.n} wins in ${wRegThe(c.region)}.`, 'm'); continue; }
@@ -57211,6 +57243,12 @@ const wW27DispatchEnd = wDispatchEnd;
 wDispatchEnd = function (W, r) {
   wW27DispatchEnd(W, r);
   if (W && r === 'win' && WG) { try { wNoticeWin(W); } catch (e) { console.error(e); } }
+};
+// an engine game (a fixture, a cup game, a game at a ground) meets contracts in its sport too (issue #129)
+const wW27EngineEnd = wEngineEnd;
+wEngineEnd = function (W, r, sport) {
+  wW27EngineEnd(W, r, sport);
+  if (W && r === 'win' && WG) { try { wNoticeMeet(wEngineFacts(W, r, sport)); } catch (e) { console.error(e); } }
 };
 const wW27NewDay = wNewDay;
 wNewDay = function () {
@@ -57285,7 +57323,7 @@ const wW27RenderHelp = renderHelp;
 renderHelp = function () {
   wW27RenderHelp();
   const h = $('wHelp'); if (!h || $('wHelpNotices')) return;
-  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpNotices"><b>Notice boards.</b> Every city's inn has one: ask the innkeeper about the NOTICES. Each week it posts ${W_NOTICE.posted} contracts for its region, such as "win a hockey game in the Frostspire at night" or "beat the rival club". Take up to ${W_NOTICE.max} at a time; each runs ${W_NOTICE.days} days. A contract is done the moment you win a match that meets it, wherever you are, and pays gold and fans at once; the harder ones add a pick of cards for the region's sports.</p>`);
+  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpNotices"><b>Notice boards.</b> Every city's inn has one: ask the innkeeper about the NOTICES. Each week it posts ${W_NOTICE.posted} contracts for its region, such as "win a hockey game in the Frostspire at night" or "beat the rival club". Take up to ${W_NOTICE.max} at a time; each runs ${W_NOTICE.days} days. A contract is done the moment you win a match that meets it, wherever you are (a game on a ground's own field counts in its sport), and pays gold and fans at once; the harder ones add a pick of cards for the region's sports.</p>`);
 };
 /* w28: fatigue and the bench (epic 2, phase 5). Loads after w27-notices.js; changes earlier parts only by reassignment
    (saved originals carry the wW28 prefix).
@@ -59571,7 +59609,7 @@ function wGridSettle(r, us, them, box, half) {
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   // (and each side's yards from scrimmage: a knockout settles a tie on them)
   W.us = us; W.them = them; W.yards = [0, 1].map(s => wGridYards(box, s));
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'football'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   // the clock after the game's own end: a fixture played late on the eve of a round counts in its round, not as postponed
   wAdvance(W_GFG.minutes);
   const who = mvp != null && wPlayer(mvp);
@@ -61479,7 +61517,7 @@ function wRingSettle(result, bouts, pairs) {
   B.cards.length = Math.min(B.cards.length, W_BXG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = won[0]; W.them = won[1];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'boxing'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BXG.minutes);
   const how = result.by && result.by !== 'bouts' && result.by !== 'draw' && result.by !== 'conceded' ? `, on ${result.by}` : '';
   const head = result.by === 'conceded' ? `you concede against ${wBallName(W.club)}, at ${won[0]}–${won[1]} in bouts` : `${win ? 'you win' : tie ? 'a draw' : 'you lose'} ${won[0]}–${won[1]} against ${wBallName(W.club)}${how}`;
@@ -65289,7 +65327,7 @@ function wCourtSettle(r, us, them, box, ot) {
   B.games.length = Math.min(B.games.length, W_BKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'basketball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : tie ? 'a tie' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${ot ? `, in ${ot > 1 ? `${ot} overtimes` : 'overtime'}` : ''}.${pay} ${bits}${win && who ? `, and +${W_BKG.mvpXp} for ${who.n}, player of the game` : ''}.`;
@@ -66881,7 +66919,7 @@ function wRinkSettle(r, us, them, box, sum) {
   B.games.length = Math.min(B.games.length, W_HKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'hockey'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_HKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${how === 'so' ? ', in a shootout' : how === 'ot' ? ', in sudden death' : ''}.${pay} ${bits}${win && who ? `, and +${W_HKG.mvpXp} for ${who.n}, player of the game` : ''}.`;
@@ -69943,7 +69981,7 @@ function wLinksSettle(sum) {
   B.games.length = Math.min(B.games.length, W_LKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'golf'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_LKG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? ` ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_LKG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -71347,7 +71385,7 @@ function wLanesSettle(sum) {
   B.games.length = Math.min(B.games.length, W_LNG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'bowling'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_LNG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? `, ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how}${end ? ' (a roll-off)' : ''} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_LNG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -72808,7 +72846,7 @@ function wShedSettle(sum) {
   B.games.length = Math.min(B.games.length, W_SHG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'curling'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_SHG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? `, ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how}${extra ? ' (an extra end)' : ''} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_SHG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -75083,7 +75121,7 @@ function wListsSettle(sum) {
   B.games.length = Math.min(B.games.length, W_JTG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'jousting'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_JTG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? `, ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_JTG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -77157,7 +77195,7 @@ function wPitchSettle(sum) {
   B.games.length = Math.min(B.games.length, W_SCG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'soccer'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_SCG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${text} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_SCG.mvpXp} for ${who.n}, player of the match` : ''}.`;

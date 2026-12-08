@@ -202,7 +202,7 @@ function wCourtSettle(r, us, them, box, ot) {
   B.games.length = Math.min(B.games.length, W_BKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'basketball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : tie ? 'a tie' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${ot ? `, in ${ot > 1 ? `${ot} overtimes` : 'overtime'}` : ''}.${pay} ${bits}${win && who ? `, and +${W_BKG.mvpXp} for ${who.n}, player of the game` : ''}.`;

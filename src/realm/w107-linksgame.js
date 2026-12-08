@@ -233,7 +233,7 @@ function wLinksSettle(sum) {
   B.games.length = Math.min(B.games.length, W_LKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'golf'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_LKG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? ` ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_LKG.mvpXp} for ${who.n}, player of the match` : ''}.`;
