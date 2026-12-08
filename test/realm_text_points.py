@@ -6,6 +6,7 @@
 #     that puts on a real match there; (review 4) every number in its "real match" part is true: baseball's innings are
 #     W_BALL.innings, and each other claim is matched in that sport's own How it works or the keeper's real-match line
 #     (no number word goes unchecked); Ma Gristle asks for a fight CARD, not "the CARD" right after the card game;
+#   - (review 5) the home-ground tip speaks of the sports grounds outside every city (there are two a city), short;
 #   - Halla Frost's hello still names the MATCH and the SNOW once you have a place in the league table;
 #   - a story game that waits for a blizzard (Halvard's SNOW, Liss Varo's SOCCER) is played in it; one that doesn't
 #     wait for weather is not;
@@ -94,6 +95,10 @@ async def main():
         check(not badn, 'every number in a keeper\'s "real match" line is true (baseball\'s innings from W_BALL.innings), and none goes unchecked', badn)
         ring = await pg.evaluate("({ t: DB.chars.gk_ring.topics.boxing.t, link: wFindTopic(DB.chars.gk_ring, 'card') })")
         check('fight CARD' in ring['t'] and 'about the CARD' not in ring['t'] and ring['link'] == 'card', 'Ma Gristle asks for a fight CARD (still her CARD topic), not "the CARD" after the card game', ring)
+
+        # ---------- the home-ground tip: two grounds a city, in a short line ----------
+        tip = await pg.evaluate("TIPS.w_ground[1]")
+        check('the sports grounds outside every city' in tip and 'a sports ground outside' not in tip and len(tip) < 260, 'the home-ground tip says the sports grounds (two a city), under 260 characters', {'len': len(tip), 'tip': tip})
 
         # ---------- Halla Frost, after the league table ----------
         h = await pg.evaluate("""(() => { const real = wMyPlace; try { const before = wSay('gf_sheet', '').text; wMyPlace = () => ({ n: 2, of: 8, played: 3 });

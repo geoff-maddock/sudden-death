@@ -9,7 +9,8 @@
 #   - Review 2: a cup game counts at its sport's ground, in that ground's region, wherever it is started; night is
 #     judged at the game in every engine (baseball's clock no longer moves on before it reports).
 #   - Review 4: baseball's "who played" is the finished game's box, not the Nine tab: a game saved, the nine changed
-#     (one of them sat out), then resumed and won counts for the nine who took the field. In hockey and soccer a
+#     (one of them sat out), then resumed and won counts for the nine who took the field, and pays them (review 5):
+#     full XP to everyone in the box, the player of the game's bonus, the share to the rest. In hockey and soccer a
 #     player in the squad held out of the game (their row taken out of the box the settle reads, as a bench player who
 #     never came on) is not counted, while the rest who played are. No console error in any of it (the engine ends
 #     catch and log their errors there).
@@ -155,12 +156,22 @@ async def main():
         check(sat['live'] and sat['msg'] and sat['id'] not in sat['after'], 'baseball: a game saved and left, then one of the nine sits out on the Nine tab', sat)
         await pg.evaluate("wResumeBall()")
         await pg.wait_for_function("UI.view === 'diamond' && wBD.live", timeout=15000)
-        await pg.evaluate("(() => { const me = WG.ball.live.world.home ? 1 : 0; wBD.G.teams[me].R += 40; wBD.G.teams.forEach(t => t.ctl = 'cpu'); wBD.simToEnd(true); })()")
-        await pg.wait_for_function("!WG.ball.live", timeout=30000)
-        st = await pg.evaluate(STATE); played = await pg.evaluate(PLAYED, 'baseball'); await pg.evaluate(CLOSE)
+        # (the XP each player is given, recorded as it is paid)
+        await pg.evaluate("(() => { window.__xp = {}; window.__gx = wGiveXp; wGiveXp = function (p, n) { window.__xp[p.id] = (window.__xp[p.id] || 0) + n; return window.__gx.apply(this, arguments); }; })()")
+        try:
+            await pg.evaluate("(() => { const me = WG.ball.live.world.home ? 1 : 0; wBD.G.teams[me].R += 40; wBD.G.teams.forEach(t => t.ctl = 'cpu'); wBD.simToEnd(true); })()")
+            await pg.wait_for_function("!WG.ball.live", timeout=30000)
+        finally: await pg.evaluate("(() => { wGiveXp = window.__gx; })()")
+        st = await pg.evaluate(STATE); played = await pg.evaluate(PLAYED, 'baseball')
+        xp = await pg.evaluate("""(played) => { const g = WG.ball.games[0], base = Math.round(W_BALL.xp * g.tier), want = {}, got = {};
+          for (const p of wRoster()) { want[p.id] = played.includes(p.id) ? base + (g.mvp === p.id ? W_BALL.mvpXp : 0) : Math.round(base * W_BALL.benchShare); got[p.id] = window.__xp[p.id] || 0; }
+          return { want, got, mvp: g.mvp, base }; }""", played)
+        await pg.evaluate(CLOSE)
         if check(st['last'] and st['last']['result'] == 'win', 'baseball: the resumed game is won', st):
             check(played and st['quests'] == played and sat['id'] in st['quests'], 'baseball: the resumed win counts for the nine in its box (the one who sat out after the save played, and counts)',
                   {'quests': st['quests'], 'box': played, 'sat': sat['id'], 'nine now': sat['after']})
+            check(xp['want'] == xp['got'] and xp['mvp'] in played and xp['got'][str(sat['id'])] >= xp['base'],
+                  'baseball: the resumed win pays full XP to the nine in its box (the one who sat out after the save too) and the player of the game their bonus', {**xp, 'sat': sat['id']})
 
         # ---------- hockey and soccer: someone in the squad who never played is not counted ----------
         HOLD = """(sport) => { window.__held = null; const keep = sport === 'hockey' ? wRinkSettle : wPitchSettle; window.__keep = keep;

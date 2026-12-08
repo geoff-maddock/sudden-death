@@ -197,9 +197,13 @@ function wBallSettle(r, us, them, box, inning) {
     line[b.rid] = { ab: b.line.ab, h: b.line.h, hr: b.line.hr, rbi: b.line.rbi, r: b.line.r, sb: b.line.sb, outsP: b.line.outsP, k: b.line.k, ra: b.line.ra };
   }
   const mvp = wBallMvp(box);
-  // XP: the nine in full, your players who sat out a share; nothing for call-ups
+  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
+  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
+  const N = WG.nine || { order: [] }, fromBox = [...new Set(box.map(b => b.rid))];
+  const played = (box.length ? fromBox : (W.nine || N.order.map(o => o.id))).filter(id => typeof id === 'number' && wPlayer(id));
+  // XP: who played in full (the player of the game a bonus), your players who sat out a share; nothing for call-ups
   const base = Math.round(W_BALL.xp * W.tier * (win ? 1 : W_BALL.lossShare)), bits = [];
-  const N = WG.nine || { order: [] }, inNine = new Set(N.order.map(o => o.id));
+  const inNine = new Set(played);
   for (const p of wRoster()) {
     const n = inNine.has(p.id) ? base + (win && mvp === p.id ? W_BALL.mvpXp : 0) : Math.round(base * W_BALL.benchShare);
     if (n > 0) wGiveXp(p, n);
@@ -220,10 +224,7 @@ function wBallSettle(r, us, them, box, inning) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
-  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
-  const fromBox = [...new Set(box.map(b => b.rid))], took = box.length ? fromBox : (W.nine || [...inNine]);
-  W.us = us; W.them = them; W.played = took.filter(id => typeof id === 'number' && wPlayer(id));
+  W.us = us; W.them = them; W.played = played;
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);

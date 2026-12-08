@@ -1,7 +1,8 @@
 # Sudden Death's text points the right way (issue #129, phase 4). Asserts:
 #   - the win screen names the Act 3 boss this run drew and beat (the Ash Baron, Vharokk or the Mirror Coach), not
 #     always the Commissioner of the Pit, by a short name: the exact sentence for each of the three (review 4);
-#   - the title screen's blurb, the page's meta description and the README name no one Act 3 boss (review 4);
+#   - the title screen's blurb, the page's meta description and the README name no one Act 3 boss (review 4), nor do
+#     How to play's line about the bottom of the Pit or the title art's label (review 5);
 #   - a forfeited daily reads "Forfeited" in the Daily tab, as it does on the board (not "Abandoned"); an abandoned one
 #     (started, then the save replaced) still reads "Abandoned";
 #   - the map's legend doesn't promise a rival in every act (about 3% of Act 1 maps have none).
@@ -37,10 +38,15 @@ async def main():
         # the title blurb, the meta description and the README: no one boss
         t = await pg.evaluate("""(() => { const names = ENCOUNTERS[2].boss.flatMap(id => ENEMIES[id].n.split(',').map(s => s.trim().replace(/^The /, '')));
           const blurb = [...document.querySelectorAll('#scr-title p, .title p')].map(p => p.textContent).join(' '), meta = (document.querySelector('meta[name=description]') || {}).content || '';
-          return { names, blurb, meta }; })()""")
+          renderHelp(); const help = (document.getElementById('pg-help') || {}).textContent || '';
+          const bottom = help.split(/(?<=\\.)\\s+/).filter(x => /bottom of/.test(x)).join(' ');
+          const aria = (document.getElementById('tcv') || { getAttribute: () => '' }).getAttribute('aria-label') || '';
+          return { names, blurb, meta, bottom, aria }; })()""")
         readme = open(os.path.join(ROOT, 'README.md')).read()
         named = [f'{where}: {n}' for where, txt in (('title', t['blurb']), ('meta', t['meta']), ('README', readme)) for n in t['names'] if n in txt]
         check(t['blurb'] and 'bottom of the Pit' in t['blurb'] and not named, 'the title blurb, meta description and README name no one Act 3 boss', named or t)
+        named = [f'{where}: {n}' for where, txt in (('How to play', t['bottom']), ('title art', t['aria'])) for n in t['names'] if n in txt]
+        check(t['bottom'] and t['aria'] and not named, 'How to play\'s line about the bottom of the Pit and the title art\'s label name no one Act 3 boss', named or {'bottom': t['bottom'], 'aria': t['aria']})
 
         # the daily: forfeited, abandoned
         d = await pg.evaluate("""(() => ({ quit: dailyResult('2026-11-01', { st: 'quit', act: 1, floor: 4 }, null),

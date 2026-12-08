@@ -1094,7 +1094,7 @@ body.wgwide main,body.wgwide .top{max-width:max(1240px,min(2400px,calc((100vh - 
 <main>
   <section id="pg-play">
     <div id="scr-title">
-      <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with the Ash Baron in the Brimstone Pit"></canvas>
+      <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with a fiend and two imps in the Brimstone Pit"></canvas>
         <div class="titlecard">
           <h2>Three monsters. Three acts. One sport per brawl.</h2>
           <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. Whoever waits at the bottom of the Pit stands between you and the Cup.</p>
@@ -6695,7 +6695,7 @@ function renderHelp() {
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
     <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20.</p>
-    <p class="hint">Beat the act’s boss to go deeper. Beat the Ash Baron at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
+    <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>
   <section><h3>The sports</h3><p class="hint">The scoreboard on the back wall says which rule is in force. Most fights draw a random sport; elites and bosses have their own.</p>
@@ -55027,9 +55027,13 @@ function wBallSettle(r, us, them, box, inning) {
     line[b.rid] = { ab: b.line.ab, h: b.line.h, hr: b.line.hr, rbi: b.line.rbi, r: b.line.r, sb: b.line.sb, outsP: b.line.outsP, k: b.line.k, ra: b.line.ra };
   }
   const mvp = wBallMvp(box);
-  // XP: the nine in full, your players who sat out a share; nothing for call-ups
+  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
+  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
+  const N = WG.nine || { order: [] }, fromBox = [...new Set(box.map(b => b.rid))];
+  const played = (box.length ? fromBox : (W.nine || N.order.map(o => o.id))).filter(id => typeof id === 'number' && wPlayer(id));
+  // XP: who played in full (the player of the game a bonus), your players who sat out a share; nothing for call-ups
   const base = Math.round(W_BALL.xp * W.tier * (win ? 1 : W_BALL.lossShare)), bits = [];
-  const N = WG.nine || { order: [] }, inNine = new Set(N.order.map(o => o.id));
+  const inNine = new Set(played);
   for (const p of wRoster()) {
     const n = inNine.has(p.id) ? base + (win && mvp === p.id ? W_BALL.mvpXp : 0) : Math.round(base * W_BALL.benchShare);
     if (n > 0) wGiveXp(p, n);
@@ -55050,10 +55054,7 @@ function wBallSettle(r, us, them, box, inning) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
-  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
-  const fromBox = [...new Set(box.map(b => b.rid))], took = box.length ? fromBox : (W.nine || [...inNine]);
-  W.us = us; W.them = them; W.played = took.filter(id => typeof id === 'number' && wPlayer(id));
+  W.us = us; W.them = them; W.played = played;
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);
@@ -56887,7 +56888,7 @@ wSay = function (id, kw) {
   if (H && id === 'gk_' + H.id.slice(2) && !(kw || '').trim()) r.text = 'Welcome home, boss. The ground is as you left it, give or take a pigeon.';
   return r;
 };
-TIPS.w_ground[1] = 'The League sells a sports ground outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to buy, and league fixtures at home every other round (not at the Ballpark). Ask a groundskeeper about a HOME ground.';
+TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to buy, and league fixtures at home every other round (not at the Ballpark). Ask a groundskeeper about a HOME ground.';
 
 /* ---------- How to play ---------- */
 const wW25RenderHelp = renderHelp;
