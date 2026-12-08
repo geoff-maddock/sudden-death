@@ -57,6 +57,7 @@ function wAdvRumour() {
 for (const id of W_TAVERN_INNS) {
   const ch = DB.chars[id]; if (!ch) continue;
   ch.topics.rumours = { t: 'Folk talk. Here is what I heard.', act: 'advrumour' };
+  ch.topics.job.t += ' I hear all the RUMOURS.';
 }
 const wW66RunAct = wRunAct;
 wRunAct = function (act, id) {

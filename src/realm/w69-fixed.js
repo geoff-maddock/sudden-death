@@ -51,7 +51,7 @@ onHook('fightStart', () => {
 /* ---------- the fixer and the referee ---------- */
 const W_FIX_PEOPLE = [
   { id: 'adv_orla', city: 'graftonbury', at: [43, 12], name: 'Orla Vantage', kind: 'vampire', look: { coat: '#2a1a2e', acc: 'scarf', hair: '#1a1210' },
-    greet: 'Do I know you? I know everyone worth knowing.', job: 'I back clubs. Money in, results out. It is a very simple business, really.' },
+    greet: 'Do I know you? I know everyone worth knowing.', job: 'I back clubs. Money in, results out. It is a very simple business, really. The LEAGUE could not run without people like me.' },
   { id: 'adv_ref', city: 'rimewatch', at: [27, 23], name: 'Referee Dunmore', kind: 'dwarf', look: { coat: '#1a1a1a', acc: 'cap', hair: '#8a857e' },
     greet: 'I have retired. I am watching the hockey. Go away.', job: 'Thirty years with a whistle. I called every game fair. Nearly every game.' },
 ];
@@ -81,18 +81,18 @@ W_ADV.push({
       { k: 'match', who: 'bookie', kw: 'watch', engine: 'card', tier: 2, club: '@fixclubid', t: '"@fixclub. Even money. Go and win it, and watch them."',
         win: 'You win. Too easily: their keeper stepped aside on the last play. Marco writes something in a small black book.', lose: 'They beat you fair and square, for once. Marco sighs. "Again. I need to see them throw it."',
         learn: 'The club they\'re paying threw the game against you. Somebody is paying them to lose.' }] },
-    { t: 'Three clues and a name', sum: 'Marco says to look in three places: the Graftonbury Ballpark (a MARKED ball), the Saltmere docks after dark, and a retired referee in Rimewatch (his CALLS).', pay: { gold: 60 }, any: true, steps: [
+    { t: 'Three clues and a name', sum: 'Marco says to look in three places: the Graftonbury Ballpark (a MARKED ball), the Saltmere docks after dark, and a retired referee in Rimewatch (his CALLS). Whoever the docks point to, ask them about the LEAGUE.', pay: { gold: 60 }, any: true, steps: [
       { k: 'talk', who: 'gk_ballpark', kw: 'marked', t: 'Marked balls, yes. Scuffed so they dip late. I kept one. Beat my side at baseball, and you can have it: ask for a DIAMOND game.', learn: 'The Graftonbury Ballpark keeper kept a marked ball. Beat the keeper\'s side at baseball for it (a DIAMOND game).' },
       { k: 'match', who: 'gk_ballpark', kw: 'diamond', after: 0, engine: 'ball', tier: 2, club: 'local', give: { fx_ball: 1 }, t: 'Nine innings. The keeper is pitching.',
         win: 'The keeper hands you a scuffed ball. "Stamped by the supplier. Look who pays the supplier."', lose: '"Not today. Come back."' },
       { k: 'visit', loc: 'saltmere', need: { night: true }, give: { fx_ledger: 1 }, tNo: 'The docks are busy by day. Whatever is hidden here, you would want to look after dark.',
-        t: 'On the dock after dark, a crate in @fixclub colours. Under it, a torn ledger page: payments, a week before each loss. Signed O.V.', learn: 'A ledger page from the Saltmere docks: payments to the club they\'re paying, signed O.V.' },
+        t: 'On the dock after dark, a crate in @fixclub colours. Under it, a torn ledger page: payments, a week before each loss. Signed O.V. A dockhand shrugs: "O.V.? The crates come from Graftonbury. Orla Vantage ships a lot of them. Ask her about the LEAGUE and watch her smile."', learn: 'A ledger page from the Saltmere docks: payments to the club they\'re paying, signed O.V. The crates come from Orla Vantage, a backer in Graftonbury.' },
       { k: 'talk', who: 'adv_orla', kw: 'league', after: 2, t: 'Orla Vantage. I back winners. ... A ledger? How dreadful. I sign everything O.V., of course, but so do a great many people.', learn: 'Orla Vantage, a club backer in Graftonbury, signs everything O.V.' },
       { k: 'talk', who: 'adv_ref', kw: 'calls', t: 'Fine. I called some games the way I was paid to call them. I will say it to the League, but only to a team that has won with my calls going against it. CROOKED calls. Ask me for that game.', learn: 'Referee Dunmore will testify, if you win a game with his CROOKED calls against you.' },
       { k: 'match', who: 'adv_ref', kw: 'crooked', after: 4, engine: 'card', tier: 2, rules: 'crooked', t: 'Dunmore blows the whistle and points the wrong way, twice, before the first play.',
         win: 'Dunmore puts the whistle away. "You won through all that. All right. The money came through a backer. O.V."', lose: '"Told you. You cannot beat the calls." Ask him again when you are ready.',
         learn: 'Referee Dunmore will tell the League the money came from a backer who signs as O.V.' }] },
-    { t: 'The accusation', sum: 'Take the evidence to Imelda Foss at the League office in Graftonbury, and name the fixer. You get one go.', steps: [
+    { t: 'The accusation', sum: 'Take the evidence to Imelda Foss at the League office in Graftonbury, tell her about the FIXING, and name the fixer. You get one go.', steps: [
       { k: 'talk', who: 'clerk', kw: 'fixing', take: { fx_ball: 1, fx_ledger: 1 }, tNo: 'Bring me evidence: the marked ball and the ledger page. Words are cheap in this office.',
         t: 'A marked ball, a ledger, and a referee who will talk. That is enough to put before the League. I will write it up and send it to Herald Pim at the Crown. Tell me who to name: ACCUSE whoever you think it is. You get one go, and the League does not forgive a wrong name.', learn: 'Imelda Foss will put your accusation before the League. One go.' },
       { k: 'choice', who: 'clerk', kw: 'accuse', after: 0, pinnacle: true, q: 'Who has been fixing games?', right: 1,

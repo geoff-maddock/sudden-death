@@ -2,6 +2,12 @@
 
 Milestones from development, newest first. The game was built in claude.ai and published as an artifact after each step; this is the record of what landed when.
 
+## Quests and story (the Realm, issue #129)
+- **Quests nobody could start can be started:** Old Wenna's BERRIES, Ysolde Wrack's KELP, Tull Brandt's PEPPERS, Ash Peregrine's SURVEY and Sister Ilka's MINT are said aloud now; Herald Pim mentions his LETTER; Grit Halloway names the Deep SEAM (and Ember Annie sends you to him), so the Glass Heart, Annie's cellar, the Cindermane egg and the Seam Wyrm are reachable again.
+- **The Fixed Game:** the docks name Orla Vantage and point you to her about the LEAGUE, and the accusation chapter says to tell Foss about the FIXING.
+- **Easier to find:** Halvard's BELL, Ingrith's MAP, Hermit Oak's ELDER and the innkeepers' RUMOURS are links now.
+- **A check** (`test/realm_talk_reach.py`) that every quest, sideplot and adventure step can be started from words the player sees.
+
 ## Soccer at the Hoarfrost Pitch (the Realm's tenth engine)
 - **Real soccer:** eleven a side on the snow at Rimewatch, two halves on a running clock, extra time (a golden goal), then penalties. Passing with through balls, crosses and the move, shots wound up and aimed at a corner, keepers a moment late, tackles, slides, fouls and cards, offside at the pass, every restart.
 - **By hand, managed or simulated:** play the player on the ball, or manage from the bar: four formations, three tactics (Press high, Sit deep, Counter), changes from the bench, the set pieces' card, and a team sheet that reads the other side.

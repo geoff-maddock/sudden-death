@@ -247,6 +247,18 @@ Loads after `w9b-town` and changes earlier parts only by reassignment; saved ori
 - **Counters.** In a town, if you stand somewhere cut off from the way in, walking into a counter climbs over it (`wTryMove`). From the customer side a counter still stops you.
 - **The menu.** A **Menu** button in the world HUD (`w7b-camp.js`), Esc (when no talk panel is open) and P open Sudden Death's pause screen, `wOpenMenu()`. In the world its **Save and quit to title** saves and clears `WG`, `RUN` and `B` (`openPause` wrapped in `w5-bridge.js`); Continue on the title resumes in the same place.
 
+## Talk reach (test/realm_talk_reach.py, issue #129)
+
+A word becomes a link only when the NPC says it in CAPITALS (`wRenderTalk`), and the journal switches a side quest on only when its giver says one of its hint words (`wJHeard`). So every thread has to be startable from words the player sees. The check walks the talk graph on a new journey:
+
+- **Topics that do something** (`once`, `set`, `give`, `take`, `recruit`, gold, energy, cards) are reachable: through the NPC's own capitalised words from the greeting and JOB, or named in capitals by another reachable line, an adventure line, a sign or an item the team can have without the thread (an item behind the thread itself doesn't count, nor a hidden place before its clue is set). Rumours count once the innkeepers' RUMOURS is a link.
+- **Signposts.** A topic whose line names one of its own NPC's working topics (Halvard's BELL names CHAPEL) is a link in that NPC's own lines. Adventure keywords are left to the next rule.
+- **Sideplots.** A giver says one of the hint words (or a word that asks the same topic) in a reachable line.
+- **Adventures.** Each step's keyword is in capitals, and its person named, in an earlier rumour, starter line, chapter summary or earlier step.
+- **Pay.** Completing each sideplot gains something: gold, an item, energy, fans, a player, a card or an offer that opens.
+
+A new capitalised word in a line is a topic of that NPC, or points on purpose to someone who has it (Ember Annie's "Ask Grit Halloway about the SEAM").
+
 ## Camping out (w15-camp.js)
 
 `w15-camp.js` loads after `w14-ground.js` and changes earlier parts only by reassignment (`wW15` prefix), one `fightStart` hook and `W_ON_END.camp`. The numbers are in `W_CAMP`.

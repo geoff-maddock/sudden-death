@@ -98,9 +98,11 @@ async def main():
                 check('JOB' not in t['words'] and 'NAME' not in t['words'], 'plain words (JOB, NAME) are not keywords')
 
                 # quests
-                q = await pg.evaluate("""(() => { const before = !!WG.journal.quests.q_kelp; wSay('diver', 'kelp');
-                  return { before, after: WG.journal.quests.q_kelp, log: WLOG.slice(-3).map(l => l[0]) }; })()""")
-                check(not q['before'] and q['after'] and q['after']['where'] == 'Saltmere', 'asking the giver about KELP makes the side quest active', q)
+                # her JOB line says KELP (issue #129), so the quest is already in; take it out to see asking start it too
+                q = await pg.evaluate("""(() => { const byJob = WG.journal.quests.q_kelp; delete WG.journal.quests.q_kelp; wSay('diver', 'kelp');
+                  return { byJob, after: WG.journal.quests.q_kelp, log: WLOG.slice(-3).map(l => l[0]) }; })()""")
+                check(q['byJob'] and q['byJob']['where'] == 'Saltmere', 'the giver saying KELP in her JOB line makes the side quest active', q)
+                check(q['after'] and q['after']['where'] == 'Saltmere', 'asking the giver about KELP makes the side quest active', q)
                 check(any('In your journal: The diver' in l for l in q['log']), 'the road log says the quest is in the journal', q['log'])
                 other = await pg.evaluate("(() => { wSay('hq_inn', 'kelp'); return !!WG.journal.quests.q_tallow; })()")
                 check(not other, 'someone who is not the giver does not start it')
