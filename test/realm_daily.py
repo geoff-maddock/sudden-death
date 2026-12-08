@@ -3,7 +3,11 @@
 # your own club); a simulated baseball and football daily (the record, the bonus on a win, one attempt a day); boxing
 # (the pairing called off isn't an attempt, boxed it is); the card game (the club's side, the day used at kickoff, a win
 # through the reward panel, a loss through a blackout); the record kept through a reload; the Daily tab (the day's
-# match, the buttons, the streak, past days, the result); the log line; and How to play. Exits nonzero on failure.
+# match, the buttons, the streak, past days, the result); the log line; and How to play. (Issue #131) The daily counts
+# for contracts the same way in the card game and on an engine: in the region where it is played (not another), for
+# the day's club, and never as a game at a ground (a card-game daily won through the reward panel; a football daily's
+# win through wEngineEnd, the path every engine ends by, in the Ash Bowl's town and on its own map). Exits nonzero on
+# failure.
 import asyncio, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from paths import REALM_URL, ROOT
@@ -128,6 +132,39 @@ async def main():
         e = await pg.evaluate(REC + f"('{k}')")
         check(e and e['st'] == 'lose', 'a card-game daily lost is written as a loss', e)
 
+        # ---- where the daily counts, in the card game and on an engine (issue #131) ----
+        TAKE = """([city, region, other, g]) => { const M = MAPS[city]; wEnterMap(city, M.spawn[0], M.spawn[1]); WG.min = 12 * 60; const N = wNotices(), D = wRdailyDay();
+          const c = (id, t, x) => Object.assign({ id, city, region, t, prog: 0, pay: { gold: 5, fans: 2, card: 0 }, until: WG.dayAbs + 99 }, x);
+          N.taken = [c('here', 'count', { n: 3 }), c('away', 'count', { n: 3, region: other }), c('club', 'club', { club: D.club })].concat(g ? [c('ground', 'ground', { g })] : []);
+          return { here: wRegionHere(), club: D.club }; }"""
+        # (the days played here come off the record afterwards: the Daily tab's checks below count the days played above)
+        rec0 = await pg.evaluate("localStorage.getItem(pkey(W_RDAILY.key))")
+        NOW = "(() => Object.fromEntries(['here', 'away', 'club', 'ground'].map(id => { const c = wNoticeTaken(id); return [id, c ? (c.t === 'count' ? c.prog : 'taken') : 'done']; })))()"
+        k = days['card'][2]
+        await pg.evaluate(DAY(k))
+        s = await pg.evaluate(TAKE, ['saltmere', 'tide', 'rime', None])
+        why = await pg.evaluate("wRdailyStart()")
+        view = await pg.evaluate(WIN)
+        if view == 'panel': await pg.click('#bCont')
+        await pg.wait_for_function("UI.view === 'world'")
+        await pg.evaluate(CLOSE_ALL)
+        n = await pg.evaluate(NOW); e = await pg.evaluate(REC + f"('{k}')")
+        if check(why == '' and s['here'] == 'tide' and e and e['st'] == 'win', 'a card-game daily is won in Saltmere', {'why': why, 's': s, 'e': e}):
+            check(n['here'] == 1 and n['away'] == 0, 'a card-game daily counts in the region where it is played (the Brinefen), not another', n)
+            check(n['club'] == 'done', 'and it beats the day\'s club, as an engine daily does', {'n': n, 'club': s['club']})
+        k = days['grid'][2]
+        await pg.evaluate(DAY(k))
+        for where in ('cinderhold', 'g_bowl'):
+            s = await pg.evaluate(TAKE, [where, 'ember', 'tide', 'g_bowl'])
+            await pg.evaluate("""(k => { const D = wRdailyDay(), R = wRdailyAll(); delete R.days[k]; wRdailySave(R);
+              wEngineEnd({ kind: 'rdaily', ref: k, club: D.club, tier: D.tier, us: 21, them: 7, ids: [] }, 'win', 'football'); })""", k)
+            await pg.evaluate(CLOSE_ALL)
+            n = await pg.evaluate(NOW)
+            check(s['here'] == 'ember' and n['here'] == 1 and n['away'] == 0, f'a football daily won at {where} counts in the region where it is played (Cindermaw), not another', {'s': s, 'n': n})
+            check(n['club'] == 'done', f'a football daily won at {where} beats the day\'s club', n)
+            check(n['ground'] == 'taken', f'a football daily won at {where} is not a game at the Ash Bowl (the card-game daily never is)', n)
+        await pg.evaluate("(s => { localStorage.setItem(pkey(W_RDAILY.key), s); wNotices().taken = []; })", rec0)
+
         # ---- the Daily tab ----
         k = days['ball'][1]
         await pg.evaluate(DAY(k))
@@ -175,6 +212,7 @@ async def main():
 
         h = await pg.evaluate("(() => { renderHelp(); const e = document.getElementById('wHelpRDaily'); return e ? e.textContent : ''; })()")
         check('one attempt' in h and 'Daily tab' in h and 'Sunday' in h, 'How to play explains the daily', h[:200])
+        check('region where you play it' in h and 'day\'s club' in h, 'and says where it counts for contracts (issue #131)', h[-400:])
         check(not errs, 'no page errors', errs[:4])
         check(await pg.evaluate("BOARD.st") == 'off' and await pg.evaluate("document.querySelectorAll('[data-board]').length") == 0, 'off the claude.ai runtime there is no board')
         print('errors:', errs[:4])

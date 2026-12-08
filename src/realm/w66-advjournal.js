@@ -4,6 +4,8 @@
    boards, and How to play (#wHelpAdventures). The model is in w65.
 
    The journal tab registers through W_JTABS / W_JTAB_FN (w19).
+   A step on a word that is also its speaker's own topic (the Ballpark keeper's DIAMOND, Ma Gristle's BOUT) shows that
+   topic's line under the story's on its card, with a button for what it does (wAdvOwnRow, issue #131).
    Wraps: wRunAct (wW66RunAct: 'adv:<id>:<step>' opens the match or choice card, 'advrumour' tells a rumour), wRenderCamp
    (wW66RenderCamp: the Bag's Adventures section), wOpenBoard (wW66OpenBoard: a rumour on the board), renderHelp
    (wW66RenderHelp). */
@@ -18,6 +20,17 @@ function wAdvFoeText(step) {
   }
   return `${wCap(wBallName(step.club || 'local'))}, at ${W_ADV_CFG.engines[step.engine]} (tier ${step.tier || 1})`;
 }
+/* the speaker's own offer on the step's word, under the story's (issue #131): their line, and a button for what it
+   does when it does something (the Diamond Cup, Ma Gristle's bout) */
+function wAdvOwnRow(step) {
+  const k = step.who && wAdvOwnTopic(step.who, step.kw), t = k && DB.chars[step.who].topics[k];
+  return t ? `<p class="hint" id="wAdvOwn"><b>Or, as usual:</b> ${esc(t.t)}${t.act ? ` <button class="ghost" id="wAdvOwnGo">${esc(wCap(k))}</button>` : ''}</p>` : '';
+}
+function wAdvOwnWire(step, close) {
+  const b = $('wAdvOwnGo'); if (!b) return;
+  const k = wAdvOwnTopic(step.who, step.kw), t = k && DB.chars[step.who].topics[k];
+  b.onclick = () => { close(); if (t && t.act) wRunAct(t.act, step.who); wDrain(); };
+}
 function wAdvMatchCard(id, si) {
   const D = wAdv(id), step = wAdvStep(id, si); if (!D || !step) return;
   let chose = false;
@@ -28,9 +41,11 @@ function wAdvMatchCard(id, si) {
     <ul class="wadvcond">${wAdvCondText(step).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     ${step.pinnacle ? `<p class="wbad" id="wAdvWarn">${esc(W_ADV_TEXT.warn)}</p>` : ''}
     ${unmet.length ? `<p class="wbad" id="wAdvWhy">${unmet.map(esc).join(' ')}</p>` : ''}
-    <div class="row"><button class="btn" id="wAdvPlay"${unmet.length ? ' disabled' : ''}>Play</button><button class="ghost" id="wAdvNo">Not yet</button></div>`,
+    <div class="row"><button class="btn" id="wAdvPlay"${unmet.length ? ' disabled' : ''}>Play</button><button class="ghost" id="wAdvNo">Not yet</button></div>
+    ${wAdvOwnRow(step)}`,
     () => { if (!chose) wDrain(); });
   $('wAdvNo').onclick = () => close();
+  wAdvOwnWire(step, () => { chose = true; close(); });
   $('wAdvPlay').onclick = () => {
     chose = true; close();
     const why = wAdvStartMatch(id, si);
@@ -42,9 +57,11 @@ function wAdvChoiceCard(id, si) {
   const close = modal(`<header><h3>${esc(D.title)}</h3></header>
     <p>${esc(step.q || step.t || '')}</p>
     ${step.pinnacle ? `<p class="wbad" id="wAdvWarn">${esc(W_ADV_TEXT.warn)}</p>` : ''}
-    <div class="row wadvopts">${step.opts.map((o, i) => `<button class="btn" data-advopt="${i}">${esc(o)}</button>`).join('')}<button class="ghost" id="wAdvNo">Not yet</button></div>`,
+    <div class="row wadvopts">${step.opts.map((o, i) => `<button class="btn" data-advopt="${i}">${esc(o)}</button>`).join('')}<button class="ghost" id="wAdvNo">Not yet</button></div>
+    ${wAdvOwnRow(step)}`,
     () => wDrain());
   $('wAdvNo').onclick = () => close();
+  wAdvOwnWire(step, close);
   $('modalBox').querySelectorAll('[data-advopt]').forEach(b => b.onclick = () => { const i = +b.dataset.advopt; close(); wAdvChoose(id, si, i); wSave(); wDrain(); });
 }
 

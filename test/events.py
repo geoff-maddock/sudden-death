@@ -7,6 +7,7 @@
 #   - (review 3) The Key with no trophy left at all, drawn once or twice: gold for each, said in the text.
 #   - (phase 4) every option of every event, 30 times each: its cards and trophies exist, and each reward is one the
 #     panel offers whole; (review 4) every option an event offers was played at least once.
+#   - (issue #131) The Star offers three different rare cards, or each card once when the pool has fewer.
 # The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -75,6 +76,20 @@ async def main():
         bad = await pg.evaluate("""(() => { const out = []; for (let t = 0; t < 400; t++) { newRun('ironmaw', [0, 1, 2]); const r = EVENTS.find(e => e.id === 'deck').opts()[1].go();
           for (const T of [].concat(r.then || [])) { if (T.cards && !T.cards.every(c => CARDS[c.id])) out.push(JSON.stringify(T)); if ('relic' in T && !RELICS[T.relic]) out.push(JSON.stringify(T)); } } return out; })()""")
         check(not bad, 'every reward the deck gives exists (400 random double draws)', bad[:5])
+        # The Star (issue #131): three different rare cards, or as many as the pool has
+        star = await pg.evaluate("""(() => { const out = { dup: [], n: 0, small: null, one: null };
+          for (let t = 0; t < 300; t++) { newRun('ironmaw', [0, 1, 2]); __force([2]);
+            try { const r = EVENTS.find(e => e.id === 'deck').opts()[0].go(), ids = r.then.cards.map(c => c.id); out.n++;
+              if (ids.length !== 3 || new Set(ids).size !== 3) out.dup.push(ids); } finally { __unforce(); } }
+          const real = cardPool;
+          for (const [k, size] of [['small', 2], ['one', 1]]) {
+            cardPool = rar => real(rar).slice(0, size); newRun('ironmaw', [0, 1, 2]); __force([2]);
+            try { const r = EVENTS.find(e => e.id === 'deck').opts()[0].go(); out[k] = { ids: r.then.cards.map(c => c.id), pool: cardPool('r').map(c => c.id) }; }
+            finally { __unforce(); cardPool = real; } }
+          return out; })()""")
+        check(star['n'] == 300 and not star['dup'], 'The Star offers three different rare cards (300 draws)', star['dup'][:5])
+        check(sorted(star['small']['ids']) == sorted(star['small']['pool']) and sorted(star['one']['ids']) == star['one']['pool'],
+              'The Star with only two (or one) rare cards in the pool offers each of them once', star)
 
         # every option of every event, many times over: every card and trophy it gives exists (in the deck, the relics or
         # its reward), and each reward is one the panel can offer (a pick of cards, a trophy, a remove or an upgrade:

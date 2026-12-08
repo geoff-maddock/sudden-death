@@ -175,6 +175,15 @@ function wAdvNeedMet(need) {
   if (need.tide && (typeof wTide !== 'function' || wTide() !== need.tide)) return false;
   return true;
 }
+/* the speaker's own topic on a story step's word (issue #131), or null: the Ballpark keeper's DIAMOND is the Diamond
+   Cup, Ma Gristle's BOUT her exhibition bout. While the step is live the word starts the story, so its card offers this
+   one too (wAdvOwnRow, w66); with no step live the word is theirs as before */
+function wAdvOwnTopic(who, kw) {
+  const ch = DB.chars[who], k = ch && kw && wFindTopic(ch, kw), t = k && ch.topics[k];
+  return t && t.t && !wTopicBlocked(t) ? k : null;
+}
+// a count in a step's line, in words ("three innings")
+const wAdvNum = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
 /* returns { text, act?, key } when an adventure answers, or null to let the character answer as usual */
 function wAdvTalk(id, kw) {
   if (!WG || !kw) return null;

@@ -5,7 +5,8 @@
 # ring engine), Halvard's game in a blizzard (not offered in clear weather) and the chapel; then the five pieces to
 # Foss and the exhibition, a pinnacle: the losing path, and the winning one, which pays the Founder's Charm and The
 # Founding Rule, handed over again on a new journey. Also the tide, the chapel bell's flag, and How to play.
-# Asserts; exits nonzero on failure.
+# (Issue #131) While the bout step is live, Ma Gristle's BOUT offers both the story's boxing card and her own bout,
+# which is unchanged before and after. Asserts; exits nonzero on failure.
 import asyncio, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from paths import REALM_URL
@@ -58,6 +59,10 @@ async def main():
         pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' else None)
         await new_journey(pg, clear=True)
         await pg.evaluate("(() => { while (wRoster().length < 5) wAddPlayer(wMakePlayer({ kind: 'dwarf' }, 'tavern')); })()")
+
+        # ---------- Ma Gristle's BOUT before the story (issue #131) ----------
+        own = await pg.evaluate("(() => { const T = DB.chars.gk_ring.topics.bout, r = wSay('gk_ring', 'bout'); return { act: r.act, t: r.text, want: T.t }; })()")
+        check(own['act'] == 'bout' and own['t'] == own['want'], 'before the story, Ma Gristle\'s BOUT is her own bout', own)
 
         # ---------- finding it ----------
         r = await pg.evaluate("(() => { const n0 = WLOG.length; wRunAct('advrumour', 'hq_inn'); return WLOG.slice(n0).map(l => l[0]).join(' '); })()")
@@ -129,13 +134,26 @@ async def main():
           wTide = () => 'low'; wIsNight = () => false; wEnterMap('marigold', M.spawn[0], M.spawn[1]); const day = !!wAdvState('charter').items.ch_tide;
           wTide = () => 'low'; wIsNight = () => true; wEnterMap('marigold', M.spawn[0], M.spawn[1]); const ok = !!wAdvState('charter').items.ch_tide; wTide = t0; wIsNight = n0; return { high, day, ok }; })()""")
         check(r == {'high': False, 'day': False, 'ok': True}, 'the Marigold\'s hold gives its piece only at low tide after dark', r)
-        # Cindermaw: the ring
+        # Cindermaw: the ring. While the step is live, BOUT offers the story's card and her own bout side by side (issue #131)
+        r = await pg.evaluate("""(() => { wSay('gk_ring', 'charter'); const said = wSay('gk_ring', 'bout'); wRunAct(said.act, 'gk_ring');
+          const box = document.getElementById('modalBox'), own = document.getElementById('wAdvOwn'), go = document.getElementById('wAdvOwnGo');
+          const out = { act: said.act, play: !!document.getElementById('wAdvPlay'), title: (box.querySelector('h3') || {}).textContent, game: box.textContent.includes('boxing'), own: own ? own.textContent : '', want: DB.chars.gk_ring.topics.bout.t, go: go ? go.textContent : '' };
+          // (her bout, counted and not started: it would take over the screen)
+          let bouts = 0; const keep = wRingBout; wRingBout = () => { bouts++; };
+          try { if (go) go.click(); } finally { wRingBout = keep; }
+          out.bouts = bouts; out.closed = document.getElementById('modal').hidden; return out; })()""")
+        check(r['act'] == 'adv:charter:6' and r['play'] and r['title'] == 'The Lost Charter' and r['game'], 'while the step is live, BOUT opens the story\'s boxing card', r)
+        check(r['want'] in r['own'] and r['go'] == 'Bout', 'the same card offers Ma Gristle\'s own BOUT: her line and a button', r)
+        check(r['bouts'] == 1 and r['closed'], 'and that button puts on her bout', r)
+        await pg.evaluate(CLOSE_ALL)
         r = await pg.evaluate("""(() => { wSay('gk_ring', 'charter'); const act = wSay('gk_ring', 'bout').act; let tries = 0;
           for (; tries < 10 && !wAdvState('charter').items.ch_ember; tries++) { if (WG.bxg) WG.bxg.met = {}; const o = { club: 'local', how: 'sim', tier: 2, kind: 'adv', ref: 'charter:1:6' }, mine = wRingSide(new Set()), theirs = wRingOpp('local', 2, new Set());
             wRingGo(o, mine, theirs, wBX.cardAuto(mine.fighters, theirs.fighters)); for (let i = 0; i < 6 && !document.getElementById('modal').hidden; i++) { const b = document.querySelector('#modalBox [data-close], #modalBox button'); if (b) b.click(); } }
           return { act, tries, got: !!wAdvState('charter').items.ch_ember }; })()""")
         check(r['act'] == 'adv:charter:6' and r['got'], 'Ma Gristle\'s bout is a boxing card, and winning it gives the Cindermaw piece', r)
         await pg.evaluate(CLOSE_ALL)
+        own = await pg.evaluate("(() => { const T = DB.chars.gk_ring.topics.bout, r = wSay('gk_ring', 'bout'); return { act: r.act, t: r.text, want: T.t }; })()")
+        check(own['act'] == 'bout' and own['t'] == own['want'], 'with the bout step done, BOUT is her own bout again', own)
         # Frostspire: the snow, then the chapel
         r = await pg.evaluate("""(() => { const w0 = wWeather; wWeather = () => null; wSay('halvard', 'charter'); wRunAct(wSay('halvard', 'snow').act, 'halvard');
           const why = (document.getElementById('wAdvWhy') || {}).textContent || '', off = document.getElementById('wAdvPlay').disabled; wWeather = w0; return { why, off }; })()""")

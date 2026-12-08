@@ -2,6 +2,12 @@
 
 Milestones from development, newest first. The game was built in claude.ai and published as an artifact after each step; this is the record of what landed when.
 
+## Leftovers (issue #131)
+- **The Star offers three different rare cards** (or each card once, if the pool has fewer).
+- **A keeper's own offer stays in reach during a story step on the same word.** While the Fixed Game's baseball game is on, the Ballpark keeper's DIAMOND opens the story's card with the Diamond Cup offered beneath it; Ma Gristle's BOUT does the same with her bout during the Lost Charter.
+- **Story ball games say three innings,** as a Realm ball game is (the Fixed Game and Bosun Gale said nine).
+- **The realm daily counts the same in the card game and on an engine:** in the region where you play it, for the day's club (the card game's daily now meets "beat <club>" contracts), and never as a game at a ground (an engine daily in a ground's town no longer meets that ground's contract).
+
 ## Quests and story (the Realm, issue #129)
 - **Quests nobody could start can be started:** Old Wenna's BERRIES, Ysolde Wrack's KELP, Tull Brandt's PEPPERS, Ash Peregrine's SURVEY and Sister Ilka's MINT are said aloud now; Herald Pim mentions his LETTER; Grit Halloway names the Deep SEAM (and Ember Annie sends you to him), so the Glass Heart, Annie's cellar, the Cindermane egg and the Seam Wyrm are reachable again.
 - **The Fixed Game:** a dockhand points you to Orla Vantage about the LEAGUE; Marco names the three places to look (a MARKED ball, the docks, Referee Dunmore's CALLS), Dunmore says to tell Foss about the FIXING, and Foss's verdict sends you to Herald Pim for the FINAL, all said aloud rather than only in the journal. The Marigold's captain says PIP aloud too.

@@ -5,7 +5,9 @@
 # real match: the other side starts with Block, you start Weak); the evidence to Foss and the accusation, a pinnacle
 # (a wrong name loses the story); the grudge final against that club in the engine it's best at (a loss is retried);
 # the rewards (fans, gold, Rook Halloran, the League honour on the Team screen); and a new journey, where the
-# learned lines still hold whichever clubs are drawn. Asserts; exits nonzero on failure.
+# learned lines still hold whichever clubs are drawn. (Issue #131) While the baseball step is live, the Ballpark
+# keeper's DIAMOND offers both the story game and the Diamond Cup, which is unchanged before and after; every count
+# in an adventure's lines (innings, bouts) is its engine's. Asserts; exits nonzero on failure.
 import asyncio, json, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from paths import REALM_URL
@@ -62,6 +64,17 @@ async def main():
           return { id: P.id, ok: !!n && n.x === P.at[0] && n.y === P.at[1] && !!(DB.tiles[ch] && DB.tiles[ch].walk) && M.npcs.filter(x => x.x === P.at[0] && x.y === P.at[1]).length === 1 }; })""")
         check(all(x['ok'] for x in r), 'Orla Vantage and Referee Dunmore stand in their cities on open ground of their own', r)
 
+        # ---------- every count in an adventure's lines is its engine's (issue #131) ----------
+        r = await pg.evaluate(r"""(() => { const W = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], bad = [], seen = [];
+          const want = { innings: W_BALL.innings, bouts: wBX.rules.card };
+          const walk = v => { if (typeof v === 'string') { for (const m of v.matchAll(/\b(\w+) (innings|bouts)\b/gi)) { const n = W.indexOf(m[1].toLowerCase()); if (n < 0) continue; seen.push(m[0]); if (n !== want[m[2].toLowerCase()]) bad.push(m[0] + ': ' + v.slice(0, 80)); } }
+            else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+          walk(W_ADV.map(D => JSON.parse(JSON.stringify(D)))); return { bad, seen, want }; })()""")
+        check(not r['bad'] and len(r['seen']) >= 4, 'every count of innings and bouts in an adventure\'s lines is its engine\'s', r)
+        # ---------- the Ballpark keeper's DIAMOND before the story (issue #131) ----------
+        own = await pg.evaluate("(() => { const T = DB.chars.gk_ballpark.topics.diamond, r = wSay('gk_ballpark', 'diamond'); return { act: r.act, t: r.text, want: T.t }; })()")
+        check(own['act'] == 'dcup' and own['t'] == own['want'], 'before the story, the Ballpark keeper\'s DIAMOND is the Diamond Cup', own)
+
         # ---------- the start ----------
         club = await pg.evaluate("CLUBS[wFixClub()].name")
         r = await pg.evaluate("(() => { const n0 = WLOG.length; wRunAct('advrumour', 'hq_inn'); wRunAct('advrumour', 'hq_inn'); const t = wSay('bookie', 'odds').text; return { t, s: " + ST + ", learned: wAdvState('fixed').learned.map(l => l.t).join(' '), long: wSay('bookie', 'long').text }; })()")
@@ -79,12 +92,25 @@ async def main():
         check(why == '' and seen['type'] == 'rival' and seen['lead'] == seen['cap'] and r['ch'] == 1, 'the thrown game is against that club\'s own side, led by its captain, and winning it moves on', {'seen': seen, 's': r})
 
         # ---------- 2. the clues ----------
+        # while the baseball step is live, DIAMOND offers the story game and the Diamond Cup side by side (issue #131)
+        r = await pg.evaluate("""(() => { wSay('gk_ballpark', 'marked'); const said = wSay('gk_ballpark', 'diamond'); wRunAct(said.act, 'gk_ballpark');
+          const box = document.getElementById('modalBox'), own = document.getElementById('wAdvOwn'), go = document.getElementById('wAdvOwnGo');
+          const out = { act: said.act, t: said.text, play: !!document.getElementById('wAdvPlay'), title: (box.querySelector('h3') || {}).textContent, own: own ? own.textContent : '', want: DB.chars.gk_ballpark.topics.diamond.t, go: go ? go.textContent : '' };
+          let opened = 0; const keep = wOpenDcup; wOpenDcup = function () { opened++; return keep.apply(this, arguments); };
+          try { if (go) go.click(); } finally { wOpenDcup = keep; }
+          out.opened = opened; out.cup = document.getElementById('modal').hidden ? '' : box.textContent; return out; })()""")
+        check(r['act'] == 'adv:fixed:1' and r['play'] and r['title'] == 'The Fixed Game', 'while the step is live, DIAMOND opens the story game\'s card', r)
+        check(r['want'] in r['own'] and r['go'] == 'Diamond', 'the same card offers the keeper\'s own DIAMOND: the Diamond Cup line and a button', r)
+        check(r['opened'] == 1 and 'Eight nines, three rounds' in r['cup'] and 'The Fixed Game' not in r['cup'], 'and that button opens the Diamond Cup', r)
+        await pg.evaluate(CLOSE_ALL)
         r = await pg.evaluate("""(() => { wSay('gk_ballpark', 'marked'); const act = wSay('gk_ballpark', 'diamond').act; let tries = 0;
           for (; tries < 12 && !wAdvState('fixed').items.fx_ball; tries++) { if (WG.ball) { WG.ball.met = {}; WG.ball.live = null; } wAdvStartMatch('fixed', 1, 'sim');
             for (let i = 0; i < 6 && !document.getElementById('modal').hidden; i++) { const b = document.querySelector('#modalBox [data-close], #modalBox button'); if (b) b.click(); } }
           return { act, got: !!wAdvState('fixed').items.fx_ball }; })()""")
         check(r['act'] == 'adv:fixed:1' and r['got'], 'the ballpark keeper\'s marked ball, won at baseball', r)
         await pg.evaluate(CLOSE_ALL)
+        own = await pg.evaluate("(() => { const T = DB.chars.gk_ballpark.topics.diamond, r = wSay('gk_ballpark', 'diamond'); return { act: r.act, t: r.text, want: T.t }; })()")
+        check(own['act'] == 'dcup' and own['t'] == own['want'], 'with the baseball step done, DIAMOND is the Diamond Cup again', own)
         r = await pg.evaluate("""(() => { const before = wSay('adv_orla', 'league').text, n0 = wIsNight, M = MAPS.saltmere; wIsNight = () => false; wEnterMap('saltmere', M.spawn[0], M.spawn[1]); const day = !!wAdvState('fixed').items.fx_ledger;
           wIsNight = () => true; wEnterMap('saltmere', M.spawn[0], M.spawn[1]); const night = !!wAdvState('fixed').items.fx_ledger; wIsNight = n0; const after = wSay('adv_orla', 'league').text; return { before, day, night, after }; })()""")
         check(not r['day'] and r['night'], 'the ledger page turns up on the Saltmere docks only after dark', r)
