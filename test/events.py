@@ -4,6 +4,7 @@
 #   - Open Tryouts, "Run cuts": the option is offered when two basics are in the deck, and it removes two basics,
 #     plain ones first, even when some are upgraded.
 #   - (review 1) The Key twice with only one trophy left in the pool: that trophy once, and gold for the second.
+#   - (review 3) The Key with no trophy left at all, drawn once or twice: gold for each, said in the text.
 #   - (phase 4) every option of every event, 30 times each: its cards and trophies exist, and each reward is one the
 #     panel offers whole.
 # The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
@@ -64,6 +65,13 @@ async def main():
             return { left: relicPool(), relics: L.map(t => t.relic), gold: RUN.gold - g0, text: r.text }; } finally { __unforce(); } })()""")
         check(last['relics'] == last['left'] and last['gold'] > 0 and 'gold' in last['text'],
               'The Key twice with one trophy left: that trophy once, and gold for the second', last)
+        # no trophies left at all: The Key pays gold, drawn once or twice
+        none = await pg.evaluate("""(() => { const out = {}; for (const [k, rolls, idx] of [['one', [3], 0], ['two', [3, 3], 1]]) {
+          newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 100; RUN.relics.push(...relicPool()); const g0 = RUN.gold; __force(rolls);
+          try { const r = EVENTS.find(e => e.id === 'deck').opts()[idx].go(); out[k] = { then: [].concat(r.then || []), gold: RUN.gold - g0, text: r.text }; } finally { __unforce(); } }
+          return out; })()""")
+        check(not none['one']['then'] and none['one']['gold'] > 0 and 'gold' in none['one']['text'], 'The Key with no trophy left: gold instead, with text that says so (one draw)', none['one'])
+        check(not none['two']['then'] and none['two']['gold'] > 0 and none['two']['text'].count('gold') == 2, 'The Key twice with no trophy left: gold for each (two draws)', none['two'])
         bad = await pg.evaluate("""(() => { const out = []; for (let t = 0; t < 400; t++) { newRun('ironmaw', [0, 1, 2]); const r = EVENTS.find(e => e.id === 'deck').opts()[1].go();
           for (const T of [].concat(r.then || [])) { if (T.cards && !T.cards.every(c => CARDS[c.id])) out.push(JSON.stringify(T)); if ('relic' in T && !RELICS[T.relic]) out.push(JSON.stringify(T)); } } return out; })()""")
         check(not bad, 'every reward the deck gives exists (400 random double draws)', bad[:5])

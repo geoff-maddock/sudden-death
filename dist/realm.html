@@ -4510,7 +4510,8 @@ function fate() {
   switch (f) {
     case 1: { const g = gainGold(80); return { text: `The Sun: +${g} gold.` }; }
     case 2: return { text: 'The Star: choose a rare card.', then: { cards: [0, 1, 2].map(() => ({ id: pick(cardPool('r')).id, up: false })) } };
-    case 3: return { text: 'The Key: a trophy.', then: { relic: randomRelic() } };
+    case 3: { const rid = randomRelic(); if (rid) return { text: 'The Key: a trophy.', then: { relic: rid } };
+      const g = gainGold(80); return { text: `The Key: no trophy left to give, so +${g} gold.` }; } // (every trophy held)
     case 4: { RUN.maxhp += 8; RUN.hp += 8; return { text: 'The Throne: +8 max HP.' }; }
     case 5: { const cs = shuffle(RUN.deck.filter(upgradable)).slice(0, 2); cs.forEach(c => c.up = true); return { text: `The Moon: ${cs.map(c => CARDS[c.id].n).join(' and ') || 'nothing'} upgraded.` }; }
     case 6: { const l = Math.floor(RUN.gold * .3); RUN.gold -= l; return { text: `The Rogue: −${l} gold.` }; }
@@ -4520,7 +4521,8 @@ function fate() {
   }
 }
 // two draws can both carry a reward: keep both, one after the other on the event panel. A trophy can only be held
-// once, so a second Key that came up the same as the first takes another trophy, or gold when none is left.
+// once, so a second Key that came up the same as the first takes another trophy, or gold when none is left (a Key
+// with no trophy left at all pays gold in fate itself).
 function fateBoth(a, b) {
   const A = a.then, B = b.then;
   if (A && B && A.relic && B.relic === A.relic) {

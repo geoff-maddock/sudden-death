@@ -4,12 +4,15 @@
 # guessing. On a new journey this walks the talk graph and asserts:
 #   1. every topic that does something (once, set, give, take, recruit, gold, energy, cards) is reachable: from its
 #      NPC's greeting and JOB by following capitalised words in that NPC's own lines, or by a capitalised word in another
-#      reachable line that is about that NPC: one that names them (a word of their name, or a keeper's ground by its own
-#      name), their own sign, or an adventure line they say. Lines count from other people, adventures, signs in places the
-#      team can see (a hidden place once its clue is set) and the text of items the team can get without the thread
-#      (shops, foraging, road events, chests in open places, gifts of reachable lines). A signpost (a topic whose line
-#      names one of its own NPC's working topics, such as Halvard's BELL naming CHAPEL) must be a link in that NPC's own
-#      lines, not typed;
+#      reachable line that names that NPC (a capitalised word of their name, not a title or a common word, or a keeper's
+#      ground by its own name, not its town), or an adventure line they say themselves. Lines count from other people,
+#      adventures, signs in places the team can see (a hidden place once its clue is set; never the Umbral's u: maps;
+#      a sign, like an item, counts only by naming someone, wherever it stands)
+#      and the text of items the team can get without the thread (shops, foraging, road events, chests in open places,
+#      gifts of reachable lines). Someone met only on the dark side (on u: maps alone) points only to others there,
+#      never to a light-side NPC. A signpost (a topic whose line names one of its own NPC's working topics, such as
+#      Halvard's BELL naming CHAPEL) must be a link in that NPC's own lines, not typed. Two in-page mutations prove the
+#      rule: JOIN out of Brother Quill's JOB, and LETTER out of Herald Pim's lines, leave those topics unreached;
 #   2. for every sideplot, a giver says one of its hint words in capitals in a reachable line;
 #   3. every adventure step's keyword appears in capitals, and the person it is with is named, in an earlier rumour,
 #      starter line, chapter summary or earlier step; the keyword is also said aloud (a rumour, the starter's line or an
@@ -84,19 +87,19 @@ GRAPH = r'''() => {
   // the fixpoint: a topic is reachable by its own chain, or by a capitalised word in any reachable line, sign or item
   const reach = new Set(), via = {};
   for (const id of ids) for (const k of own[id]) { reach.add(id + '.' + k); via[id + '.' + k] = 'own'; }
-  // WORD -> every line it was seen in: { src, npc (who said it), text, sign (where a sign stands) }
+  // WORD -> every line it was seen in: { src, npc (who said it, if anyone), text }
   const known = new Map(), seenAt = new Set();
-  const learn = (s, src, npc, sign) => { for (const w of caps(s)) { const key = w + '|' + src + '|' + s; if (seenAt.has(key)) continue; seenAt.add(key);
-    if (!known.has(w)) known.set(w, []); known.get(w).push({ src, npc, text: s, sign }); } };
+  const learn = (s, src, npc) => { for (const w of caps(s)) { const key = w + '|' + src + '|' + s; if (seenAt.has(key)) continue; seenAt.add(key);
+    if (!known.has(w)) known.set(w, []); known.get(w).push({ src, npc, text: s }); } };
   for (const [s, who] of outside) if (s) learn(s, 'an adventure', who);
-  // a sign is a person's own when it stands in (or over the door of) the building they stand in, or anywhere at a site
-  // with no buildings where they stand
-  const signOf = (sg, id) => { const m = MAPS[sg.map], n = m && (m.npcs || []).find(x => x.id === id); if (!n) return false;
-    if (!m.blds || !m.blds.length) return true;
-    const b = m.blds.find(([x, y, w, h]) => n.x >= x && n.x < x + w && n.y >= y && n.y < y + h);
-    return !!b && sg.x >= b[0] && sg.x < b[0] + b[2] && sg.y >= b[1] && sg.y <= b[1] + b[3]; };
-  // a word in someone else's line reaches a topic only when that line is about them: it names them, or it is their sign
-  const about = (S, id) => S.npc === id || named(S.text, id) || (S.sign && signOf(S.sign, id));
+  // people met only on the dark side (on u: maps and nowhere else): a team reaches them late, in the Umbral, so their
+  // lines point only to one another, never to someone on the light side (as open() leaves the u: maps' signs out)
+  const darkOnly = new Set(), lightAt = new Set();
+  for (const m of Object.values(MAPS)) for (const n of m.npcs || []) (String(m.id).startsWith('u:') ? darkOnly : lightAt).add(n.id);
+  for (const id of lightAt) darkOnly.delete(id);
+  // a word in someone else's line reaches a topic only when that line is about them: their own line, or one that names
+  // them (a sign or an item too); and a dark-side person's line never reaches a light-side person's topic
+  const about = (S, id) => S.npc === id || (!(S.npc && darkOnly.has(S.npc) && !darkOnly.has(id)) && named(S.text, id));
   let rumoursKnown = false, changed = true;
   while (changed) {
     changed = false;
@@ -104,7 +107,7 @@ GRAPH = r'''() => {
       for (const k in ch.topics) if (reach.has(id + '.' + k)) { const t = ch.topics[k]; for (const s of txts(t)) learn(s, id + '.' + k, id);
         for (const i in t.give || {}) items.add(i); for (const f of [].concat(t.set || [])) flags.add(f); } }
     for (const m of Object.values(MAPS)) if (open(m)) for (const k in m.meta || {}) { const mt = m.meta[k];
-      if (mt.text) { const [x, y] = k.split(',').map(Number); learn(mt.text, 'a sign in ' + m.id, null, { map: m.id, x, y }); }
+      if (mt.text) learn(mt.text, 'a sign in ' + m.id);
       if (mt.chest && DB.chests[mt.chest]) for (const i in DB.chests[mt.chest].items || {}) items.add(i); }
     for (const i of items) if (DB.items[i]) learn((DB.items[i].use || '') + ' ' + (DB.items[i].desc || ''), 'the item ' + i);
     if (!rumoursKnown && ids.some(id => rumourAt(id) && reach.has(id + '.rumours'))) { rumoursKnown = true; for (const D of W_ADV) for (const r of D.rumours || []) learn(r, 'a rumour'); }
@@ -235,6 +238,10 @@ async def main():
         # must not reach his JOIN
         mut = await pg.evaluate("(() => { const T = DB.chars.quill.topics.job, was = T.t; T.t = was.replace(/\\s*If you will have me, I will JOIN\\./, ''); try { return { cut: T.t !== was, g: (" + GRAPH + ")() }; } finally { T.t = was; } })()")
         check(mut['cut'] and 'quill.join' in mut['g']['unreached'], '1. a word in someone else\'s line reaches a topic only when the line is about that person (JOIN out of Quill\'s JOB)', {'cut': mut['cut'], 'unreached': mut['g']['unreached']})
+        # and it keeps the dark side's lines there: with LETTER out of Herald Pim's lines, the Umbral double's LETTER must
+        # not reach Imelda Foss's
+        mut2 = await pg.evaluate("(() => { const H = DB.chars.herald, was = [H.greet, ...Object.values(H.topics).map(t => [t.t, t.t2, t.needNo])]; const low = s => typeof s === 'string' ? s.replace(/\\bLETTER\\b/g, 'letter') : s; H.greet = low(H.greet); for (const t of Object.values(H.topics)) { t.t = low(t.t); t.t2 = low(t.t2); t.needNo = low(t.needNo); } try { return { cut: JSON.stringify(was) !== JSON.stringify([H.greet, ...Object.values(H.topics).map(t => [t.t, t.t2, t.needNo])]), dark: Object.keys(DB.chars).filter(id => /letter/.test(Object.keys(DB.chars[id].topics || {}).join(' ')) && id !== 'herald' && id !== 'clerk'), g: (" + GRAPH + ")() }; } finally { H.greet = was[0]; Object.values(H.topics).forEach((t, i) => { [t.t, t.t2, t.needNo] = was[i + 1]; }); } })()")
+        check(mut2['cut'] and 'clerk.letter' in mut2['g']['unreached'], '1. a dark-side person\'s line never reaches a light-side topic (LETTER out of Herald Pim\'s lines)', {'cut': mut2['cut'], 'others with LETTER': mut2['dark'], 'unreached': mut2['g']['unreached'], 'via': mut2['g']['via'].get('clerk.letter')})
         cut = [s for s in g['side'] if not s['said']]
         check(not cut, '2. every sideplot\'s giver says one of its hint words in capitals', [f"{s['id']} ({'/'.join(s['words'])}; givers {s['givers']})" for s in cut])
         check(all(s['givers'] for s in g['side']), '2. every sideplot has a giver', [s['id'] for s in g['side'] if not s['givers']])
