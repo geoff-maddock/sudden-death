@@ -2,7 +2,7 @@
 # match: tier 3, then tier U (more HP and Strength on the other side, one card fewer in your hand), its players in
 # shadow, each with its kind's dark trait; a light match of the same players is not. The Gatekeeper waits at the Gate
 # on the dark road: PLAY opens a match card that names tier U and two hexes (and the lantern, not an inn); the hexes
-# are applied. Win and the Cracked Card is yours (1 of 9); lose and the next hand costs a toll. A mid-match save keeps
+# are applied. Win and the Cracked Card is yours (1 of 11); lose and the next hand costs a toll. A mid-match save keeps
 # it all. Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -80,7 +80,7 @@ async def main():
         wn = await pg.evaluate("""(async () => { for (const e of B.enemies) { e.hp = 0; e.dead = true; } B.over = 'win'; consumeFx(); renderFightHUD(); finishFight();
           const t0 = Date.now(); await new Promise(r => { const f = () => (UI.view !== 'fight' || Date.now() - t0 > 8000) ? r() : setTimeout(f, 50); f(); });
           wReturnToWorld(); const U = WG.umbral; return { pieces: U.pieces.slice(), beaten: !!U.beaten.gate, again: wNadirMatch('gate') }; })()""")
-        check(wn['pieces'] == ['card'] and wn['beaten'] and 'yours' in wn['again'], 'win, and the Cracked Card is yours (1 of 9); the Gatekeeper has nothing left to play for', wn)
+        check(wn['pieces'] == ['card'] and wn['beaten'] and 'yours' in wn['again'], 'win, and the Cracked Card is yours (1 of 11); the Gatekeeper has nothing left to play for', wn)
         await pg.evaluate("for (let k = 0; k < 6 && !document.getElementById('modal').hidden; k++) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));")
 
         tl = await pg.evaluate("""(() => { const U = WG.umbral; U.pieces = []; U.tries = {}; W_ON_END.nadir('lose', { id: 'gate' }); const out = { tries: U.tries.gate };

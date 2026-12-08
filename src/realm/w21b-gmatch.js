@@ -79,7 +79,7 @@ function wOpenGrdCard(id, msg) {
       <div class="row"><button class="${mode === 'friendly' ? 'btn' : 'ghost'}" data-gplay="${mode}" ${probs.length ? 'disabled' : ''}>Play</button></div></li>`;
   }).join('');
   const close = modal(`<header><h3>A game at ${esc(g.name)}</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert" id="wGrdWhy"><b>Friendly and Challenge:</b> ${probs.map(esc).join(' ')}</p>` : ''}${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
     <p class="wpgsport">${sportSVG(g.sport, 26)}<span><b>${esc(SPORT_NAME[g.sport])}</b> only: ${esc(S.rule)}. ${esc(SPORT_BRIEF[g.sport] || '')}</span></p>
     <p class="hint">Squad: ${n < need ? `<b>${n} of ${need}</b> players` : `<b>${n} players</b>, ${need} needed`} (${esc(W_GRD_WHY[g.sport])}). The ${esc(wGrdClub(g))} play you once a day, win or lose. A loss is a blackout, as on the road.${rec ? ' ' + esc(rec) : ''}</p>
     <ul class="wbclubs">${rows}</ul>`);

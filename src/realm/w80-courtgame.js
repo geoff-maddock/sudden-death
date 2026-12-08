@@ -201,8 +201,8 @@ function wCourtSettle(r, us, them, box, ot) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, ot: ot || 0, mvp, line });
   B.games.length = Math.min(B.games.length, W_BKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0]; W.played = [...played];
+  wEngineEnd(W, r, 'basketball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : tie ? 'a tie' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${ot ? `, in ${ot > 1 ? `${ot} overtimes` : 'overtime'}` : ''}.${pay} ${bits}${win && who ? `, and +${W_BKG.mvpXp} for ${who.n}, player of the game` : ''}.`;
@@ -254,7 +254,7 @@ function wOpenCourtCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a basketball game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a basketball game waiting. <button class="btn" id="wBkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Charter Court with your five and your bench: four quarters, ${wCourtMins()} minutes in all (Settings has the length). <b>Play</b>: you play your five by hand, and call it. <b>Manage</b>: you call the sets, the defense, timeouts and subs, and your five play. <b>Simulate</b>: the result now. A win pays ${W_BKG.xp} XP to everyone who played, ${W_BKG.gold} gold and ${W_BKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else, and a tie half. Each club plays you once a day, and a game takes an hour and a half or so.</p>
     <ul class="wbclubs">${rows}</ul>

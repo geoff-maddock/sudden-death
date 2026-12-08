@@ -86,8 +86,8 @@ window.LABRUN = function (opts = {}) {
       else if (n.t === 'shop') { if ((RUN.fans || 0) >= 150) { RUN.fans -= 150; RUN.maxhp += 3; RUN.hp += 3; } if ((RUN.fans || 0) >= 120) { const pc = RUN.deck.filter(practicable)[0]; if (pc) { pc.sk = 1; RUN.fans -= 120; } } const S = makeShop(); if (RUN.gold >= RUN.removeCost) { const j = RUN.deck.findIndex(c => c.id === 'check' || CARDS[c.id].type === 'curse'); if (j >= 0) { RUN.deck.splice(j, 1); RUN.gold -= RUN.removeCost; RUN.removeCost += 25; } } for (const w of S.cards) if (RUN.gold >= w.price + 20 && CARDS[w.id].rar !== 'c') { RUN.gold -= w.price; RUN.deck.push(mkCard(w.id)); } for (const w of S.relics) if (RUN.gold >= w.price) { RUN.gold -= w.price; gainRelic(w.id); } }
       else if (n.t === 'chest') { gainRelic(randomRelic()); gainGold(ri(25, 45)); }
       else if (n.t === 'event') {
-        const ev = pickEvent(); const os = ev.opts().filter(o => !o.ok || o.ok()); const o = pick(os.slice(0, Math.max(1, os.length - 1))); const r = o.go(); const T = r.then;
-        if (T === 'remove') { const j = RUN.deck.findIndex(c => c.id === 'check'); if (j >= 0) RUN.deck.splice(j, 1); } else if (T === 'upgrade') { const c = RUN.deck.find(upgradable); if (c) c.up = true; } else if (T && T.cards) RUN.deck.push(mkCard(T.cards[0].id, T.cards[0].up)); else if (T && T.relic) gainRelic(T.relic);
+        const ev = pickEvent(); const os = ev.opts().filter(o => !o.ok || o.ok()); const o = pick(os.slice(0, Math.max(1, os.length - 1))); const r = o.go();
+        for (const T of [].concat(r.then || [])) { if (T === 'remove') { const j = RUN.deck.findIndex(c => c.id === 'check'); if (j >= 0) RUN.deck.splice(j, 1); } else if (T === 'upgrade') { const c = RUN.deck.find(upgradable); if (c) c.up = true; } else if (T && T.cards) RUN.deck.push(mkCard(T.cards[0].id, T.cards[0].up)); else if (T && T.relic) gainRelic(T.relic); }
         if (RUN.hp <= 0) RUN.hp = 1;
       }
     }

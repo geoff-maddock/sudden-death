@@ -1,5 +1,5 @@
 # Realm: the finale (issue #99, phase 5). Hollow Aurelia waits in the Hollow Coliseum and won't play for the Seal
-# without all nine pieces. With them, three rounds in the three ways to play where your Umbral record is weakest, chosen
+# without all its pieces (eleven; an older Umbral's nine or ten). With them, three rounds in the three ways to play where your Umbral record is weakest, chosen
 # once; a card round is an Umbral card match against her, an engine round goes to the sport's adapter (stand-ins here);
 # a piece won at the first try takes a hex off its round. Lose a round and you try it again; win the third and the Seal
 # is forged: back in the Crown Coliseum, the portal shut, the eclipse over, a closing scene. In Hardcore, a lost engine

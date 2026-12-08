@@ -3,7 +3,7 @@
 const DAILY_RES = { win: 'Won the Cup', on: 'In progress', gone: 'Abandoned' };
 function dailyResult(key, e, saved) {
   const s = dailyState(key, e, saved);
-  if (s === 'lose') return `Lost in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`;
+  if (s === 'lose' || s === 'quit') return `${s === 'quit' ? 'Forfeited' : 'Lost'} in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`; // as the board says it
   return DAILY_RES[s] || '';
 }
 function renderDaily() {

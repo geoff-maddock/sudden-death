@@ -6,7 +6,10 @@
    WG.rivals   { companyId: SD club id }: the four rival slots (TC's companies) play as these SD clubs (never yours). Phase 6 uses it.
    WG.tavern   { townId: { week, list: [player + fee] } }: free agents, new every week.
    WG.wprompts [{ t: 'level', pid, lvl } | { t: 'recruit', p }]: things to show the player once the world is free.
-   WG.wwait    quest companions who could not join a full roster; they wait at camp.
+   WG.wwait    quest companions and hatched prospects who could not join a full roster; they wait at camp. One goes
+               on the list before their card shows (wShowRecruit), so a reload with the card open keeps them.
+
+   Wraps wSay (wW6Say): Halvard's CALL once the bell's answer (rq_aur2) has come.
 
    Cards belong to players. RUN.deck is the whole collection while you are in the world. A card with `wp` (a player
    id) belongs to that player and only plays when they start; a card without one (league cards, and kind cards
@@ -295,7 +298,13 @@ function wPromptLab(P) {
 function wSigCard(kind) { return SIG[kind] ? cardHTML({ uid: 'wsig' + kind, id: SIG[kind] }, { flav: false }) : ''; }
 /* the recruit card: portrait, kind, signature card. how: 'postgame' | 'quest' */
 function wShowRecruit(p, how, done) {
+  // a quest companion or a hatched prospect is put at camp before the card shows, so closing the tab with it open
+  // leaves them waiting there; signing takes them off the list
+  const keep = how === 'quest' || how === 'hatched';
+  if (keep && !WG.wwait.includes(p)) { WG.wwait.push(p); wSave(); }
+  const unwait = () => { if (keep) { WG.wwait = WG.wwait.filter(x => x !== p); wSave(); } };
   const lede = how === 'quest' ? `${esc(p.n)} the ${esc(wKindName(p.kind))} wants to come with you.`
+    : how === 'hatched' ? `${esc(p.n)} the ${esc(wKindName(p.kind))}, fresh out of Pell's incubator, wants to come with you.`
     : `${esc(p.n)}, a ${esc(wKindName(p.kind))} from the team you just beat, asks to join.`;
   let chose = false;
   const close = modal(`<header><h3>${esc(p.n)} wants to join</h3></header>
@@ -308,18 +317,19 @@ function wShowRecruit(p, how, done) {
     <div class="row"><button class="btn" id="wSign">Sign ${esc(p.n)}</button><button class="ghost" id="wPass">No thanks</button></div>`,
     () => { if (!chose) { chose = true; wPassRecruit(p, how); done && done(false); } });
   $('wSign').focus();
-  $('wSign').onclick = () => { chose = true; close(); wRecruit(p, p.from || how, ok => { if (!ok) wPassRecruit(p, how); wDrain(); done && done(ok); }); wDrain(); };
+  $('wSign').onclick = () => { chose = true; close(); wRecruit(p, p.from || how, ok => { if (ok) unwait(); else wPassRecruit(p, how); wDrain(); done && done(ok); }); wDrain(); };
   $('wPass').onclick = () => close();
 }
 function wPassRecruit(p, how) {
-  if (how === 'quest') { if (!WG.wwait.some(x => x.n === p.n)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
+  // a quest companion or a hatched prospect is one of a kind: they wait at camp rather than go home
+  if (how === 'quest' || how === 'hatched') { if (!WG.wwait.includes(p)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
   else wLog(`${p.n} shrugs and heads home.`, 'd');
   wSave();
 }
 /* a quest companion who waited at camp */
 function wSignWaiting(i) {
   const p = WG.wwait[i]; if (!p) return;
-  wRecruit(p, 'quest', ok => { if (ok) WG.wwait = WG.wwait.filter(x => x !== p); wSave(); wDrain(); });
+  wRecruit(p, p.from || 'quest', ok => { if (ok) WG.wwait = WG.wwait.filter(x => x !== p); wSave(); wDrain(); });
 }
 
 /* ---------- quest companions: the sideplots whose eggs were dropped now give a named player ----------
@@ -344,6 +354,22 @@ for (const k in W_QUEST_MATES) {
   const sp = DB.sideplots.find(s => s.id === Q.sp);
   if (sp) sp.pay = `${Q.n} joins the team (a level ${Q.lvl} ${wKindName(Q.kind)}).`;
 }
+/* the bell's answer (rq_aur2): struck after dark with Halvard's rod, the first bell calls down one of the Aurora
+   Matriarch's young, who joins at the team's level (w5-bridge.js's bell calls wBellMate when it sets the flag) */
+const W_BELL_MATE = { kind: 'wraith', n: 'Vela', flav: 'One of the Aurora Matriarch\'s young, called down by the first bell. Trails light. Plays like weather.',
+  t: 'Something comes down the note like a falling lamp: a young wraith trailing green light, the Matriarch\'s own. She settles under the bell, folds her light around her, and looks at you as if she has picked her team. Her name, as near as anyone can say it, is Vela.' };
+function wBellMate() {
+  wLog(W_BELL_MATE.t, 'g');
+  wRecruitTopic({ kind: W_BELL_MATE.kind, n: W_BELL_MATE.n, flav: W_BELL_MATE.flav, lvl: typeof wStarLvl === 'function' ? wStarLvl() : 1 });
+}
+{ const sp = DB.sideplots.find(s => s.id === 'rq_aur2'); if (sp) sp.pay = `${W_BELL_MATE.n} joins the team (a ${wKindName(W_BELL_MATE.kind)} at the team's level).`; }
+// once she has come, Halvard's CALL line says so rather than sending you back to the bell
+const wW6Say = wSay;
+wSay = function (id, kw) {
+  const r = wW6Say.apply(this, arguments);
+  if (id === 'halvard' && r && r.key === 'call' && WG && wFlag('rq_aur2')) r.text = `The bell has done what it was cast to do. ${W_BELL_MATE.n} came down to you. Look after her.`;
+  return r;
+};
 function wRecruitTopic(spec) {
   const p = wMakePlayer(spec, 'quest');
   if (LAB) { wRecruit(p, 'quest'); return; }

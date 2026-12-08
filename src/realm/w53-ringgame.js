@@ -238,7 +238,7 @@ function wRingSettle(result, bouts, pairs) {
   B.cards.length = Math.min(B.cards.length, W_BXG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = won[0]; W.them = won[1];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'boxing'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BXG.minutes);
   const how = result.by && result.by !== 'bouts' && result.by !== 'draw' && result.by !== 'conceded' ? `, on ${result.by}` : '';
   const head = result.by === 'conceded' ? `you concede against ${wBallName(W.club)}, at ${won[0]}–${won[1]} in bouts` : `${win ? 'you win' : tie ? 'a draw' : 'you lose'} ${won[0]}–${won[1]} against ${wBallName(W.club)}${how}`;
@@ -283,7 +283,7 @@ function wOpenRingCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>A card at the Anvil Ring</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a card waiting. <button class="btn" id="wBxResume">Resume it</button></p>` : ''}
     <p class="hint">Three bouts, three of yours against three of theirs, one at a time. A win pays XP, gold and fans by tier; a loss a quarter of the XP, a drawn card half. A fighter of yours knocked out or stopped costs ${W_BXG.koHp} Team HP. Each club boxes you once a day.</p>
     <ul class="wbclubs">${rows}</ul>${wRingRecent()}

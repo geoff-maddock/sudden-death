@@ -11,6 +11,7 @@
      margin   win a <sport> game in the region by <n> or more (the sports with a running score)
      club     beat the region's rival club (Apex Athletic for the Charter Plains), anywhere
      ground   win a game at one of the city's grounds (not the Ballpark)
+   A win on an engine (a fixture, a cup game, a game at a ground: wEngineEnd, w5-bridge.js) meets them too, in its sport.
      seeded   beat a seeded team (a scouting report) in the region
      count    win <n> games in the region
 
@@ -18,7 +19,7 @@
    A contract: { id, city, region, t, sport?, n?, club?, g?, pay: { gold, fans, card? }, prog, until? }
    W_NOTICE, wBoard(city), wTakeNotice(city, id), wDropNotice(id), wNoticeText(c), wNoticeMet(c, M), wOpenBoard(city)
    Also a tip (w_notice) and a medal (w_notices, Odd Jobs: realmNotices).
-   Wrapped: wDispatchEnd (contracts met by a win), wNewDay (lapsing), wRunAct (act 'board'), wOpenInn (the Notice
+   Wrapped: wDispatchEnd and wEngineEnd (contracts met by a win, card or engine), wNewDay (lapsing), wRunAct (act 'board'), wOpenInn (the Notice
    board button), wJQuests (contracts in the journal), renderHelp (#wHelpNotices). */
 
 const W_NOTICE = {
@@ -106,7 +107,7 @@ function wNoticeHow(c) {
     case 'night': return 'Night games are out in the wild after dark.';
     case 'margin': return 'You must win the game on the scoreboard too, by that much.';
     case 'club': return 'In a cup, a fixture or a grudge match, wherever they turn up.';
-    case 'ground': return 'A Friendly, a Challenge or your fixture there. The ground wants a full squad.';
+    case 'ground': return 'A Friendly, a Challenge, a cup game or your fixture there.';
     case 'seeded': return 'Seeded teams have a scouting report: a Challenge at a ground, a cup\'s second round, an alpha.';
     case 'count': return 'Any games you win in the region count.';
   }
@@ -139,9 +140,9 @@ function wNoticePayOut(c) {
   wLog(`Contract done: ${wNoticeText(c)}. ${p.gold} gold and ${p.fans} fans.`, 'g');
   if (p.card) wGainCard({ pick: 3, pool: wSportPool(DB.regions[c.region].sports.map(s => s[0])) }, 'a contract');
 }
-function wNoticeWin(W) {
-  const N = wNotices(); if (!N.taken.length) return;
-  const M = wNoticeFacts(W);
+function wNoticeWin(W) { return wNoticeMeet(wNoticeFacts(W)); }
+function wNoticeMeet(M) {
+  const N = wNotices(); if (!N.taken.length || !M) return;
   for (const c of N.taken.slice()) {
     if (!wNoticeMet(c, M)) continue;
     if (c.t === 'count' && ++c.prog < c.n) { wLog(`Contract: ${c.prog} of ${c.n} wins in ${wRegThe(c.region)}.`, 'm'); continue; }
@@ -153,6 +154,12 @@ const wW27DispatchEnd = wDispatchEnd;
 wDispatchEnd = function (W, r) {
   wW27DispatchEnd(W, r);
   if (W && r === 'win' && WG) { try { wNoticeWin(W); } catch (e) { console.error(e); } }
+};
+// an engine game (a fixture, a cup game, a game at a ground) meets contracts in its sport too (issue #129)
+const wW27EngineEnd = wEngineEnd;
+wEngineEnd = function (W, r, sport) {
+  wW27EngineEnd(W, r, sport);
+  if (W && r === 'win' && WG) { try { wNoticeMeet(wEngineFacts(W, r, sport)); } catch (e) { console.error(e); } }
 };
 const wW27NewDay = wNewDay;
 wNewDay = function () {
@@ -227,5 +234,5 @@ const wW27RenderHelp = renderHelp;
 renderHelp = function () {
   wW27RenderHelp();
   const h = $('wHelp'); if (!h || $('wHelpNotices')) return;
-  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpNotices"><b>Notice boards.</b> Every city's inn has one: ask the innkeeper about the NOTICES. Each week it posts ${W_NOTICE.posted} contracts for its region, such as "win a hockey game in the Frostspire at night" or "beat the rival club". Take up to ${W_NOTICE.max} at a time; each runs ${W_NOTICE.days} days. A contract is done the moment you win a match that meets it, wherever you are, and pays gold and fans at once; the harder ones add a pick of cards for the region's sports.</p>`);
+  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpNotices"><b>Notice boards.</b> Every city's inn has one: ask the innkeeper about the NOTICES. Each week it posts ${W_NOTICE.posted} contracts for its region, such as "win a hockey game in the Frostspire at night" or "beat the rival club". Take up to ${W_NOTICE.max} at a time; each runs ${W_NOTICE.days} days. A contract is done the moment you win a match that meets it, wherever you are (a game on a ground's own field counts in its sport), and pays gold and fans at once; the harder ones add a pick of cards for the region's sports.</p>`);
 };

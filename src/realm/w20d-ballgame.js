@@ -7,7 +7,7 @@
    start of the pitch), and it is waiting when you come back, after a reload too.
 
    WG.ball   { live: null | { world, snap }, met: { club: dayAbs }, opp: { club: def }, games: [last W_BALL.keep], w, l }
-             world = { kind: 'ball', ref, club, tier, home, how, day }, plain data; the end dispatches W_ON_END[kind]
+             world = { kind: 'ball', ref, club, tier, home, how, day, name, cup, nine (the ids who took the field) }, plain data; the end dispatches W_ON_END[kind]
              snap = Brimstone Diamond's own snapshot (plain JSON); opp caches each club's nine at the level it was made
    WG.bstats { pid: Brimstone Diamond box line, plus bg (games) }, this journey
    clubs     a rival's id, 'local' (the region you're in) or 'wild:<region>' (that region's nine)
@@ -98,7 +98,8 @@ function wStartBall(o) {
   if (!o.cup && B.met[club] === WG.dayAbs) return `${wCap(wBallName(club))} have already played you today. Come back tomorrow.`;
   const how = W_BALL_HOW[o.how] ? o.how : 'play', tier = o.tier || wBallTier(club), home = !!o.home;
   const nine = wNineDef(), opp = wBallOpp(club, tier);
-  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup };
+  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup,
+    nine: nine.roster.map(p => p.rid).filter(id => typeof id === 'number') }; // who took the field (a concede has no box)
   const opts = { mode: how === 'sim' ? 'demo' : '1p', defs: home ? [opp, nine] : [nine, opp], humanSide: home ? 1 : 0,
     innings: W_BALL.innings, diff: W_BALL.diff[tier] != null ? W_BALL.diff[tier] : 1, rules: Object.assign({}, W_BALL.rules, { auto: how === 'manage' }) };
   if (!o.cup) B.met[club] = WG.dayAbs;
@@ -196,9 +197,13 @@ function wBallSettle(r, us, them, box, inning) {
     line[b.rid] = { ab: b.line.ab, h: b.line.h, hr: b.line.hr, rbi: b.line.rbi, r: b.line.r, sb: b.line.sb, outsP: b.line.outsP, k: b.line.k, ra: b.line.ra };
   }
   const mvp = wBallMvp(box);
-  // XP: the nine in full, your players who sat out a share; nothing for call-ups
+  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
+  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
+  const N = WG.nine || { order: [] }, fromBox = [...new Set(box.map(b => b.rid))];
+  const played = (box.length ? fromBox : (W.nine || N.order.map(o => o.id))).filter(id => typeof id === 'number' && wPlayer(id));
+  // XP: who played in full (the player of the game a bonus), your players who sat out a share; nothing for call-ups
   const base = Math.round(W_BALL.xp * W.tier * (win ? 1 : W_BALL.lossShare)), bits = [];
-  const N = WG.nine || { order: [] }, inNine = new Set(N.order.map(o => o.id));
+  const inNine = new Set(played);
   for (const p of wRoster()) {
     const n = inNine.has(p.id) ? base + (win && mvp === p.id ? W_BALL.mvpXp : 0) : Math.round(base * W_BALL.benchShare);
     if (n > 0) wGiveXp(p, n);
@@ -218,10 +223,10 @@ function wBallSettle(r, us, them, box, inning) {
   }
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
-  wAdvance(W_BALL.minutes);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  W.us = us; W.them = them; W.played = played;
+  wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
+  wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}.${pay} ${bits.join('')}${win && who ? `, and +${W_BALL.mvpXp} for ${who.n}, player of the game` : ''}.`;
   wLog(msg, win ? 'g' : 'b');
@@ -287,7 +292,7 @@ function wOpenBallCard(o) {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>${o.home ? 'Host a ball game' : 'Play a ball game'}</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBALL.msg ? `<p class="wbad">${esc(WBALL.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBALL.msg ? `<p class="wbad">${esc(WBALL.msg)}</p>` : ''}
     <p class="hint">${W_BALL.innings} innings on the diamond with your nine${o.home ? ', at your ground' : ''}. <b>Play</b>: you pitch, swing and run. <b>Manage</b>: you do too, but your players cast their own powers. <b>Simulate</b>: the result now. Press T during a game to switch between Play and Manage. A win pays ${W_BALL.xp} XP to the nine, ${W_BALL.gold} gold and ${W_BALL.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club plays you once a day, and a game takes ${W_BALL.minutes / 60 | 0} hours or so.</p>
     <ul class="wbclubs">${rows}</ul>`);
   WBALL.msg = '';

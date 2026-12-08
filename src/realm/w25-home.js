@@ -46,8 +46,8 @@ wOpenGround = function (where, msg) {
   if (!list.length) { modal(`<header><h3>A home ground</h3><button class="ghost" data-close>Done</button></header><p class="hint">There is no ground for sale here.</p>`); return; }
   const close = modal(`<header><h3>A home ground${P.g ? ': ' + esc(P.g.name) : ', ' + esc(wTownName(P.town))}</h3><button class="ghost" data-close>Done</button></header>${msg ? `<p class="wbad">${esc(msg)}</p>` : ''}
     <p>The League sells ${P.g ? 'this ground' : 'the grounds outside ' + esc(wTownName(P.town))} for <b class="wgold">${W_GROUND.price} gold</b>. You have ${RUN.gold}.</p>
-    <p class="hint">Buy one and ${esc(rg.name.replace(/^The /, 'the '))} is home: every match in the region has your crowd behind it (not the Crown, which is neutral ground), and you host your league fixture there every other round. Build stands, a training pitch, a kitchen and a scout's office. The ground has beds, free. You can only own one, so choose the region you will play in most.</p>
-    <ul class="wbclubs">${list.map((g, i) => `<li class="wbcl"><span class="wbsw" style="background:${W_GRD_COL[g.sport]}"></span><div><b>${esc(g.name)}</b><small>${esc(SPORT_NAME[g.sport])}${g.sport === 'baseball' ? ': host ball games on the diamond' : ''}.</small></div>
+    <p class="hint">Buy one and ${esc(rg.name.replace(/^The /, 'the '))} is home: every match in the region has your crowd behind it (not the Crown, which is neutral ground), and you host your league fixture there every other round${list.some(g => g.sport === 'baseball') ? ' (not at the Ballpark: the League plays no fixtures there)' : ''}. Build stands, a training pitch, a kitchen and a scout's office. The ground has beds, free. You can only own one, so choose the region you will play in most.</p>
+    <ul class="wbclubs">${list.map((g, i) => `<li class="wbcl"><span class="wbsw" style="background:${W_GRD_COL[g.sport]}"></span><div><b>${esc(g.name)}</b><small>${esc(SPORT_NAME[g.sport])}${g.sport === 'baseball' ? ': host ball games on the diamond. No league fixtures are played here' : ''}.</small></div>
       <div class="row"><button class="btn" ${i ? '' : 'id="wBuyGround"'} data-wbuy="${g.id}" ${RUN.gold < W_GROUND.price ? 'disabled' : ''}>Buy (${W_GROUND.price} gold)</button></div></li>`).join('')}</ul>`);
   $('modalBox').querySelectorAll('[data-wbuy]').forEach(b => b.onclick = () => { const id = b.dataset.wbuy, r = wBuyGround(id); close(); wDrain(); wOpenGround(r ? where : id, r); });
 };
@@ -83,7 +83,7 @@ wDrawRound = function () {
 /* ---------- talk ---------- */
 for (const g of W_GRDS) {
   const K = DB.chars['gk_' + g.id.slice(2)];
-  K.topics.home = { t: `The League will sell you this ground for ${W_GROUND.price} gold. Your crowd, your beds, your fixtures. Here are the terms.`, act: 'ground' };
+  K.topics.home = { t: `The League will sell you this ground for ${W_GROUND.price} gold. Your crowd, your beds, ${g.sport === 'baseball' ? 'your ball games. The League plays no fixtures here, mind' : 'your fixtures'}. Here are the terms.`, act: 'ground' };
   K.topics.job.t += ' The League will sell you this ground as your HOME.';
 }
 for (const town in W_GROUND.inns) {
@@ -96,7 +96,7 @@ wSay = function (id, kw) {
   if (H && id === 'gk_' + H.id.slice(2) && !(kw || '').trim()) r.text = 'Welcome home, boss. The ground is as you left it, give or take a pigeon.';
   return r;
 };
-TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to spend your gold on, and your league fixtures at home every other round. Ask a groundskeeper about a HOME ground.';
+TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to buy, and league fixtures at home every other round (not at the Ballpark). Ask a groundskeeper about a HOME ground.';
 
 /* ---------- How to play ---------- */
 const wW25RenderHelp = renderHelp;
@@ -106,5 +106,5 @@ renderHelp = function () {
   h.dataset.w25 = '1';
   const p = h.querySelector('p');
   const ball = $('wHelpBall'); if (ball) ball.innerHTML = ball.innerHTML.replace('Host a ball game at your ground', 'Host a ball game at your ground if it is the Ballpark');
-  if (p) p.innerHTML = `Your home ground is one of the sports grounds outside the cities, for ${W_GROUND.price} gold: ask its groundskeeper about a HOME ground (or the innkeeper about the GROUND). You can own one. Its region is <b>home</b>: every match there has your crowd behind it, except the Crown, which is neutral ground, and you host your league fixture there every other round. The ground has beds, free, and you wake there after a blackout if you slept there last.`;
+  if (p) p.innerHTML = `Your home ground is one of the sports grounds outside the cities, for ${W_GROUND.price} gold: ask its groundskeeper about a HOME ground (or the innkeeper about the GROUND). You can own one. Its region is <b>home</b>: every match there has your crowd behind it, except the Crown, which is neutral ground, and you host your league fixture there every other round, at any ground but the Ballpark, where the League plays no fixtures. The ground has beds, free, and you wake there after a blackout if you slept there last.`;
 };

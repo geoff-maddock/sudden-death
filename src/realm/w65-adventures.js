@@ -279,7 +279,7 @@ function wAdvStartMatch(id, si, how) {
   if (!A || A.st !== 'active' || !step || step.k !== 'match') return 'That game is not on.';
   const unmet = wAdvUnmet(step); if (unmet.length) return unmet.join(' ');
   const ref = `${id}:${A.ch}:${si}`, tier = step.tier || 1, eng = step.engine || 'card';
-  // night and weather are judged as they were at kickoff (the engines move the clock on before they report)
+  // night and weather are judged as they were at kickoff, kept here, so nothing between kickoff and the result changes them
   wAdvEdit(id, A2 => { A2.kick = { ref, night: wIsNight() ? 1 : 0, wx: wWeather(wRegionHere()) || null }; });
   if (eng === 'card') {
     // against a club, its own side (as a league grudge match is: a rival game led by the captain)

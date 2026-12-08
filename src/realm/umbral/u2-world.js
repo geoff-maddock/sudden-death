@@ -13,7 +13,7 @@
    The dark shops (wUmbShop) sell what the light shop sells, for fans or a player's XP (only XP toward their next
    level, so nobody loses a level), never gold.
    No inns: one lantern per region on the dark world (W_UMB2.lantern, the tile '¤'), beside the region's town. Rest by
-   one (wUmbLantern): your team back to full, the night passed, the game saved, and you wake there after a blackout on
+   one (wUmbLantern): your team back to full, the night passed (or by day, until dark: W_UMB2.dusk), the game saved, and you wake there after a blackout on
    this side (WG.umbral.lantern). Before any lantern, you wake by the dark road's portal.
    Each dark town has its own lines as you walk it (W_UMB2.ambient). The dark world's map (M) is its own, with its own
    fog (WG.fogs['u:world']) and the dark towns' names.
@@ -28,6 +28,7 @@
    (wWU2Audit: the dark maps walked). */
 
 const W_UMB2 = {
+  dusk: 20 * 60,   // a lantern's rest until dark wakes you here (20:00), for the two night champions
   towns: ['graftonbury', 'mossgate', 'saltmere', 'cinderhold', 'rimewatch', 'coliseum'],
   names: { graftonbury: 'Gravesbury', mossgate: 'Mossgrave', saltmere: 'Saltmourn', cinderhold: 'Cindergrave', rimewatch: 'Rimewake', coliseum: 'The Hollow Coliseum' },
   keep: ['counter', 'sign'],
@@ -210,17 +211,22 @@ function wUmbLantern(x, y) {
   const close = modal(`<header><h3>The lantern</h3><button class="ghost" data-close>Not now</button></header>
     <p>An iron lantern, burning violet. The dark keeps its distance. Rest here until morning: your team back to full health (now ${RUN.hp}/${RUN.maxhp}), and the journey saved.</p>
     <p class="hint">If a match goes badly on this side, you wake by the last lantern you rested at${U.lantern ? `; now that is ${esc(W_UMB.regions[U.lantern.rg] || '')}'s` : ''}.</p>
-    <div class="row"><button class="btn" id="wUmbRest">Rest</button></div>`);
-  $('wUmbRest').onclick = () => {
-    wAdvance((24 * 60 - WG.min) + 7 * 60); RUN.hp = RUN.maxhp;
+    <div class="row"><button class="btn" id="wUmbRest">Rest until morning</button>${wIsNight() ? '' : '<button class="btn" id="wUmbDusk">Rest until dark</button>'}</div>
+    ${wIsNight() ? '' : '<p class="hint">Two of the Nadir play only after dark. Resting until dark wakes you at eight in the evening.</p>'}`);
+  // (until dark: the night champions' games, without a day of walking in circles; issue #129)
+  const rest = dusk => {
+    wAdvance(dusk ? W_UMB2.dusk - WG.min : (24 * 60 - WG.min) + 7 * 60); RUN.hp = RUN.maxhp;
     // (tired legs rest as in a bed, and the dark lets you be for a few steps after, as after a night at camp)
     if (typeof wRestLegs === 'function') wRestLegs(W_FAT.bed);
     if (typeof wUmbSound === 'function') wUmbSound('rest'); // (u7's chime)
     WG.grace = W_ENC.grace;
     U.lantern = { map: m.id, x: WG.x, y: WG.y, rg: mt.lantern || wRegionHere() };
-    wLog('You rest by the lantern. Nobody sleeps, quite, but the night passes and your team is whole again. You will wake here if a match goes badly on this side.', 'm');
+    wLog(dusk ? 'You rest by the lantern until the light goes. Your team is whole again, and it is dark. You will wake here if a match goes badly on this side.'
+      : 'You rest by the lantern. Nobody sleeps, quite, but the night passes and your team is whole again. You will wake here if a match goes badly on this side.', 'm');
     wSave(); close(); wDrain();
   };
+  $('wUmbRest').onclick = () => rest(false);
+  if ($('wUmbDusk')) $('wUmbDusk').onclick = () => rest(true);
 }
 const wWU2Use = wUse;
 wUse = function (x, y) {

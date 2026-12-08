@@ -28,9 +28,9 @@ DB.rareEggs = {
   umbralden: { item: 'duskegg', el: 'rime', card: 'hx_howl', from: 'the Road to Nowhere', kinds: ['werewolf'], night: 1 },
 };
 Object.assign(DB.items, {
-  vaultegg: { name: 'Vault Egg', desc: 'Heavy, and it hums. From the Vault Warden\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
-  queenegg: { name: 'Ember Queen\'s Egg', desc: 'Too hot to hold for long. From the Ember Queen\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
-  clutchegg: { name: 'Hatchmother\'s Egg', desc: 'Wet, and something inside it is swimming. From the Hatchmother\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  vaultegg: { name: 'Vault Egg', desc: 'Heavy, and it hums. From Captain Nought\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  queenegg: { name: 'Warren Queen\'s Egg', desc: 'Too hot to hold for long. From the Warren Queen\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  clutchegg: { name: 'Hatch-Mother\'s Egg', desc: 'Wet, and something inside it is swimming. From the Hatch-Mother\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
   wyrmegg: { name: 'Seam Wyrm Egg', desc: 'Stone-shelled, ringed like a seam of ore. From the Seam Wyrm\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
   duskegg: { name: 'Dusk Egg', desc: 'Dark as the road it came from, and it howls when the moon is up.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
 });
@@ -44,7 +44,7 @@ W_FROM.hatched = 'hatched at Pell\'s';
 // a name nobody else has: two halves, from the place and the hatch
 const W_HATCH_NAMES = { a: ['Ash', 'Brine', 'Dusk', 'Ember', 'Frost', 'Gale', 'Moss', 'Rime', 'Shale', 'Vault', 'Wick', 'Cinder', 'Tide', 'Hollow'], b: ['kit', 'ling', 'wick', 'fell', 'spark', 'shade', 'fang', 'mote', 'brand', 'drift', 'tail', 'crest'] };
 function wHatchName() {
-  const taken = new Set(wRoster().map(p => p.n));
+  const taken = new Set(wRoster().concat(WG.wwait || []).map(p => p.n)); // the camp's waiting list too
   for (let i = 0; i < 50; i++) { const n = pick(W_HATCH_NAMES.a) + pick(W_HATCH_NAMES.b); if (!taken.has(n)) return n; }
   return 'Hatchling ' + WG.pid;
 }
@@ -121,5 +121,5 @@ const wW41RenderHelp = renderHelp;
 renderHelp = function () {
   wW41RenderHelp();
   const e = $('wHelpEggs'); if (!e || $('wHelpHatch')) return;
-  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}.</p>`);
+  e.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpHatch"><b>Rare eggs.</b> Each dungeon's alpha guards a nest with one rare egg in it, and there is one at the end of the Road to Nowhere, after dark. Take one to Dr. Pell's incubator in Graftonbury with ${W_HATCH.energy} energy of its element, and ${W_HATCH.days} days later it hatches into a prospect: a level 1 player like no other, of a kind from where the egg was found, with a card only they bring. Prospects earn double XP until level ${W_HATCH.xpTo}. With a full roster, a prospect waits at camp until there is room.</p>`);
 };

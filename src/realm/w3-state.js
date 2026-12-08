@@ -270,7 +270,8 @@ function wUse(x, y) {
       const rg = meta.ring; if (!rg) return wLog(wLookText(x, y), 'd');
       if (!wHas(rg.item)) return wLog('A great bronze bell, silent. You have nothing that would make it ring true.', 'd');
       if (rg.night && wDarkness() < .3) return wLog('You strike the bell. In daylight the note just dies in the snow. Come back after dark.', 'd');
-      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver. Nothing comes down tonight.', 'g');
+      const calls = rg.set && !wFlag(rg.set) && (!rg.need || wFlag(rg.need)); // the first time it answers (w5-bridge.js, then wBellMate)
+      wLog('You strike the bell with the rod. The note goes up, and up, and the lights shiver.' + (calls ? '' : ' Nothing comes down tonight.'), 'g');
       wEncounterHook(wRegionHere(), c, { kind: 'bell', ring: rg }); break;
     }
     case 'lair': {
@@ -335,9 +336,10 @@ function wSay(id, kw) {
   for (const k in t.giveEn || {}) { WG.energy[k] = (WG.energy[k] || 0) + t.giveEn[k]; wLog('Received ' + t.giveEn[k] + ' ' + DB.elems.names[k] + ' energy.', 'm'); }
   if (t.gold) { RUN.gold += t.gold; wLog('Received ' + t.gold + ' gold.', 'm'); }
   wPayCards(t, 'from ' + ch.name);
-  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit); // a quest companion (w6-party.js)
   if (t.set) { wSetFlag(t.set); wInvalidate('world'); } // a clue can reveal a hidden place on the world map
   if (t.once) { wSetFlag(t.once); const sp = DB.sideplots.find(s => s.id === t.once); if (sp) wLog('Done: ' + sp.title + '.', 'g'); }
+  // a quest companion (w6-party.js), after the flags, so the save their card makes holds the quest done too
+  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit);
   if (t.xp && !WG.xpk[id + ':' + key]) WG.xpk[id + ':' + key] = 1; // dropped: TC paid research data here
   return { text: t.t, act: t.act, key };
 }

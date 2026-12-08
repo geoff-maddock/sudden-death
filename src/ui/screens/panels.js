@@ -135,15 +135,20 @@ function renderEvent() {
     return;
   }
   body.innerHTML = `<p class="result">${esc(P.res)}</p><div id="thenBox"></div><div class="row"><button class="btn" id="bEvDone">Back to the map</button></div>`;
-  const T = P.then, box = $('thenBox');
-  $('bEvDone').onclick = () => { if (P.then && P.then.relic) { gainRelic(P.then.relic); } backToMap(); };
+  // P.then may be a list (two rewards from one option): the first is offered, then the next
+  const T = Array.isArray(P.then) ? P.then[0] : P.then, box = $('thenBox');
+  const next = () => { P.then = Array.isArray(P.then) && P.then.length > 1 ? P.then.slice(1) : null; };
+  $('bEvDone').onclick = () => { for (const t of [].concat(P.then || [])) if (t && t.relic) gainRelic(t.relic); backToMap(); };
   if (!T) return;
-  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { P.then = null; saveRun(); renderEvent(); } }); }
-  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); P.then = null; saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
-  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); P.then = null; saveRun(); renderEvent(); renderRunBar(); }; }
+  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { next(); saveRun(); renderEvent(); } }); }
+  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); next(); saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
+  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); next(); saveRun(); renderEvent(); renderRunBar(); }; }
 }
 
 /* ---------- the end ---------- */
+// the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
+// the Act 3 boss by a short name (before any title: "the Ash Baron", "Vharokk", "the Mirror Coach")
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.split(',')[0].replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];
@@ -151,7 +156,7 @@ function showEnd(result) {
   $('scr-end').innerHTML = `<div class="panel" style="text-align:left">
     <p class="hint" style="margin:0">${esc(profileName())}’s run, on ${esc(diffOf(RUN).n)}</p>
     <h2 class="pgh" style="font-size:clamp(48px,8vw,96px)">${win ? 'Brimstone Cup champions' : result === 'quit' ? 'Forfeit' : 'Sudden death'}</h2>
-    <p class="lede">${win ? `${esc(club.name)} beat the Commissioner of the Pit in his own building. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
+    <p class="lede">${win ? `${esc(club.name)} beat ${esc(endBossName())} at the bottom of the Pit. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
     <div class="row">${RUN.party.map(p => `<img src="${portraitURL(p.kind, T, p.num, 96)}" alt="${esc(p.n)}" width="96" height="96" style="border-radius:10px;${win ? '' : 'filter:grayscale(.7) brightness(.8)'}">`).join('')}</div>
     <div class="endstats"><div><b>${runScore(RUN)}</b>score</div><div><b>${RUN.stats.fights}</b>fights won</div><div><b>${RUN.stats.elites}</b>elites</div><div><b>${RUN.stats.bosses}</b>bosses</div><div><b>${RUN.stats.sportsWins || 0}</b>sports wins</div><div><b>${RUN.stats.highlights || 0}</b>highlights</div><div><b>${RUN.style || 0}</b>style points</div><div><b>${RUN.stats.dmg}</b>damage dealt</div><div><b>${RUN.stats.gold}</b>gold earned</div></div>
     <div><h4>Trophies</h4><div class="relics">${RUN.relics.map(id => `<button class="relic" data-tip="${relicTip(id)}">${relicI(id)}</button>`).join('')}</div></div>

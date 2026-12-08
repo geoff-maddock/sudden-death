@@ -62,10 +62,11 @@ function dailyStreak(days, today = dayKey()) {
   while (days[k]) { n++; k = dayBefore(k); }
   return n;
 }
-// what became of a day: still on (its run is the saved one), won, lost, or abandoned (started, then the save was replaced)
+// what became of a day: still on (its run is the saved one), won, lost, forfeited (walked off), or abandoned (started,
+// then the save was replaced)
 function dailyState(key, e, saved = loadRun()) {
   if (!e) return 'none';
-  if (e.st === 'win' || e.st === 'lose') return e.st;
+  if (e.st === 'win' || e.st === 'lose' || e.st === 'quit') return e.st;
   return saved && saved.daily === key ? 'on' : 'gone';
 }
 const recordRunNoDaily = recordRun;

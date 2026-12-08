@@ -228,7 +228,7 @@ function wLanesSettle(sum) {
   B.games.length = Math.min(B.games.length, W_LNG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  wEngineEnd(W, r, 'bowling'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_LNG.minutes);
   const who = mvp != null && wPlayer(mvp), how = text === 'conceded' ? ', conceded' : text ? `, ${text}` : '';
   const msg = `Final: ${win ? 'you win' : 'you lose'}${how}${end ? ' (a roll-off)' : ''} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_LNG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -310,7 +310,7 @@ function wOpenLanesCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Bowl a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WLNG.msg ? `<p class="wbad">${esc(WLNG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WLNG.msg ? `<p class="wbad">${esc(WLNG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a bowling match waiting. <button class="btn" id="wLnResume">Resume it</button></p>` : ''}
     <p class="hint">A match at the Saltmere Lanes with your five: one team game of ${wLanesFrames()} frames in the Baker format (Settings has the length). <b>Play</b>: you bowl every ball. <b>Manage</b>: you call the line, the tempo and the ball, or leave them to your captain; your five bowl. <b>Simulate</b>: the result now. A win pays ${W_LNG.xp} XP to everyone who bowled, ${W_LNG.gold} gold and ${W_LNG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: a roll-off. Each club bowls you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>The tide is ${esc(tide)}:</b> ${tide === 'high' ? 'the lanes sweat and play heavy' : tide === 'low' ? 'the lanes play dry' : 'the lanes play as they are dressed'}. It may turn mid-game.</p>

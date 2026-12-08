@@ -52,7 +52,7 @@ async def main():
 
         # ---------- the meeting ----------
         lk = await pg.evaluate("""(() => { const t = DB.chars.diver.topics; wRunAct('star:kraken', 'diver'); const b = document.getElementById('modalBox');
-          return { job: t.job.t.includes('KRAKEN'), act: t.kraken.act, story: b.textContent.includes('hatchery'), feat: b.textContent.includes('Win the Rimewatch cup'), buy: !!document.getElementById('wStarGold') }; })()""")
+          return { job: t.job.t.includes('KRAKEN'), act: t.kraken.act, story: b.textContent.includes('hatchery'), feat: b.textContent.includes('Win the Frostspire Cup'), buy: !!document.getElementById('wStarGold') }; })()""")
         check(lk == {'job': True, 'act': 'star:kraken', 'story': True, 'feat': True, 'buy': False}, 'Ysolde Wrack in Saltmere knows of it; locked, the story and the feat, nothing to buy', lk)
         await pg.evaluate(CLOSE)
         await pg.evaluate("(() => { const S = wStarsAll(); S.un.kraken = '2026-11-05'; localStorage.setItem(wStarsKey(), JSON.stringify(S)); const R = wRoster(); [2, 4, 3].forEach((l, i) => { R[i].lvl = l; }); RUN.gold = 100; wAddItem('brineegg', 2); wRunAct('star:kraken', 'diver'); })()")

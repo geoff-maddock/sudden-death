@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sudden Death: A Brimstone League Dungeon</title>
-<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to the Commissioner of the Pit.">
+<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to whoever waits at the bottom of the Pit.">
 <meta name="author" content="Geoff Maddock">
 <meta name="theme-color" content="#140f0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -428,10 +428,10 @@ table.season tr.won td{background:rgba(47,138,98,.12)} table.season tr.fell td{b
 <main>
   <section id="pg-play">
     <div id="scr-title">
-      <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with the Ash Baron in the Brimstone Pit"></canvas>
+      <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with a fiend and two imps in the Brimstone Pit"></canvas>
         <div class="titlecard">
           <h2>Three monsters. Three acts. One sport per brawl.</h2>
-          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. At the bottom waits the Commissioner of the Pit.</p>
+          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. Whoever waits at the bottom of the Pit stands between you and the Cup.</p>
           <div id="resumeRow" class="resume" hidden></div>
           <div class="row"><button class="btn" id="bNew">Draft a line</button><button class="ghost" id="bDaily">The Daily</button><button class="ghost" data-goto="help">How to play</button></div>
         </div>
@@ -3747,13 +3747,13 @@ function makeShop() {
 }
 
 /* ---------- events: the dungeon between fights ---------- */
-// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight} }
+// each option returns an outcome: { text, then?: 'remove'|'upgrade'|{cards}|{relic}|{fight}, or a list of them taken in turn }
 const EVENTS = [
   { id: 'deck', t: 'The Deck of Many Fates', art: { kind: 'goblin', team: { color: '#7a5a34', light: '#e8c27a', short: 'BKE' }, num: 7 }, acts: [0, 1, 2],
     text: 'A goblin bookie with a green visor fans a deck of glowing cards across an overturned beer keg. "Pick one, any one. The house always pays out. Mostly."',
     opts: () => [
       { label: 'Draw one card', desc: 'A boon or a bane, at random.', go: () => fate() },
-      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: a.then || b.then }; } },
+      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(), then = fateBoth(a, b); return { text: a.text + ' ' + b.text, then }; } },
       { label: 'Walk away', desc: '', go: () => ({ text: 'The bookie shrugs and shuffles. "Your loss. Literally, usually."' }) },
     ] },
   { id: 'bowling', t: 'The Ogre’s Bowling Alley', art: { kind: 'ogre', team: { color: '#c94a3a', light: '#ffd9a0', short: 'LNS' }, num: 300 }, acts: [0, 1, 2],
@@ -3818,7 +3818,7 @@ const EVENTS = [
   { id: 'tryouts', t: 'Open Tryouts', art: null, scene: 'tryouts', acts: [0, 1],
     text: '', opts: () => { const k = RUN.tryout || (RUN.tryout = pick(Object.keys(KIND_NAME).filter(k => !runKinds().includes(k)))); return [
       { label: `Sign the ${KIND_NAME[k]}`, desc: `Add ${CARDS[SIG[k]].n} to your deck. ${KIND_NAME[k]} cards join your rewards.`, go: () => { RUN.extra.push(k); RUN.deck.push(mkCard(SIG[k])); RUN.tryout = null; return { text: `The ${KIND_NAME[k]} signs on the practice squad, with a clause about snacks.` }; } },
-      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { for (let i = 0; i < 2; i++) { const j = RUN.deck.findIndex(c => (c.id === 'check' || c.id === 'hold') && !c.up); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
+      { label: 'Run cuts', desc: 'Remove two basic cards from your deck.', ok: () => RUN.deck.filter(c => c.id === 'check' || c.id === 'hold').length >= 2, go: () => { const basic = c => c.id === 'check' || c.id === 'hold'; for (let i = 0; i < 2; i++) { let j = RUN.deck.findIndex(c => basic(c) && !c.up); if (j < 0) j = RUN.deck.findIndex(basic); if (j >= 0) RUN.deck.splice(j, 1); } RUN.tryout = null; return { text: 'You trim the roster. Two basics go home.' }; } },
       { label: 'No thanks', desc: '', go: () => { RUN.tryout = null; return { text: 'You keep the line as it is.' }; } },
     ]; } },
   { id: 'boxing', t: 'The Pit Boxing Ring', art: { kind: 'bugbear', team: { color: '#9a1a1a', light: '#ffc8a8', short: 'BOX' }, num: 0 }, acts: [1, 2],
@@ -3841,7 +3841,8 @@ function fate() {
   switch (f) {
     case 1: { const g = gainGold(80); return { text: `The Sun: +${g} gold.` }; }
     case 2: return { text: 'The Star: choose a rare card.', then: { cards: [0, 1, 2].map(() => ({ id: pick(cardPool('r')).id, up: false })) } };
-    case 3: return { text: 'The Key: a trophy.', then: { relic: randomRelic() } };
+    case 3: { const rid = randomRelic(); if (rid) return { text: 'The Key: a trophy.', then: { relic: rid } };
+      const g = gainGold(80); return { text: `The Key: no trophy left to give, so +${g} gold.` }; } // (every trophy held)
     case 4: { RUN.maxhp += 8; RUN.hp += 8; return { text: 'The Throne: +8 max HP.' }; }
     case 5: { const cs = shuffle(RUN.deck.filter(upgradable)).slice(0, 2); cs.forEach(c => c.up = true); return { text: `The Moon: ${cs.map(c => CARDS[c.id].n).join(' and ') || 'nothing'} upgraded.` }; }
     case 6: { const l = Math.floor(RUN.gold * .3); RUN.gold -= l; return { text: `The Rogue: −${l} gold.` }; }
@@ -3849,6 +3850,19 @@ function fate() {
     case 8: RUN.hp = Math.max(1, RUN.hp - 10); return { text: 'The Flames: −10 HP.' };
     default: { const ok = gainTonic(pick(Object.keys(TONICS))); return { text: ok ? 'The Fool: a free tonic.' : 'The Fool: a free tonic, but your belt is full.' }; }
   }
+}
+// two draws can both carry a reward: keep both, one after the other on the event panel. A trophy can only be held
+// once, so a second Key that came up the same as the first takes another trophy, or gold when none is left (a Key
+// with no trophy left at all pays gold in fate itself).
+function fateBoth(a, b) {
+  const A = a.then, B = b.then;
+  if (A && B && A.relic && B.relic === A.relic) {
+    const others = relicPool().filter(k => k !== A.relic);
+    if (others.length) B.relic = pick(others);
+    else { const g = gainGold(80); b.text = `The Key: no other trophy left, so +${g} gold.`; b.then = null; }
+  }
+  const L = [a.then, b.then].filter(Boolean);
+  return L.length > 1 ? L : L[0];
 }
 function pickEvent() {
   const seenE = RUN.events || (RUN.events = []);
@@ -4138,10 +4152,11 @@ function dailyStreak(days, today = dayKey()) {
   while (days[k]) { n++; k = dayBefore(k); }
   return n;
 }
-// what became of a day: still on (its run is the saved one), won, lost, or abandoned (started, then the save was replaced)
+// what became of a day: still on (its run is the saved one), won, lost, forfeited (walked off), or abandoned (started,
+// then the save was replaced)
 function dailyState(key, e, saved = loadRun()) {
   if (!e) return 'none';
-  if (e.st === 'win' || e.st === 'lose') return e.st;
+  if (e.st === 'win' || e.st === 'lose' || e.st === 'quit') return e.st;
   return saved && saved.daily === key ? 'on' : 'gone';
 }
 const recordRunNoDaily = recordRun;
@@ -4466,7 +4481,7 @@ function renderMap() {
     <div><div class="maphead"><h2 class="pgh">Act ${['I', 'II', 'III'][RUN.act]}: ${esc(A.n)}</h2><p class="lede">${esc(A.sub)}. Pick where your line goes next. You can only move up the paths; hover a room to see everywhere it leads.</p></div>
     <div class="mapscroll" id="mapScroll"><svg viewBox="0 0 680 ${H}" role="group" aria-label="Dungeon map">${edges}${nodes}</svg></div></div>
     <div class="side">
-      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'One per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
+      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'Usually one per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
       ${goalsPanel()}
       <section><h4>The schedule</h4><p class="hint" style="margin:0 0 8px;font-size:14px">Home sport this act: <b style="color:var(--bone)">${SPORT_NAME[ACT_HOME[RUN.act]]}</b>. Every fight room shows the game it will be.</p><div class="sched">${scheduleCounts().map(([s, n]) => `<span>${sportSVG(s, 20)} ${SPORT_NAME[s]} <b>${n}</b></span>`).join('')}</div></section>
       ${skyPanel()}
@@ -5968,15 +5983,20 @@ function renderEvent() {
     return;
   }
   body.innerHTML = `<p class="result">${esc(P.res)}</p><div id="thenBox"></div><div class="row"><button class="btn" id="bEvDone">Back to the map</button></div>`;
-  const T = P.then, box = $('thenBox');
-  $('bEvDone').onclick = () => { if (P.then && P.then.relic) { gainRelic(P.then.relic); } backToMap(); };
+  // P.then may be a list (two rewards from one option): the first is offered, then the next
+  const T = Array.isArray(P.then) ? P.then[0] : P.then, box = $('thenBox');
+  const next = () => { P.then = Array.isArray(P.then) && P.then.length > 1 ? P.then.slice(1) : null; };
+  $('bEvDone').onclick = () => { for (const t of [].concat(P.then || [])) if (t && t.relic) gainRelic(t.relic); backToMap(); };
   if (!T) return;
-  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { P.then = null; saveRun(); renderEvent(); } }); }
-  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); P.then = null; saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
-  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); P.then = null; saveRun(); renderEvent(); renderRunBar(); }; }
+  if (T === 'remove' || T === 'upgrade') { box.innerHTML = `<button class="ghost" id="bThen">${T === 'remove' ? 'Choose a card to remove' : 'Choose a card to upgrade'}</button>`; $('bThen').onclick = () => pickFromDeck(T, c => { if (c) { next(); saveRun(); renderEvent(); } }); }
+  else if (T.cards) { box.innerHTML = `<div class="cardrow">${T.cards.map((c, i) => `<div class="ware">${cardHTML(Object.assign({ uid: 'e' + i }, c), { attrs: `data-ec="${i}"` })}${inDeckHTML(c.id)}</div>`).join('')}</div>${T.cards.length > 1 ? '<p class="hint">Pick one.</p>' : '<p class="hint">Click it to add it to your deck.</p>'}`; box.querySelectorAll('[data-ec]').forEach(el => el.onclick = () => { const c = T.cards[+el.dataset.ec]; RUN.deck.push(mkCard(c.id, c.up)); next(); saveRun(); sfx.card(); renderEvent(); renderRunBar(); }); }
+  else if (T.relic) { box.innerHTML = `<button class="reward" id="bTR">${relicI(T.relic)}<span><b>${esc(RELICS[T.relic].n)}</b><small>${esc(RELICS[T.relic].desc)}</small></span></button>`; $('bTR').onclick = () => { gainRelic(T.relic); next(); saveRun(); renderEvent(); renderRunBar(); }; }
 }
 
 /* ---------- the end ---------- */
+// the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
+// the Act 3 boss by a short name (before any title: "the Ash Baron", "Vharokk", "the Mirror Coach")
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.split(',')[0].replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];
@@ -5984,7 +6004,7 @@ function showEnd(result) {
   $('scr-end').innerHTML = `<div class="panel" style="text-align:left">
     <p class="hint" style="margin:0">${esc(profileName())}’s run, on ${esc(diffOf(RUN).n)}</p>
     <h2 class="pgh" style="font-size:clamp(48px,8vw,96px)">${win ? 'Brimstone Cup champions' : result === 'quit' ? 'Forfeit' : 'Sudden death'}</h2>
-    <p class="lede">${win ? `${esc(club.name)} beat the Commissioner of the Pit in his own building. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
+    <p class="lede">${win ? `${esc(club.name)} beat ${esc(endBossName())} at the bottom of the Pit. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
     <div class="row">${RUN.party.map(p => `<img src="${portraitURL(p.kind, T, p.num, 96)}" alt="${esc(p.n)}" width="96" height="96" style="border-radius:10px;${win ? '' : 'filter:grayscale(.7) brightness(.8)'}">`).join('')}</div>
     <div class="endstats"><div><b>${runScore(RUN)}</b>score</div><div><b>${RUN.stats.fights}</b>fights won</div><div><b>${RUN.stats.elites}</b>elites</div><div><b>${RUN.stats.bosses}</b>bosses</div><div><b>${RUN.stats.sportsWins || 0}</b>sports wins</div><div><b>${RUN.stats.highlights || 0}</b>highlights</div><div><b>${RUN.style || 0}</b>style points</div><div><b>${RUN.stats.dmg}</b>damage dealt</div><div><b>${RUN.stats.gold}</b>gold earned</div></div>
     <div><h4>Trophies</h4><div class="relics">${RUN.relics.map(id => `<button class="relic" data-tip="${relicTip(id)}">${relicI(id)}</button>`).join('')}</div></div>
@@ -6006,7 +6026,7 @@ function renderHelp() {
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
     <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20.</p>
-    <p class="hint">Beat the act’s boss to go deeper. Beat the Ash Baron at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
+    <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>
   <section><h3>The sports</h3><p class="hint">The scoreboard on the back wall says which rule is in force. Most fights draw a random sport; elites and bosses have their own.</p>
@@ -6547,7 +6567,7 @@ function askConfirm(title, body, okLabel, onYes, onNo) {
 const DAILY_RES = { win: 'Won the Cup', on: 'In progress', gone: 'Abandoned' };
 function dailyResult(key, e, saved) {
   const s = dailyState(key, e, saved);
-  if (s === 'lose') return `Lost in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`;
+  if (s === 'lose' || s === 'quit') return `${s === 'quit' ? 'Forfeited' : 'Lost'} in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`; // as the board says it
   return DAILY_RES[s] || '';
 }
 function renderDaily() {

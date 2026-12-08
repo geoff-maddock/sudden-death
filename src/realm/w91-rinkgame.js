@@ -200,8 +200,8 @@ function wRinkSettle(r, us, them, box, sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, end: how, mvp, line });
   B.games.length = Math.min(B.games.length, W_HKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0];
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0]; W.played = [...played];
+  wEngineEnd(W, r, 'hockey'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_HKG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}${how === 'so' ? ', in a shootout' : how === 'ot' ? ', in sudden death' : ''}.${pay} ${bits}${win && who ? `, and +${W_HKG.mvpXp} for ${who.n}, player of the game` : ''}.`;
@@ -252,7 +252,7 @@ function wOpenRinkCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a hockey game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a hockey game waiting. <button class="btn" id="wHkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Pond Rink with your six and your bench: three periods, ${wRinkMins()} minutes in all (Settings has the length). <b>Play</b>: you skate your six by hand, and call it. <b>Manage</b>: you call the systems, the lines, the timeout and the goalie, and your six play. <b>Simulate</b>: the result now. A win pays ${W_HKG.xp} XP to everyone who played, ${W_HKG.gold} gold and ${W_HKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: sudden death, then a shootout. Each club plays you once a day, and a game takes an hour and a half or so.${wRinkSnowing() ? ' <b>It is snowing:</b> the pond will be slow by the end of each period.' : ''}</p>
     <ul class="wbclubs">${rows}</ul>

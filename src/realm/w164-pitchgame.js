@@ -223,8 +223,8 @@ function wPitchSettle(sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
   B.games.length = Math.min(B.games.length, W_SCG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.text = text;
-  const f = W_ON_END[W.kind]; if (f) { try { f(r, W.ref, W); } catch (e) { console.error(e); } }
+  W.us = us; W.them = them; W.text = text; W.played = [...played]; // the box: starters and anyone who came on
+  wEngineEnd(W, r, 'soccer'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_SCG.minutes);
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${text} against ${wBallName(W.club)}.${pay} ${bits}${win && who ? `, and +${W_SCG.mvpXp} for ${who.n}, player of the match` : ''}.`;
@@ -281,7 +281,7 @@ function wOpenPitchCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WSCG.msg ? `<p class="wbad">${esc(WSCG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WSCG.msg ? `<p class="wbad">${esc(WSCG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a soccer match waiting. <button class="btn" id="wScResume">Resume it</button></p>` : ''}
     <p class="hint">Eleven a side on the snow with your eleven (the Pitch tab sets the formation, the spots, the bench and the tactic): two halves of ${wPitchMins()} minutes, extra time and penalties if level. <b>Play</b>: you play your side. <b>Manage</b>: your side plays on its own; the tactic is your call, and the changes too if you switch Auto subs off. <b>Simulate</b>: the result now. A win pays ${W_SCG.xp} XP to everyone who played, ${W_SCG.gold} gold and ${W_SCG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club plays you once a day, and a match takes a couple of hours.</p>
     <ul class="wbclubs">${rows}</ul>

@@ -7,7 +7,7 @@
 Each Crown winner: the Gatekeeper first, then each sport's champion in turn (its two guards first, each an Umbral card
 match, tried until beaten, at most TRIES each; the region's gate item taken as brought). A champion is tried until
 beaten, at most TRIES times, while the gold lasts for the toll. Rested by a lantern before every match (full HP).
-With all nine pieces, the Seal: three rounds, each tried at most TRIES times. Engine games are Simulated (the adapters
+With all its pieces (eleven, or an older Umbral's nine or ten), the Seal: three rounds, each tried at most TRIES times. Engine games are Simulated (the adapters
 in LAB), card matches played by the bot. The walk out there (#111): before each guard's and champion's try, a hungry
 shadow match by the Dread's stage (UJ_SHADOW_P; 'window.UJ_NOSHADOW = 1' as PRE turns it off). The corrupted legends
 (#111, phase F): when a piece wakes one, the bot fights it once, rested; each shard won is set on the Seal's rounds in

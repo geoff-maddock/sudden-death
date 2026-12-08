@@ -86,8 +86,10 @@ async def main():
                 check(bad == [], 'every side quest has a giver who answers to its keyword', bad)
 
                 # people and words
-                t = await pg.evaluate("""(() => { __town('saltmere'); wSay('diver', ''); const r = wSay('diver', 'job'); wSay('diver', 'nonsense');
-                  const P = WG.journal.people.diver; return { P, job: r.text, words: WG.journal.words }; })()""")
+                t = await pg.evaluate("""(() => { __town('saltmere'); wSay('diver', ''); const hidden = !WG.journal.quests.q_kelp; const r = wSay('diver', 'job'); wSay('diver', 'nonsense');
+                  const P = WG.journal.people.diver; return { P, job: r.text, words: WG.journal.words, hidden, shown: !!WG.journal.quests.q_kelp }; })()""")
+                # a quest stays hidden until its word is said: the hello doesn't say KELP, her JOB line does
+                check(t['hidden'] and t['shown'], 'a side quest stays hidden after the hello and comes in when its giver says its word (KELP, in her JOB line)', {'hidden': t['hidden'], 'shown': t['shown']})
                 P = t['P']
                 check(P and P['n'] == 'Ysolde Wrack' and P['at']['where'] == 'Saltmere' and 'greet' in P['said'] and P['said'].get('job') == t['job'],
                       'talking records the person, where, the hello and each topic word for word', P)
@@ -98,9 +100,11 @@ async def main():
                 check('JOB' not in t['words'] and 'NAME' not in t['words'], 'plain words (JOB, NAME) are not keywords')
 
                 # quests
-                q = await pg.evaluate("""(() => { const before = !!WG.journal.quests.q_kelp; wSay('diver', 'kelp');
-                  return { before, after: WG.journal.quests.q_kelp, log: WLOG.slice(-3).map(l => l[0]) }; })()""")
-                check(not q['before'] and q['after'] and q['after']['where'] == 'Saltmere', 'asking the giver about KELP makes the side quest active', q)
+                # her JOB line says KELP (issue #129), so the quest is already in; take it out to see asking start it too
+                q = await pg.evaluate("""(() => { const byJob = WG.journal.quests.q_kelp; delete WG.journal.quests.q_kelp; wSay('diver', 'kelp');
+                  return { byJob, after: WG.journal.quests.q_kelp, log: WLOG.slice(-3).map(l => l[0]) }; })()""")
+                check(q['byJob'] and q['byJob']['where'] == 'Saltmere', 'the giver saying KELP in her JOB line makes the side quest active', q)
+                check(q['after'] and q['after']['where'] == 'Saltmere', 'asking the giver about KELP makes the side quest active', q)
                 check(any('In your journal: The diver' in l for l in q['log']), 'the road log says the quest is in the journal', q['log'])
                 other = await pg.evaluate("(() => { wSay('hq_inn', 'kelp'); return !!WG.journal.quests.q_tallow; })()")
                 check(not other, 'someone who is not the giver does not start it')
