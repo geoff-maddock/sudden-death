@@ -200,7 +200,7 @@ function wRinkSettle(r, us, them, box, sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, end: how, mvp, line });
   B.games.length = Math.min(B.games.length, W_HKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0];
+  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0]; W.played = [...played];
   wEngineEnd(W, r, 'hockey'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_HKG.minutes);
   const who = mvp != null && wPlayer(mvp);

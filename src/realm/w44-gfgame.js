@@ -231,7 +231,7 @@ function wGridSettle(r, us, them, box, half) {
   B.games.length = Math.min(B.games.length, W_GFG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   // (and each side's yards from scrimmage: a knockout settles a tie on them)
-  W.us = us; W.them = them; W.yards = [0, 1].map(s => wGridYards(box, s));
+  W.us = us; W.them = them; W.yards = [0, 1].map(s => wGridYards(box, s)); W.played = [...inSeven].filter(id => wPlayer(id));
   wEngineEnd(W, r, 'football'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   // the clock after the game's own end: a fixture played late on the eve of a round counts in its round, not as postponed
   wAdvance(W_GFG.minutes);

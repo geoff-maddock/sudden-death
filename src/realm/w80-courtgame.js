@@ -201,7 +201,7 @@ function wCourtSettle(r, us, them, box, ot) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, ot: ot || 0, mvp, line });
   B.games.length = Math.min(B.games.length, W_BKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0];
+  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0]; W.played = [...played];
   wEngineEnd(W, r, 'basketball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BKG.minutes);
   const who = mvp != null && wPlayer(mvp);

@@ -218,10 +218,10 @@ function wBallSettle(r, us, them, box, inning) {
   }
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
-  wAdvance(W_BALL.minutes);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them;
+  W.us = us; W.them = them; W.played = [...inNine].filter(id => typeof id === 'number' && wPlayer(id)); // the nine who played
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
+  wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}.${pay} ${bits.join('')}${win && who ? `, and +${W_BALL.mvpXp} for ${who.n}, player of the game` : ''}.`;
   wLog(msg, win ? 'g' : 'b');

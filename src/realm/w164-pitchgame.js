@@ -223,7 +223,7 @@ function wPitchSettle(sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
   B.games.length = Math.min(B.games.length, W_SCG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.text = text;
+  W.us = us; W.them = them; W.text = text; W.played = [...played]; // the box: starters and anyone who came on
   wEngineEnd(W, r, 'soccer'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_SCG.minutes);
   const who = mvp != null && wPlayer(mvp);

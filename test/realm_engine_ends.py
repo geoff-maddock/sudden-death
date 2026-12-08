@@ -1,9 +1,13 @@
 # Realm: engine games count where the game says they do (issue #129, phase 3).
 #   - Every engine (baseball, football, boxing, basketball, hockey, golf, bowling, curling, jousting, soccer) ends
 #     through wEngineEnd with its sport (a source check: no engine dispatches W_ON_END itself).
-#   - A real simulated win in each engine, at its ground, meets a notice for its sport in the region, a notice for its
-#     ground (not the Ballpark, which posts none), and a personal "win <sport> matches" quest of a player who played.
-#     A loss meets nothing.
+#   - A real simulated win in each engine meets a notice for its sport in the region, a notice for its ground (not the
+#     Ballpark, which posts none), and the personal "win <sport> matches" quests of exactly the players who played: the
+#     nine in baseball, the players with time on the field in football, basketball, hockey and soccer (not the bench
+#     that never came on), the side in the others. It is played twice: in the ground's town and on the ground's own
+#     walk-in map. A loss meets nothing (the team is weakened until one comes; no loss in the cap fails).
+#   - Review 2: a cup game counts at its sport's ground, in that ground's region, wherever it is started; night is
+#     judged at the game in every engine (baseball's clock no longer moves on before it reports).
 #   - The Charter Plains contract "beat Apex Athletic" is met by a league fixture against Apex at the Charter Court,
 #     played on the engine, and so is the court's ground contract ("your fixture there").
 #   - The GAME card at each engine ground: whenever a League fixture button is enabled, the card's alert says which
@@ -65,17 +69,30 @@ FILL = """(() => { const kinds = ['goblin', 'dwarf', 'ogre', 'elf', 'zombie', 't
   while (wRoster().length < W_PARTY.max) wRecruit({ kind: kinds[i % kinds.length], n: 'Squad ' + (i++), lvl: 10 }, 'tavern');
   for (const p of wRoster()) p.lvl = W_PARTY.maxLvl; WG.wwait = []; WG.wprompts = []; return wRoster().length; })()"""
 
-# set up the contracts and quests for one sport, at its ground's city
-SETUP = """(sport) => {
+# set up the contracts and quests for one sport, in its ground's town or on the ground's own map
+SETUP = """([sport, where]) => {
   const G = W_GRDS.find(g => g.sport === sport), region = W_GRD_REG[G.city], N = wNotices(), day = WG.dayAbs;
-  wEnterMap(G.city, MAPS[G.city].spawn[0], MAPS[G.city].spawn[1]); WG.min = 12 * 60;
+  const map = where === 'ground' ? G.id : where === 'away' ? Object.keys(W_GRD_REG).find(c => W_GRD_REG[c] !== region) : G.city;
+  wEnterMap(map, MAPS[map].spawn[0], MAPS[map].spawn[1]); WG.min = 12 * 60;
   const c = (t, x) => Object.assign({ id: 't_' + t + '_' + sport, city: G.city, region, t, prog: 0, pay: { gold: 5, fans: 2, card: 0 }, until: day + 9999 }, x);
   N.taken = [c('sport', { sport })].concat(sport === 'baseball' ? [] : [c('ground', { g: G.id })]); N.done = 0;
   for (const p of wRoster()) p.pq = { t: 'sport', sport, n: 0, need: 9, st: 'go' };
-  return { g: G.id, city: G.city, region, taken: N.taken.map(x => x.t) };
+  return { g: G.id, city: G.city, region, map: WG.map, here: wRegionHere(), taken: N.taken.map(x => x.t) };
 }"""
-STATE = """(() => ({ taken: wNotices().taken.map(c => c.t), done: wNotices().done, quests: wRoster().filter(p => p.pq && p.pq.n > 0).map(p => p.n),
-  last: WG.lastMatch, modal: !document.getElementById('modal').hidden }))()"""
+# what each engine says about who played, read from its own record of the game (and the world it reported)
+CAPTURE = """(() => { if (window.__cap) return; window.__cap = 1; const f = wEngineEnd;
+  wEngineEnd = function (W, r, sport) { window.__M = wEngineFacts(W, r, sport); window.__W = JSON.parse(JSON.stringify(W)); return f.apply(this, arguments); }; })()"""
+PLAYED = """(sport) => { const keys = L => Object.keys(L || {}).map(Number).filter(id => wPlayer(id)).sort((a, b) => a - b);
+  const W = window.__W || {};
+  if (sport === 'baseball') return ((WG.nine || {}).order || []).map(o => o.id).filter(id => typeof id === 'number' && wPlayer(id)).sort((a, b) => a - b);
+  if (sport === 'football') return keys(wGfg().games[0].line);
+  if (sport === 'basketball') return keys(wBkg().games[0].line);
+  if (sport === 'hockey') return keys(wHkg().games[0].line);
+  if (sport === 'soccer') return keys(wScg().games[0].line);
+  return (W.ids || []).filter(id => typeof id === 'number' && wPlayer(id)).sort((a, b) => a - b); }"""
+STATE = """(() => ({ taken: wNotices().taken.map(c => c.t), done: wNotices().done, quests: wRoster().filter(p => p.pq && p.pq.n > 0).map(p => p.id).sort((a, b) => a - b),
+  last: WG.lastMatch, modal: !document.getElementById('modal').hidden, M: window.__M || null,
+  squad: ((window.__W || {}).ids || []).filter(id => typeof id === 'number') }))()"""
 CLOSE = """(() => { const m = document.getElementById('modal'); if (!m.hidden) { const c = document.querySelector('#modalBox [data-close]'); if (c) c.click(); }
   document.querySelectorAll('#modalBox button').forEach(() => {}); if (!m.hidden && typeof closeModal === 'function') closeModal(); UI.view = 'world'; wEnginesShow('world'); })()"""
 
@@ -97,23 +114,51 @@ async def main():
         await new_journey(pg)
         await pg.evaluate(FILL)
 
-        # ---------- a win in every engine meets its sport's and its ground's contract, and a personal quest ----------
+        await pg.evaluate(CAPTURE)
+        # ---------- a win in every engine meets its sport's and its ground's contract, and the quests of who played ----------
         for sport, (_, _, start) in ENGINES.items():
-            # a loss first, where one comes in a few games: it meets nothing (each game from fresh contracts and quests)
-            for i in range(8):
-                await pg.evaluate(SETUP, sport); await pg.evaluate("WG.dayAbs += 1"); await pg.evaluate(start)
+            # a loss first: the team is weakened until one comes (each game from fresh contracts and quests)
+            lost = None
+            await pg.evaluate("(() => { window.__lv = wRoster().map(p => p.lvl); for (const p of wRoster()) p.lvl = 1; })()")
+            for i in range(TRIES):
+                await pg.evaluate(SETUP, [sport, 'city']); await pg.evaluate("WG.dayAbs += 1"); await pg.evaluate(start)
                 st = await pg.evaluate(STATE); await pg.evaluate(CLOSE)
-                if st['last'] and st['last']['result'] == 'lose':
-                    check(st['done'] == 0 and len(st['taken']) == (1 if sport == 'baseball' else 2) and not st['quests'], f'{sport}: a lost game meets no contract and no quest', st)
-                    break
-            setup = await pg.evaluate(SETUP, sport)
+                if st['last'] and st['last']['result'] == 'lose': lost = st; break
+            await pg.evaluate("(() => { wRoster().forEach((p, i) => p.lvl = window.__lv[i]); })()")
+            if check(lost is not None, f'{sport}: a loss came within {TRIES} games with the team weakened', st):
+                check(lost['done'] == 0 and len(lost['taken']) == (1 if sport == 'baseball' else 2) and not lost['quests'], f'{sport}: a lost game meets no contract and no quest', lost)
+            for where in ('city', 'ground'):
+                setup = await pg.evaluate(SETUP, [sport, where])
+                n, st = await play_until(pg, start, 'win')
+                print(f'  {sport} ({where}, {setup["map"]}): a win in {n} game(s)')
+                if not check(st['last'] and st['last']['result'] == 'win', f'{sport} ({where}): a simulated win came within {TRIES} games', st): continue
+                check('sport' not in st['taken'], f'{sport} ({where}): the win meets the contract "win a {sport} game in the region"', st)
+                if sport != 'baseball':
+                    check('ground' not in st['taken'], f'{sport} ({where}): the win meets the contract "win a game at {setup["g"]}"', st)
+                played = await pg.evaluate(PLAYED, sport)
+                check(played and st['quests'] == played, f'{sport} ({where}): the win counts for the "win {sport} matches" quests of exactly the players who played', {'quests': st['quests'], 'played': played, 'squad': st['squad']})
+
+        # ---------- a cup game counts at its sport's ground and in its region, wherever it is started ----------
+        cups = {'basketball': "wStartCourt({ club: 'local', how: 'sim', kind: 'bkcup', cup: true, ref: { week: -1, round: 0 } })",
+                'soccer': "wStartPitch({ club: 'local', how: 'sim', kind: 'sccup', cup: true, ref: { week: -1, round: 0 } })"}
+        for sport, start in cups.items():
+            setup = await pg.evaluate(SETUP, [sport, 'away'])
             n, st = await play_until(pg, start, 'win')
-            print(f'  {sport}: a win in {n} game(s)')
-            if not check(st['last'] and st['last']['result'] == 'win', f'{sport}: a simulated win came within {TRIES} games', st): continue
-            check('sport' not in st['taken'], f'{sport}: the win meets the contract "win a {sport} game in the region"', st)
-            if sport != 'baseball':
-                check('ground' not in st['taken'], f'{sport}: the win meets the contract "win a game at {setup["g"]}"', st)
-            check(len(st['quests']) > 0, f'{sport}: the win counts for the "win {sport} matches" quest of a player who played', st)
+            M = st['M'] or {}
+            print(f'  {sport} cup from {setup["map"]} ({setup["here"]}): a win in {n} game(s)')
+            if not check(st['last'] and st['last']['result'] == 'win', f'{sport} cup: a simulated win came within {TRIES} games', st): continue
+            check(setup['here'] != setup['region'] and M.get('g') == setup['g'] and M.get('region') == setup['region'],
+                  f'{sport} cup: started in another region, the game counts at {setup["g"]} and in its region', {'setup': setup, 'M': M})
+            check('sport' not in st['taken'] and 'ground' not in st['taken'], f'{sport} cup: it meets the ground\'s and the region\'s contracts', st)
+
+        # ---------- night is judged at the game, not after the clock moves on ----------
+        late = []
+        for sport, (_, _, start) in ENGINES.items():
+            r = await pg.evaluate("""([sport, start]) => { const G = W_GRDS.find(g => g.sport === sport); wEnterMap(G.city, MAPS[G.city].spawn[0], MAPS[G.city].spawn[1]);
+              WG.dayAbs += 1; WG.min = 18 * 60; const dark = wDarkness(); window.__M = null; (0, eval)(start); return { dark, M: window.__M, after: WG.min }; }""", [sport, start])
+            await pg.evaluate(CLOSE)
+            if not r['M'] or r['M']['night']: late.append(f"{sport}: dark {r['dark']} at kickoff, night {r['M'] and r['M']['night']}, clock after {r['after']}")
+        check(not late, 'every engine judges night at the game (a game started at 6pm, in daylight, is not a night game)', late)
 
         # ---------- Apex Athletic's fixture at the Charter Court meets the Plains' club contract ----------
         f = await pg.evaluate("""(() => { wEnterMap('graftonbury', MAPS.graftonbury.spawn[0], MAPS.graftonbury.spawn[1]); const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me');

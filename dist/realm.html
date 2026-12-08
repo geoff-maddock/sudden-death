@@ -9824,10 +9824,15 @@ function wEngineEnd(W, r, sport) {
 function wEngineFacts(W, r, sport) {
   if (!W || !WG || /^u(nadir|legend|guard|nbox)/.test(String(W.kind)) || String(WG.map).startsWith('u:')) return null;
   const ref = W.ref || {}, home = typeof W_GRDS !== 'undefined' ? W_GRDS.find(g => g.sport === sport) : null;
-  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && WG.map === home.city ? home.id : null, G = gid && wGrd(gid);
+  // the ground: a fixture's own; a cup game's sport's ground, wherever it was started (every cup is at its ground);
+  // or the sport's ground when played in its town or on its own walk-in map (not a story game). Anything else,
+  // the realm daily included, counts where it is played.
+  const cup = !!W.cup || /cup$/.test(String(W.kind));
+  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && (cup || WG.map === home.city || WG.map === home.id) ? home.id : null, G = gid && wGrd(gid);
   const club = W.club && W.club !== 'local' ? W.club : ref.club || null;
   return { region: G ? W_GRD_REG[G.city] : wRegionHere(), sport, night: wDarkness() >= .3, us: +W.us || 0, them: +W.them || 0, won: r === 'win',
-    type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.ids || []).filter(x => typeof x === 'number') };
+    // ids: who played, when the engine says (W.played: the bench that never came on doesn't count); else its squad
+    type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.played || W.ids || []).filter(x => typeof x === 'number') };
 }
 
 /* ---------- the end of a match ---------- */
@@ -13464,7 +13469,7 @@ wEngineEnd = function (W, r, sport) {
   if (!W || !WG || !WG.roster) return;
   try {
     const M = wEngineFacts(W, r, sport); if (!M) return;
-    const ids = new Set(M.ids), who = wRoster().filter(p => ids.size ? ids.has(p.id) : wIsStarter(p.id));
+    const ids = new Set(M.ids), who = wRoster().filter(p => W.played || W.ids ? ids.has(p.id) : wIsStarter(p.id)); // who played (wEngineFacts)
     wQuestTick(who, { region: M.region }, r, { sport, mvp: null }, M.type);
   } catch (e) { console.error(e); }
   wSave();
@@ -55037,10 +55042,10 @@ function wBallSettle(r, us, them, box, inning) {
   }
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
-  wAdvance(W_BALL.minutes);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them;
+  W.us = us; W.them = them; W.played = [...inNine].filter(id => typeof id === 'number' && wPlayer(id)); // the nine who played
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
+  wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);
   const msg = `Final: ${win ? 'you win' : 'you lose'} ${us}–${them} against ${wBallName(W.club)}.${pay} ${bits.join('')}${win && who ? `, and +${W_BALL.mvpXp} for ${who.n}, player of the game` : ''}.`;
   wLog(msg, win ? 'g' : 'b');
@@ -59629,7 +59634,7 @@ function wGridSettle(r, us, them, box, half) {
   B.games.length = Math.min(B.games.length, W_GFG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
   // (and each side's yards from scrimmage: a knockout settles a tie on them)
-  W.us = us; W.them = them; W.yards = [0, 1].map(s => wGridYards(box, s));
+  W.us = us; W.them = them; W.yards = [0, 1].map(s => wGridYards(box, s)); W.played = [...inSeven].filter(id => wPlayer(id));
   wEngineEnd(W, r, 'football'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   // the clock after the game's own end: a fixture played late on the eve of a round counts in its round, not as postponed
   wAdvance(W_GFG.minutes);
@@ -63092,7 +63097,7 @@ function wAdvStartMatch(id, si, how) {
   if (!A || A.st !== 'active' || !step || step.k !== 'match') return 'That game is not on.';
   const unmet = wAdvUnmet(step); if (unmet.length) return unmet.join(' ');
   const ref = `${id}:${A.ch}:${si}`, tier = step.tier || 1, eng = step.engine || 'card';
-  // night and weather are judged as they were at kickoff (the engines move the clock on before they report)
+  // night and weather are judged as they were at kickoff, kept here, so nothing between kickoff and the result changes them
   wAdvEdit(id, A2 => { A2.kick = { ref, night: wIsNight() ? 1 : 0, wx: wWeather(wRegionHere()) || null }; });
   if (eng === 'card') {
     // against a club, its own side (as a league grudge match is: a rival game led by the captain)
@@ -65347,7 +65352,7 @@ function wCourtSettle(r, us, them, box, ot) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, ot: ot || 0, mvp, line });
   B.games.length = Math.min(B.games.length, W_BKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0];
+  W.us = us; W.them = them; W.reb = box && box[0] && box[1] ? [box[0].tot.reb, box[1].tot.reb] : [0, 0]; W.played = [...played];
   wEngineEnd(W, r, 'basketball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BKG.minutes);
   const who = mvp != null && wPlayer(mvp);
@@ -66939,7 +66944,7 @@ function wRinkSettle(r, us, them, box, sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, end: how, mvp, line });
   B.games.length = Math.min(B.games.length, W_HKG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0];
+  W.us = us; W.them = them; W.shots = S0.shots ? S0.shots.slice() : [0, 0]; W.played = [...played];
   wEngineEnd(W, r, 'hockey'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_HKG.minutes);
   const who = mvp != null && wPlayer(mvp);
@@ -77215,7 +77220,7 @@ function wPitchSettle(sum) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, how: W.how, r, us, them, text, end: S0.by || '', mvp, line });
   B.games.length = Math.min(B.games.length, W_SCG.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.text = text;
+  W.us = us; W.them = them; W.text = text; W.played = [...played]; // the box: starters and anyone who came on
   wEngineEnd(W, r, 'soccer'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_SCG.minutes);
   const who = mvp != null && wPlayer(mvp);

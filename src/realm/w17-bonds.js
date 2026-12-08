@@ -206,7 +206,7 @@ wEngineEnd = function (W, r, sport) {
   if (!W || !WG || !WG.roster) return;
   try {
     const M = wEngineFacts(W, r, sport); if (!M) return;
-    const ids = new Set(M.ids), who = wRoster().filter(p => ids.size ? ids.has(p.id) : wIsStarter(p.id));
+    const ids = new Set(M.ids), who = wRoster().filter(p => W.played || W.ids ? ids.has(p.id) : wIsStarter(p.id)); // who played (wEngineFacts)
     wQuestTick(who, { region: M.region }, r, { sport, mvp: null }, M.type);
   } catch (e) { console.error(e); }
   wSave();
