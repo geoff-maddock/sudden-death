@@ -4150,10 +4150,11 @@ function dailyStreak(days, today = dayKey()) {
   while (days[k]) { n++; k = dayBefore(k); }
   return n;
 }
-// what became of a day: still on (its run is the saved one), won, lost, or abandoned (started, then the save was replaced)
+// what became of a day: still on (its run is the saved one), won, lost, forfeited (walked off), or abandoned (started,
+// then the save was replaced)
 function dailyState(key, e, saved = loadRun()) {
   if (!e) return 'none';
-  if (e.st === 'win' || e.st === 'lose') return e.st;
+  if (e.st === 'win' || e.st === 'lose' || e.st === 'quit') return e.st;
   return saved && saved.daily === key ? 'on' : 'gone';
 }
 const recordRunNoDaily = recordRun;
@@ -4478,7 +4479,7 @@ function renderMap() {
     <div><div class="maphead"><h2 class="pgh">Act ${['I', 'II', 'III'][RUN.act]}: ${esc(A.n)}</h2><p class="lede">${esc(A.sub)}. Pick where your line goes next. You can only move up the paths; hover a room to see everywhere it leads.</p></div>
     <div class="mapscroll" id="mapScroll"><svg viewBox="0 0 680 ${H}" role="group" aria-label="Dungeon map">${edges}${nodes}</svg></div></div>
     <div class="side">
-      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'One per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
+      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'Usually one per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
       ${goalsPanel()}
       <section><h4>The schedule</h4><p class="hint" style="margin:0 0 8px;font-size:14px">Home sport this act: <b style="color:var(--bone)">${SPORT_NAME[ACT_HOME[RUN.act]]}</b>. Every fight room shows the game it will be.</p><div class="sched">${scheduleCounts().map(([s, n]) => `<span>${sportSVG(s, 20)} ${SPORT_NAME[s]} <b>${n}</b></span>`).join('')}</div></section>
       ${skyPanel()}
@@ -5991,6 +5992,8 @@ function renderEvent() {
 }
 
 /* ---------- the end ---------- */
+// the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];
@@ -5998,7 +6001,7 @@ function showEnd(result) {
   $('scr-end').innerHTML = `<div class="panel" style="text-align:left">
     <p class="hint" style="margin:0">${esc(profileName())}’s run, on ${esc(diffOf(RUN).n)}</p>
     <h2 class="pgh" style="font-size:clamp(48px,8vw,96px)">${win ? 'Brimstone Cup champions' : result === 'quit' ? 'Forfeit' : 'Sudden death'}</h2>
-    <p class="lede">${win ? `${esc(club.name)} beat the Commissioner of the Pit in his own building. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
+    <p class="lede">${win ? `${esc(club.name)} beat ${esc(endBossName())} at the bottom of the Pit. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
     <div class="row">${RUN.party.map(p => `<img src="${portraitURL(p.kind, T, p.num, 96)}" alt="${esc(p.n)}" width="96" height="96" style="border-radius:10px;${win ? '' : 'filter:grayscale(.7) brightness(.8)'}">`).join('')}</div>
     <div class="endstats"><div><b>${runScore(RUN)}</b>score</div><div><b>${RUN.stats.fights}</b>fights won</div><div><b>${RUN.stats.elites}</b>elites</div><div><b>${RUN.stats.bosses}</b>bosses</div><div><b>${RUN.stats.sportsWins || 0}</b>sports wins</div><div><b>${RUN.stats.highlights || 0}</b>highlights</div><div><b>${RUN.style || 0}</b>style points</div><div><b>${RUN.stats.dmg}</b>damage dealt</div><div><b>${RUN.stats.gold}</b>gold earned</div></div>
     <div><h4>Trophies</h4><div class="relics">${RUN.relics.map(id => `<button class="relic" data-tip="${relicTip(id)}">${relicI(id)}</button>`).join('')}</div></div>
@@ -6561,7 +6564,7 @@ function askConfirm(title, body, okLabel, onYes, onNo) {
 const DAILY_RES = { win: 'Won the Cup', on: 'In progress', gone: 'Abandoned' };
 function dailyResult(key, e, saved) {
   const s = dailyState(key, e, saved);
-  if (s === 'lose') return `Lost in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`;
+  if (s === 'lose' || s === 'quit') return `${s === 'quit' ? 'Forfeited' : 'Lost'} in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`; // as the board says it
   return DAILY_RES[s] || '';
 }
 function renderDaily() {

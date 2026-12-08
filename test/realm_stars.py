@@ -1,5 +1,5 @@
 # Realm superstars, phase 1 (issue #24): the plumbing. Six superstars, each unlocked by a feat and kept on the profile
-# across journeys: the Cinder Cup (Phoenix), the Rimewatch cup (Kraken), three legends over any journeys (Behemoth), the
+# across journeys: the Cinder Cup (Phoenix), the Frostspire Cup (Kraken), three legends over any journeys (Behemoth), the
 # Road to Nowhere (Djinn), all five rare eggs hatched over any journeys (Hydra), the Crown (Frost Wyrm, also from the
 # Hall of Legends). Unlocks survive a reload and a new journey; nothing is stored in LAB. The Team screen's Stars tab
 # shows silhouettes and feats until unlocked, then names and powers, with New once. A medal; How to play; a phone.
@@ -58,7 +58,7 @@ async def main():
         await pg.evaluate(CLOSE)
         f['djinn'] = await pg.evaluate("(() => { wSetFlag('rare_umbralden'); return " + UN + "; })()")
         f['phoenix'] = await pg.evaluate("(() => { WG.gcupWins = 1; wStarsCheck(); return " + UN + "; })()")
-        check(f['kraken'] == ['kraken'] and f['djinn'] == ['djinn', 'kraken'] and 'phoenix' in f['phoenix'], 'the Rimewatch cup unlocks the Kraken, the Road to Nowhere the Djinn, the Cinder Cup the Phoenix', f)
+        check(f['kraken'] == ['kraken'] and f['djinn'] == ['djinn', 'kraken'] and 'phoenix' in f['phoenix'], 'the Frostspire Cup unlocks the Kraken, the Road to Nowhere the Djinn, the Cinder Cup the Phoenix', f)
         lg = await pg.evaluate("""(() => { WG.legBeat = { La: 1, Lb: 1 }; wStarsCheck(); const two = { p: wStarProgress('behemoth'), on: wStarOn('behemoth') };
           delete WG.starJ; WG.legBeat = { La: 1 }; wStarsCheck(); return { two, three: { p: wStarProgress('behemoth'), on: wStarOn('behemoth') } }; })()""")
         check(lg['two'] == {'p': 2, 'on': False} and lg['three'] == {'p': 3, 'on': True}, 'legends add up across journeys: the same legend beaten again in a new journey counts, and three unlock the Behemoth', lg)

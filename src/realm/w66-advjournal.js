@@ -78,9 +78,13 @@ wOpenBoard = function (city, msg) {
 };
 
 /* ---------- the journal: the Adventures tab ---------- */
+// where someone stands, for a line about them: their town, or the map they stand on (Foss in Graftonbury, Pim at the
+// Crown Coliseum), with a leading "The" in lower case to sit mid-sentence
 function wAdvHome(charId) {
   const t = DB.towns.find(T => (T.npcs || []).some(n => n[0] === charId));
-  return t ? wTownName(t.id) : '';
+  const m = t ? null : Object.values(MAPS).find(M => !String(M.id).startsWith('u:') && M.kind !== 'world' && (M.npcs || []).some(n => n.id === charId));
+  const id = t ? t.id : m && m.id;
+  return id ? wTownName(id).replace(/^The /, 'the ') : '';
 }
 function wAdvJournalHtml(S) {
   S = S || wAdvAll(); const on = [], won = [], lost = [];

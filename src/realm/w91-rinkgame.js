@@ -252,7 +252,7 @@ function wOpenRinkCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a hockey game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a hockey game waiting. <button class="btn" id="wHkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Pond Rink with your six and your bench: three periods, ${wRinkMins()} minutes in all (Settings has the length). <b>Play</b>: you skate your six by hand, and call it. <b>Manage</b>: you call the systems, the lines, the timeout and the goalie, and your six play. <b>Simulate</b>: the result now. A win pays ${W_HKG.xp} XP to everyone who played, ${W_HKG.gold} gold and ${W_HKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: sudden death, then a shootout. Each club plays you once a day, and a game takes an hour and a half or so.${wRinkSnowing() ? ' <b>It is snowing:</b> the pond will be slow by the end of each period.' : ''}</p>
     <ul class="wbclubs">${rows}</ul>

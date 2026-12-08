@@ -24,7 +24,7 @@
 const W_PEGG = {
   days: 3,
   eggs: {
-    pseudodragon: { map: 'genevault', alpha: 1, name: 'Pseudodragon Egg', desc: 'Small, warm and faintly purring. The Vault Warden kept it by its feet.' },
+    pseudodragon: { map: 'genevault', alpha: 1, name: 'Pseudodragon Egg', desc: 'Small, warm and faintly purring. Captain Nought kept it by its feet.' },
     sprite: { map: 'hollowshrine', name: 'Sprite Egg', desc: 'Shaped like a jar, and something inside it is keeping score.' },
     bogfrog: { map: 'g_links', name: 'Bog Frog Egg', desc: 'A soft green egg from the water by the ninth. It smells of the pond.' },
     hippogriff: { map: 'hatchery', alpha: 1, name: 'Hippogriff Egg', desc: 'Feathered at one end and scaled at the other, and it smells of fish.' },
@@ -254,7 +254,7 @@ Object.assign(WOBJ, {
 (() => {
   const P = DB.chars.pell; if (!P) return;
   P.topics.job.t += ' Pet eggs are something else again: ask me about PETS.';
-  P.topics.pets = { t: `Pet eggs! Not my incubator: each one hatches at its own place, by its element. Graftonbury's glasshouse, the warm spring in Mossgate, a rock pool in Saltmere, the back wall of the Cinderhold forge, the ice-house in Rimewatch. One egg at a time in each, ${W_PEGG.days} days, and you name what comes out. Where are they? The alphas keep a few by their feet, and the rest are where you would least like to look.` };
+  P.topics.pets = { t: `Pet eggs! Not my incubator: each one hatches at its own place, by its element. Graftonbury's glasshouse, the warm spring in Mossgate, a rock pool in Saltmere, the back wall of the Cinderhold forge, the ice-house in Rimewatch. One egg at a time in each, ${W_PEGG.days} days, and you name what comes out. Where are they? The alphas keep three by their feet, and the rest are in quieter corners: a shrine, a chapel, the pond by a green, and one road, after dark.` };
 })();
 
 const wW133RenderHelp = renderHelp;

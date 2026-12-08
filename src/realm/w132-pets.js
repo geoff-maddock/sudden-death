@@ -180,7 +180,7 @@ function wPetCard(q, side) {
 function wCampPets() {
   const P = wPets(), busy = wPetBusy(), week = P.owned.reduce((n, q) => n + wPetCost(q), 0), left = 7 - ((WG.dayAbs - 1) % 7);
   return `<p class="hint">Your kennel: up to ${W_PET.kennel} pets. One goes at your side into every card match, and follows your team on the map; change it between matches. Each pet costs its upkeep every week, as the week turns: ${week} gold a week now, due in ${left} day${left === 1 ? '' : 's'}. What you can't pay leaves pets hungry (their powers halved) until you feed them.${busy ? ' <b>A match is on: the pet at your side stays put till it\'s over.</b>' : ''}</p>
-    ${P.owned.length ? `<ol class="wroster wpets">${P.owned.map(q => wPetCard(q, q.id === P.side)).join('')}</ol>` : '<p class="hint">No pets yet. Pet eggs turn up in dungeons, and the realm\'s pet shops and keepers sell them.</p>'}
+    ${P.owned.length ? `<ol class="wroster wpets">${P.owned.map(q => wPetCard(q, q.id === P.side)).join('')}</ol>` : '<p class="hint">No pets yet. Pet eggs turn up in the alphas\' rooms and in quieter corners of the realm, and the realm\'s pet shops and keepers sell them.</p>'}
     ${WG.petAway.length ? `<p class="hint">Waiting where they came from: ${WG.petAway.map(a => `${esc(a.name)} (${esc(PETS[a.kind] ? PETS[a.kind].from : a.kind)})`).join(', ')}.</p>` : ''}`;
 }
 const wW132OpenCamp = wOpenCamp;

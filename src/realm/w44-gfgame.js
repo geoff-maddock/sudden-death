@@ -289,7 +289,7 @@ function wOpenGridCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a football game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WGFG.msg ? `<p class="wbad">${esc(WGFG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WGFG.msg ? `<p class="wbad">${esc(WGFG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a football game waiting. <button class="btn" id="wGfResume">Resume it</button></p>` : ''}
     <p class="hint">A game on the gridiron with your seven: two halves, about seven minutes. <b>Play</b>: you call the plays and play your offense by hand. <b>Manage</b>: you call them and your players run them. <b>Simulate</b>: the result now. A win pays ${W_GFG.xp} XP to the seven, ${W_GFG.gold} gold and ${W_GFG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else, and a tie half. Each club plays you once a day, and a game takes ${W_GFG.minutes / 60 | 0} hours or so.</p>
     <ul class="wbclubs">${rows}</ul>

@@ -34,7 +34,7 @@ const W_UMB1 = {
     'Champions. You won it fair, and that is the trouble.',
     'The Crown was half of a seal. The other half kept a door shut, at the end of a road nobody made.',
     'When you lifted it, the Seal broke into eleven pieces, one for every way there is to play. Eleven champions on the other side took one each. They call themselves the Nadir.',
-    'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, bring them to the portal, forge the Seal, and close it.',
+    'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, take them to the Hollow Coliseum on the far side, beat Hollow Aurelia there for the Seal, and close the door.',
     'The one at the Gate, just through the door, is the gentlest. Start there. I will be here, by the statue, if you need telling twice.',
   ],
   dreams: ['Somebody at the next table says they dreamed of this town last night, only the signs were all wrong.',
@@ -44,14 +44,16 @@ const W_UMB1 = {
 };
 
 DB.chars.uherald = { name: 'The Pale Herald', kind: 'lich', look: { coat: '#d8d4e8', acc: 'hat' },
-  greet: 'You came back. Good. Ask me about the PORTAL, the SEAL and its PIECES, the NADIR, the GATE or the ROAD.',
+  greet: 'You came back. Good. Ask me about the PORTAL, the SEAL and its PIECES, the NADIR, AURELIA, the GATE or the ROAD.',
   topics: {
     job: { t: 'I announce. Not games. Endings. Ask me about the SEAL.' },
-    portal: { t: 'At the end of the Road to Nowhere, north of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
-    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
-    nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost.' },
+    portal: { t: 'At the end of the Road to Nowhere, east of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
+    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, take them to the Hollow COLISEUM, and beat AURELIA\'s side there: the Seal is forged whole again. Then the door shuts.' },
+    nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost: AURELIA.' },
+    aurelia: { t: 'Aurelia Vance, on the statue behind me. Over there she is Hollow Aurelia, captain of Nadir Athletic, and she will play you for the Seal in the Hollow COLISEUM once you hold every piece. Three games, her choice.' },
+    coliseum: { t: 'This place has a twin on the far side, where it stands on this one: the Hollow Coliseum. Through the portal and south. Hollow Aurelia waits there with her side.' },
     gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the eleven. Start there.' },
-    road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, north of the Roost. Walk to its end.' },
+    road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, east of the Roost. Walk to its end.' },
     pieces: { t: 'Eleven. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey, the jousting and the soccer. Each one held by a Nadir champion, each in their own region.' },
   } };
 // (the flag topics wait on, set by the unlock: the audit counts it as set)
@@ -81,7 +83,7 @@ function wUmbHeraldCount(k) {
   const all = Object.keys(W_UMB_PIECES), need = wUmbNeed(); if (need.length >= all.length) return '';
   const n = wUmbNum(need.length), N = n.charAt(0).toUpperCase() + n.slice(1), sp = need.map(p => W_UMB_PIECES[p].sport.replace(/^the /, '')), more = all.filter(p => !need.includes(p)).map(p => W_UMB_PIECES[p].sport);
   const list = 'the ' + sp.slice(0, -1).join(', the ') + ' and the ' + sp[sp.length - 1];
-  if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.`;
+  if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, take them to the Hollow COLISEUM, and beat AURELIA\'s side there: the Seal is forged whole again. Then the door shuts.`;
   return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before ${more.length > 1 ? 'they' : 'it'} came: win ${more.length > 1 ? 'them' : 'it'} if you like, the Seal doesn't need ${more.length > 1 ? 'them' : 'it'}.`;
 }
 
@@ -120,7 +122,7 @@ function wUmbScene(replay) {
     <div id="wUmbLines" class="wumblines" aria-live="polite"></div>
     <div class="row" id="wUmbEnd" hidden><button class="btn" id="wUmbGo">North, then</button></div>`, () => {
       cancelAnimationFrame(WUS.raf); WUS.raf = 0;
-      if (!replay) wLog(`The crown cracked, the Coliseum went dark at noon, and a pale herald said the Seal of the Crown is broken into ${wUmbNum(wUmbNeed().length)} pieces, held by the Nadir on the other side of a portal at the end of the Road to Nowhere. Win them back and forge the Seal. The herald waits by the Coliseum's statue.`, 'b');
+      if (!replay) wLog(`The crown cracked, the Coliseum went dark at noon, and a pale herald said the Seal of the Crown is broken into ${wUmbNum(wUmbNeed().length)} pieces, held by the Nadir on the other side of a portal at the end of the Road to Nowhere, east of the Roost. Win them back, and Hollow Aurelia plays you for the Seal in the Hollow Coliseum. The herald waits by the Coliseum's statue.`, 'b');
       WUI.hudKey = ''; wDrain();
     });
   const cv = $('wUmbCv'), c = cv.getContext('2d'), lines = $('wUmbLines'), t0 = performance.now();
@@ -240,7 +242,7 @@ function wUmbJournal() {
   // (the pieces this journey's Seal asks for: u3's wUmbNeed)
   const got = wUmbGot(), need = wUmbNeed().length, nw = wUmbNum(need);
   if (U.sealed) return ['sealed', `<div class="wumbj"><p>The Seal of the Crown is forged, in year ${U.sealedYear || WG.year}. You won back all ${nw} pieces and beat Hollow Aurelia's Nadir Athletic in the Hollow Coliseum; the portal at the end of the Road to Nowhere is shut, and the eclipses are over.</p><button class="ghost" data-umbscene="1">See the first night again</button></div>`];
-  return [`${got}/${need}`, `<div class="wumbj"><p>The Crown cracked in your hands, and the Coliseum went dark at noon. The Pale Herald says the Seal of the Crown is broken into ${nw} pieces, ${wUmbWays()}, and the Nadir hold them on the far side of a portal at the end of the Road to Nowhere, north of the Roost. Win them back, bring them to the portal, forge the Seal, and close the door. The herald waits by the statue in the Coliseum.</p>
+  return [`${got}/${need}`, `<div class="wumbj"><p>The Crown cracked in your hands, and the Coliseum went dark at noon. The Pale Herald says the Seal of the Crown is broken into ${nw} pieces, ${wUmbWays()}, and the Nadir hold them on the far side of a portal at the end of the Road to Nowhere, east of the Roost. Win them back, take them to the Hollow Coliseum on the far side, and beat Hollow Aurelia's side there to forge the Seal and close the door. The herald waits by the statue in the Coliseum.</p>
     <p class="hint">Pieces won: ${got} of ${need}.${U.crossed ? ` You have crossed ${U.crossed} time${U.crossed === 1 ? '' : 's'}.` : ' You have not crossed yet.'}</p>
     <button class="ghost" data-umbscene="1">See it again</button></div>`];
 }

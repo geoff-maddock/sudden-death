@@ -4,6 +4,8 @@
 #   - Open Tryouts, "Run cuts": the option is offered when two basics are in the deck, and it removes two basics,
 #     plain ones first, even when some are upgraded.
 #   - (review 1) The Key twice with only one trophy left in the pool: that trophy once, and gold for the second.
+#   - (phase 4) every option of every event, 30 times each: its cards and trophies exist, and each reward is one the
+#     panel offers whole.
 # The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -65,6 +67,34 @@ async def main():
         bad = await pg.evaluate("""(() => { const out = []; for (let t = 0; t < 400; t++) { newRun('ironmaw', [0, 1, 2]); const r = EVENTS.find(e => e.id === 'deck').opts()[1].go();
           for (const T of [].concat(r.then || [])) { if (T.cards && !T.cards.every(c => CARDS[c.id])) out.push(JSON.stringify(T)); if ('relic' in T && !RELICS[T.relic]) out.push(JSON.stringify(T)); } } return out; })()""")
         check(not bad, 'every reward the deck gives exists (400 random double draws)', bad[:5])
+
+        # every option of every event, many times over: every card and trophy it gives exists (in the deck, the relics or
+        # its reward), and each reward is one the panel can offer (a pick of cards, a trophy, a remove or an upgrade:
+        # never cards and a trophy in one, which the panel would show only half of)
+        allev = await pg.evaluate("""(() => { const bad = [], seen = {};
+          for (const E of EVENTS) for (let t = 0; t < 30; t++) {
+            newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 300; RUN.act = t % 3;
+            const opts = (typeof E.opts === 'function' ? E.opts() : E.opts) || [];
+            opts.forEach((o, i) => {
+              newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 300; RUN.act = t % 3; RUN.deck.push(mkCard('check'), mkCard('hold'));
+              const O = ((typeof E.opts === 'function' ? E.opts() : E.opts) || [])[i]; if (!O || (O.ok && !O.ok())) return;
+              const deck0 = RUN.deck.length, rel0 = RUN.relics.slice(); let r;
+              try { r = O.go(); } catch (e) { bad.push(E.id + ' ' + i + ': threw ' + e); return; }
+              seen[E.id + ' ' + i] = 1;
+              for (const c of RUN.deck.slice(deck0)) if (!CARDS[c.id]) bad.push(E.id + ' ' + i + ': deck card ' + c.id);
+              for (const k of RUN.relics) if (!rel0.includes(k) && !RELICS[k]) bad.push(E.id + ' ' + i + ': relic ' + k);
+              for (const T of [].concat((r && r.then) || [])) {
+                if (T === 'remove' || T === 'upgrade') continue;
+                if (!T || typeof T !== 'object') { bad.push(E.id + ' ' + i + ': reward ' + JSON.stringify(T)); continue; }
+                if (T.cards && 'relic' in T) bad.push(E.id + ' ' + i + ': cards and a trophy in one reward');
+                if (T.cards && !(T.cards.length && T.cards.every(c => CARDS[c.id]))) bad.push(E.id + ' ' + i + ': cards ' + JSON.stringify(T.cards));
+                if ('relic' in T && T.relic != null && !RELICS[T.relic]) bad.push(E.id + ' ' + i + ': trophy ' + T.relic);
+                if (!T.cards && !('relic' in T)) bad.push(E.id + ' ' + i + ': reward the panel cannot offer ' + JSON.stringify(T));
+              } });
+          }
+          return { bad: [...new Set(bad)], n: Object.keys(seen).length, events: EVENTS.length }; })()""")
+        print(f"  {allev['n']} options played across {allev['events']} events")
+        check(not allev['bad'], 'every event option gives cards and trophies that exist, each in a reward the panel offers whole', allev['bad'][:8])
 
         # the panel offers them one after the other: pick the card, then take the trophy
         await pg.evaluate("""(() => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.panel = { t: 'event', id: 'deck' };

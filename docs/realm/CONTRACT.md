@@ -259,6 +259,8 @@ A word becomes a link only when the NPC says it in CAPITALS (`wRenderTalk`), and
 
 A new capitalised word in a line is a topic of that NPC, or points on purpose to someone who has it (Ember Annie's "Ask Grit Halloway about the SEAM").
 
+A card's alert says which offers it is about when any of its buttons is enabled: a bold label first ("Friendly and Challenge:" on a ground's GAME card, "Club games:" on an engine's game card), so it never reads as contradicting a button you can press. `test/realm_keeper_sweep.py` asks every keeper's act topic at 3 and 8 players and checks this. A keeper's [sport] topic says it is the card game's rule and names the keeper's own topic for a real match there (`W_GRD_REAL`, `w171-questtext.js`).
+
 ## Camping out (w15-camp.js)
 
 `w15-camp.js` loads after `w14-ground.js` and changes earlier parts only by reassignment (`wW15` prefix), one `fightStart` hook and `W_ON_END.camp`. The numbers are in `W_CAMP`.

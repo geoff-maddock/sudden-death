@@ -232,6 +232,8 @@ src/realm/w112-quickstart.js
 # the pets' tab, which stays last)
 src/realm/w170-pitchfeel.js
 src/realm/w138-petfeel.js
+# text that points the right way (issue #129, phase 4): after every ground's engine part, whose keeper words it names
+src/realm/w171-questtext.js
 src/realm/umbral/u0-core.js
 src/realm/umbral/u1-event.js
 src/realm/umbral/u2-world.js

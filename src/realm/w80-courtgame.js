@@ -254,7 +254,7 @@ function wOpenCourtCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a basketball game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a basketball game waiting. <button class="btn" id="wBkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Charter Court with your five and your bench: four quarters, ${wCourtMins()} minutes in all (Settings has the length). <b>Play</b>: you play your five by hand, and call it. <b>Manage</b>: you call the sets, the defense, timeouts and subs, and your five play. <b>Simulate</b>: the result now. A win pays ${W_BKG.xp} XP to everyone who played, ${W_BKG.gold} gold and ${W_BKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else, and a tie half. Each club plays you once a day, and a game takes an hour and a half or so.</p>
     <ul class="wbclubs">${rows}</ul>

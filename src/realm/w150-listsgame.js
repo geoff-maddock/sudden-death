@@ -285,7 +285,7 @@ function wOpenListsCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Joust a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WJTG.msg ? `<p class="wbad">${esc(WJTG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WJTG.msg ? `<p class="wbad">${esc(WJTG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a jousting match waiting. <button class="btn" id="wJtResume">Resume it</button></p>` : ''}
     <p class="hint">A tourney at the Tilting Lists with your four (the Lists tab sets who rides and who squires): two heats of ${wListsCourses()} courses (Settings has the length), and the tilt for the crown if level. <b>Play</b>: you ride every course of yours. <b>Manage</b>: your riders ride on their ratings; the plan and your squires' jobs are your calls, or leave them to your squires. <b>Simulate</b>: the result now. A win pays ${W_JTG.xp} XP to everyone in the four, ${W_JTG.gold} gold and ${W_JTG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club jousts you once a day, and a match takes a couple of hours.</p>
     <ul class="wbclubs">${rows}</ul>

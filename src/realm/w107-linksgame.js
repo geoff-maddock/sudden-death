@@ -284,7 +284,7 @@ function wOpenLinksCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a golf match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WLKG.msg ? `<p class="wbad">${esc(WLKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WLKG.msg ? `<p class="wbad">${esc(WLKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a golf match waiting. <button class="btn" id="wLkResume">Resume it</button></p>` : ''}
     <p class="hint">A match at Mossgate Links with your four: captain's choice match play over ${wLinksHoles()} holes (Settings has the length). <b>Play</b>: you swing every shot. <b>Manage</b>: you call the line, the stances and the caddie's word, and pick the next hitter if you like; your four swing. <b>Simulate</b>: the result now. A win pays ${W_LKG.xp} XP to everyone who played, ${W_LKG.gold} gold and ${W_LKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: a playoff round the course. Each club plays you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>Today in the wood:</b> ${esc(wx.n)}. <label><input type="checkbox" id="wLkWild" ${WLKG.wild ? 'checked' : ''}> Play a wild nine (a new course) instead of the standing nine</label></p>

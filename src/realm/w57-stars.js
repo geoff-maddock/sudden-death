@@ -6,7 +6,7 @@
 
    The feats:
      Phoenix     win the Cinder Cup (wGcupWon)
-     Kraken      win the Rimewatch cup (wCupWon('rime'))
+     Kraken      win the Frostspire Cup (wCupWon('rime'))
      Behemoth    beat three legends, over any number of journeys (W_ON_END.legend)
      Djinn       walk the Road to Nowhere to its end (the flag rare_umbralden)
      Hydra       hatch all five rare eggs, over any number of journeys (wHatchEgg)
@@ -26,7 +26,7 @@ const W_STARS = [
   { id: 'phoenix', n: 'Phoenix', el: 'ember', plays: 'Fast and fragile, and hard to keep down.', pow: 'Rebirth', powd: 'Once a match, back from 0 HP.',
     feat: 'Win the Cinder Cup.' },
   { id: 'kraken', n: 'Kraken', el: 'tide', plays: 'Huge reach, slow to turn.', pow: 'Eight Arms', powd: 'Hits or catches from far away.',
-    feat: 'Win the Rimewatch cup.' },
+    feat: 'Win the Frostspire Cup.' },
   { id: 'behemoth', n: 'Behemoth', el: 'bloom', plays: 'A wall that moves.', pow: 'Earthquake', powd: 'Knocks everyone down.',
     feat: 'Beat three legends from the Hall of Legends, over any number of journeys.', need: 3 },
   { id: 'djinn', n: 'Djinn', el: 'aether', plays: 'Tricky, all guile.', pow: 'Three Wishes', powd: 'Picks one of three effects.',
@@ -150,5 +150,5 @@ const wW57RenderHelp = renderHelp;
 renderHelp = function () {
   wW57RenderHelp();
   const after = $('wHelpLegends'); if (!after || $('wHelpStars')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpStars"><b>Superstars.</b> Six monsters of kinds no club and no tavern has, each unlocked by a feat: win the Cinder Cup, win the Rimewatch cup, beat three legends, walk the Road to Nowhere to its end, hatch all five rare eggs, or win the Crown. Beating legends and hatching eggs add up over any number of journeys. An unlock is kept on your profile for every later journey. The Stars tab on the Team screen shows them all, and what each one still needs. Once unlocked, a superstar can be met in a later journey and signed, one a journey, at your team's average level.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpStars"><b>Superstars.</b> Six monsters of kinds no club and no tavern has, each unlocked by a feat: win the Cinder Cup, win the Frostspire Cup, beat three legends, walk the Road to Nowhere to its end, hatch all five rare eggs, or win the Crown. Beating legends and hatching eggs add up over any number of journeys. An unlock is kept on your profile for every later journey. The Stars tab on the Team screen shows them all, and what each one still needs. Once unlocked, a superstar can be met in a later journey and signed, one a journey, at your team's average level.</p>`);
 };

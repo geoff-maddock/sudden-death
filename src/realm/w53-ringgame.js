@@ -283,7 +283,7 @@ function wOpenRingCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>A card at the Anvil Ring</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a card waiting. <button class="btn" id="wBxResume">Resume it</button></p>` : ''}
     <p class="hint">Three bouts, three of yours against three of theirs, one at a time. A win pays XP, gold and fans by tier; a loss a quarter of the XP, a drawn card half. A fighter of yours knocked out or stopped costs ${W_BXG.koHp} Team HP. Each club boxes you once a day.</p>
     <ul class="wbclubs">${rows}</ul>${wRingRecent()}

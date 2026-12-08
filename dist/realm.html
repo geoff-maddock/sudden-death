@@ -4819,10 +4819,11 @@ function dailyStreak(days, today = dayKey()) {
   while (days[k]) { n++; k = dayBefore(k); }
   return n;
 }
-// what became of a day: still on (its run is the saved one), won, lost, or abandoned (started, then the save was replaced)
+// what became of a day: still on (its run is the saved one), won, lost, forfeited (walked off), or abandoned (started,
+// then the save was replaced)
 function dailyState(key, e, saved = loadRun()) {
   if (!e) return 'none';
-  if (e.st === 'win' || e.st === 'lose') return e.st;
+  if (e.st === 'win' || e.st === 'lose' || e.st === 'quit') return e.st;
   return saved && saved.daily === key ? 'on' : 'gone';
 }
 const recordRunNoDaily = recordRun;
@@ -5147,7 +5148,7 @@ function renderMap() {
     <div><div class="maphead"><h2 class="pgh">Act ${['I', 'II', 'III'][RUN.act]}: ${esc(A.n)}</h2><p class="lede">${esc(A.sub)}. Pick where your line goes next. You can only move up the paths; hover a room to see everywhere it leads.</p></div>
     <div class="mapscroll" id="mapScroll"><svg viewBox="0 0 680 ${H}" role="group" aria-label="Dungeon map">${edges}${nodes}</svg></div></div>
     <div class="side">
-      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'One per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
+      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'Usually one per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
       ${goalsPanel()}
       <section><h4>The schedule</h4><p class="hint" style="margin:0 0 8px;font-size:14px">Home sport this act: <b style="color:var(--bone)">${SPORT_NAME[ACT_HOME[RUN.act]]}</b>. Every fight room shows the game it will be.</p><div class="sched">${scheduleCounts().map(([s, n]) => `<span>${sportSVG(s, 20)} ${SPORT_NAME[s]} <b>${n}</b></span>`).join('')}</div></section>
       ${skyPanel()}
@@ -6660,6 +6661,8 @@ function renderEvent() {
 }
 
 /* ---------- the end ---------- */
+// the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];
@@ -6667,7 +6670,7 @@ function showEnd(result) {
   $('scr-end').innerHTML = `<div class="panel" style="text-align:left">
     <p class="hint" style="margin:0">${esc(profileName())}’s run, on ${esc(diffOf(RUN).n)}</p>
     <h2 class="pgh" style="font-size:clamp(48px,8vw,96px)">${win ? 'Brimstone Cup champions' : result === 'quit' ? 'Forfeit' : 'Sudden death'}</h2>
-    <p class="lede">${win ? `${esc(club.name)} beat the Commissioner of the Pit in his own building. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
+    <p class="lede">${win ? `${esc(club.name)} beat ${esc(endBossName())} at the bottom of the Pit. ${RUN.party.map(p => esc(p.n)).join(', ')} carry the Cup up the stairs.` : result === 'quit' ? 'You walked off the field.' : `Your line fell in Act ${RUN.act + 1}, floor ${RUN.floor + 1}${killer.length ? `, beaten by ${esc(killer.join(' and '))}` : ''}.`}</p>
     <div class="row">${RUN.party.map(p => `<img src="${portraitURL(p.kind, T, p.num, 96)}" alt="${esc(p.n)}" width="96" height="96" style="border-radius:10px;${win ? '' : 'filter:grayscale(.7) brightness(.8)'}">`).join('')}</div>
     <div class="endstats"><div><b>${runScore(RUN)}</b>score</div><div><b>${RUN.stats.fights}</b>fights won</div><div><b>${RUN.stats.elites}</b>elites</div><div><b>${RUN.stats.bosses}</b>bosses</div><div><b>${RUN.stats.sportsWins || 0}</b>sports wins</div><div><b>${RUN.stats.highlights || 0}</b>highlights</div><div><b>${RUN.style || 0}</b>style points</div><div><b>${RUN.stats.dmg}</b>damage dealt</div><div><b>${RUN.stats.gold}</b>gold earned</div></div>
     <div><h4>Trophies</h4><div class="relics">${RUN.relics.map(id => `<button class="relic" data-tip="${relicTip(id)}">${relicI(id)}</button>`).join('')}</div></div>
@@ -7230,7 +7233,7 @@ function askConfirm(title, body, okLabel, onYes, onNo) {
 const DAILY_RES = { win: 'Won the Cup', on: 'In progress', gone: 'Abandoned' };
 function dailyResult(key, e, saved) {
   const s = dailyState(key, e, saved);
-  if (s === 'lose') return `Lost in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`;
+  if (s === 'lose' || s === 'quit') return `${s === 'quit' ? 'Forfeited' : 'Lost'} in act ${(e.act || 0) + 1}, floor ${(e.floor || 0) + 1}`; // as the board says it
   return DAILY_RES[s] || '';
 }
 function renderDaily() {
@@ -7700,7 +7703,7 @@ DB.towns=[
  {id:'cottage',name:"Vesper's Cottage",ground:'.',w:14,h:11,trees:6,noStreet:true,spawn:[7,9],buildings:[{x:3,y:1,w:8,h:7,door:'s',counter:false,furn:[['B',1,1],['K',6,1,{text:'Vesper\'s old bracket sheets, twenty years of them, each with his name filled in at the top before the first match.'}],['P',3,1,{text:'A young Gant Vesper with a Glimmerfin on his shoulder. Neither of them is smiling; both look happy.'}],['C',1,4,{chest:'cottage_chest'}],['q',4,4],['h',6,4]]}],decor:[['S',8,8,{text:'VESPER. Go away. — Not you, captain. Come in.'}]],arrive:"Vesper's cottage, shut up for years. The door is not locked. Nothing out here is.",ambient:['Wind in the eaves.']},
  {id:'hollowshrine',name:'The Hollow Shrine',ground:'.',tree:'T',w:16,h:13,trees:22,noStreet:true,spawn:[8,11],buildings:[],npcs:[['hermit',8,5,1]],decor:[['$',8,4],['$',5,4],['$',11,4],['Y',3,7,{elem:'bloom',under:'.'}],['Y',13,7,{elem:'bloom',under:'.'}],['V',8,2,{elem:'bloom',under:'.'}],['C',2,2,{chest:'shrine_chest'}],['l',6,9],['l',10,9]],arrive:'The Hollow Shrine: three totems in a ring of old trees, and a well that hums.',ambient:['Something large moves in the canopy and settles.','A Gloomcap sits by a totem as if praying.']},
  {id:'marigold',name:'The Wreck of the Marigold',ground:':',w:16,h:11,trees:0,noStreet:true,spawn:[8,9],water:[[0,0,16,3],[0,3,4,1],[12,3,4,1]],buildings:[],decor:[['e',6,3],['e',7,3],['e',8,3],['e',9,3],['e',7,4],['e',8,4],['C',8,5,{chest:'marigold_chest'}],['N',3,6,{elem:'tide',under:':'}],['v',12,7],['S',8,8,{text:'MARIGOLD. Saltmere ferry. Lost with all hands but the captain, who swam.'}]],arrive:'The Marigold, keel up on the sand, the ribs picked clean. Something nests in the bow.',ambient:['Gulls. A great many gulls.']},
- {id:'umbralden',name:'The Road to Nowhere',ground:'n',tree:'T',w:18,h:12,trees:10,noStreet:true,spawn:[2,6],streets:[[1,6,15,6,'=']],buildings:[],decor:[['r',4,4],['r',8,8],['r',12,4],['N',15,6,{elem:'ember',rare:1,night:1,under:'n'}],['S',3,5,{text:'Nobody made this road. It was just here one spring, and it goes nowhere, and at the end of it something waits for the dark.'}]],arrive:'The road north of the Roost. It runs straight into the snow for a mile and stops. There are tracks, too big for a fox.',ambient:['Something pads behind you. There is nothing there.','The snow at the road\'s end is melted in a ring.']}, // dropped: umbralden nest rare:'duskhound' and mut
+ {id:'umbralden',name:'The Road to Nowhere',ground:'n',tree:'T',w:18,h:12,trees:10,noStreet:true,spawn:[2,6],streets:[[1,6,15,6,'=']],buildings:[],decor:[['r',4,4],['r',8,8],['r',12,4],['N',15,6,{elem:'ember',rare:1,night:1,under:'n'}],['S',3,5,{text:'Nobody made this road. It was just here one spring, and it goes nowhere, and at the end of it something waits for the dark.'}]],arrive:'The road east of the Roost. It runs straight into the snow for a mile and stops. There are tracks, too big for a fox.',ambient:['Something pads behind you. There is nothing there.','The snow at the road\'s end is melted in a ring.']}, // dropped: umbralden nest rare:'duskhound' and mut
  {id:'frozenchapel',name:'The Frozen Chapel',ground:'n',tree:'T',w:14,h:12,trees:8,noStreet:true,spawn:[7,10],buildings:[{x:2,y:1,w:10,h:8,door:'s',counter:false,furn:[['&',4,1,{ring:{item:'tuningrod',night:1,set:'rq_aur2',need:'rq_aur1'}}],['l',1,1],['l',8,1],['P',6,1,{text:'The Aurora Matriarch, painted from below, much too close. The painter did not finish the tail.'}],['K',1,4,{text:'Chant books frozen shut. One is open to a page about bells and what they call.'}],['C',8,5,{chest:'chapel_chest'}],['I',4,4],['z',4,6]]}],decor:[['r',1,10],['r',12,10]],arrive:'The Frozen Chapel. The abbey before the abbey, abandoned when the snow line moved. The bell is still hung.',ambient:['Ice ticks in the walls as the day warms.']}]; // dropped: chapel bell sp:'aurorel'; ringing it now sets rq_aur2
 const shopTalk=(name,look,shop,line)=>({name,look,shop,greet:line,topics:{job:{t:'I sell what teams run out of. Say BUY when you want to see the shelves.'},buy:{t:'Have a look.',act:'shop'}}});
 const innTalk=(name,look,price,line)=>({name,look,inn:price,greet:line,topics:{job:{t:'I keep the beds and mind my business. A ROOM is '+price+' gold, and your team wakes up fresh.'},room:{t:'Sleep well.',act:'inn'}}});
@@ -7762,14 +7765,14 @@ DB.chars={
  almond:{name:'Prue Almond',look:{coat:'#8a6a3c',acc:'clip',hair:'#e8e0f0'},greet:'Ah. A new face for the BESTIARY.',topics:{job:{t:'I keep the League Bestiary: every kind of player who ever took the field, drawn in my own hand. It is not finished. It will never be finished. Win a cup, tell me what KINDS you played, and I will add your name to the frontispiece.'},bestiary:{t:'Eighteen kinds, that we know of. The vaults have more, or had. Somebody will find them, and I hope it is somebody who can hold a pencil.',xp:10},kinds:{t:'A cup! Tell me who you played. Yes. Yes. Oh, that one is ugly. Take these rations, I never use them, and here is what the League pays a contributor.',need:'cups1',needNo:'No cup yet. Come back when you have one; I am not going anywhere, I have not gone anywhere since the roof.',give:{ration:5},gold:60,once:'q_almond',xp:20,t2:'Your name is in the frontispiece. Second column, small print.'}}}, // dropped: almond.kinds needCaught:5; now needs a cup
  tallow:{name:'Fenwick Tallow',look:{coat:'#f2c14e',acc:'cap',hair:'#7a4a20'},greet:'Mind the wax. Mind the wick. Mind your feet.',topics:{job:{t:'Lamplighter. Every aether lamp in town is mine to light, and they do not light themselves, whatever people say. They light on AETHERCAP oil.'},aethercap:{t:'Purple caps from the plains. Two of them and I can run the lamps a week, and I will pour you off the energy I do not need.',take:{aethercap:2},giveEn:{aether:5},once:'q_tallow',xp:15,t2:'The lamps are bright this week. Thank you.',needNo:'Two aethercaps. The plains are full of them, and Merrit sells them when he has them.'}}},
  rowe:{name:'Dusty Rowe',look:{coat:'#5e5551',acc:'scarf',hair:'#8a857e'},greet:'Buy me a drink and I will tell you how I lost.',topics:{job:{t:'Coach. Was. I took a team to the crown three years running and Vance beat me three years running. Now I stand by the fountain and tell people about APEX, and about Vesper\'s COTTAGE if they ask nicely.'},apex:{t:'She does not cheat. That is the worst of it. Her goalkeeper has not missed a game in six years, and her line heals faster than you can hurt it. Bring three players who can each beat one of hers, and pray about the order.',xp:15},cottage:{t:'Vesper\'s old place? Out west of town, off the fountain road, past the bushes. He shut it up when he moved to the fountain. Never sold it; never cleared it. There is a board in there Foss would give her clip for.',set:'clue_cottage',xp:10},lost:{t:'The first year I brought all Ember. The second year I brought a healer. The third year I brought everything I had and it was not enough. It is not a fair fight. It is not meant to be.'}}},
- brack:{name:'Gaffer Brack',look:{coat:'#a08a55',acc:'hat',hair:'#e8e0f0'},greet:'Do not swat. They can smell fear and they think it is funny.',topics:{job:{t:'Beekeeper. The Mosswold bees are the size of thumbs and gentle as lambs unless you are a Gloomcap. I trade HONEY, of a sort.'},honey:{t:'Two sacks of grain for the hives and I will fill your basket with mossberries from my own bank. Better than the grocer sells, and I will not tell him you said so.',take:{grain:2},give:{mossberry:4},once:'q_brack',xp:10,t2:'Come back next season and we will do it again. Not before. The bees would notice.',needNo:'Two sacks of grain. Fenn has it, or Merrit in Graftonbury.'},bees:{t:'They pollinate the mossberry, they keep the Gloomcaps off the road, and once a year they swarm the arena. The registrar stops the match. It is in the rules now.'}}},
+ brack:{name:'Gaffer Brack',look:{coat:'#a08a55',acc:'hat',hair:'#e8e0f0'},greet:'Do not swat. They can smell fear and they think it is funny.',topics:{job:{t:'Beekeeper. The Mosswold bees are the size of thumbs and gentle as lambs unless you are a Gloomcap. I trade HONEY, of a sort.'},honey:{t:'Two sacks of grain for the hives and I will fill your basket with mossberries from my own bank. Better than the grocer sells, and I will not tell him you said so.',take:{grain:2},give:{mossberry:4},once:'q_brack',xp:10,t2:'The bees have forgiven you for the grain. They will not forget your face.',needNo:'Two sacks of grain. Fenn has it, or Merrit in Graftonbury.'},bees:{t:'They pollinate the mossberry, they keep the Gloomcaps off the road, and once a year they swarm the arena. The registrar stops the match. It is in the rules now.'}}},
  fern:{name:'Sister Fern',look:{coat:'#2f7a3d',acc:'robe',hair:'#3a2c1a',skin:'#9a6a48'},greet:'The totem is not for luck. It is for remembering.',topics:{job:{t:'I keep the TOTEM and the old stories, and I know the way to the old SHRINE. Nobody pays me. The wood does.'},totem:{t:'Before the League, the Elder of the Grove came to Mossgate every spring and the town fed it. Then the League fenced the arena and the Elder stopped coming. The totem is a promise to keep feeding it anyway, in case it changes its mind.',xp:10},elder:{t:'If you go to the grove, go hungry. It respects that. And leave a mossberry on the totem on your way out, whether you win or not.',xp:5},shrine:{t:'There is an older shrine than mine: three totems in the deep wood, south of town on the coast side, and a hermit who keeps them. Follow the bees; they know the way.',set:'clue_shrine',xp:10}}},
  marrowbone:{name:'Captain Lull Marrowbone',look:{coat:'#235c9c',acc:'hat',hair:'#e8e0f0',skin:'#c99a70'},greet:'She still floats. That is more than I can say.',topics:{job:{t:'Ferry captain, retired, unwilling. Fifty years across the fen, most of it on the MARIGOLD. I would give my good leg to see a GLIMMERFIN again.'},glimmerfin:{t:'They used to follow the ferry, bending the light under the bow. Then the hatchery flooded and they stopped. Clear the hatchery and they might come back.',need:'alpha_hatchmother',needNo:'They are still gone. Beat whatever nests in the Drowned Hatchery, south-west of here.',give:{salve:2},once:'q_marrowbone',xp:20,t2:'It bent the light. I saw it bend the light. Thank you.'},ferry:{t:'The ferry does not run. The League built roads and the roads do not sink, which is a low bar but there it is.'},marigold:{t:'My ship. The Marigold. Went over in the big blow, east of here on the outer sands. She is still there, keel up. My LOG is in her, if the gulls have not eaten it.',set:'clue_marigold',xp:10},log:{t:'The log. Fifty years. Give it here. ... Yes. That is my hand. Thank you, captain. Take this; it is what the League paid me for the wreck and I never wanted it.',take:{shiplog:1},gold:100,once:'q_shiplog',xp:20,t2:'I read it every night now.',needNo:'The log is in the Marigold, on the outer sands east of town. Ask me about the MARIGOLD.'}}}, // dropped: needSp glimmerfin; now needs the Hatch-Mother beaten
  anck:{name:'Widow Anck',look:{coat:'#33354a',acc:'scarf',hair:'#8a857e'},greet:'The light is out. I know. Everybody tells me.',topics:{job:{t:'I keep the lighthouse, or I did until the HATCHMOTHER took the lamp room for a nest. I keep the stairs now.'},hatchmother:{t:'A Glimmerfin the size of a boat, grown fat on the light. Beat her, and I can climb back up and light the lamp, and the fen will give up what it has been hoarding.',need:'alpha_hatchmother',needNo:'She is still up there. I can hear her from the stairs.',giveEn:{tide:6},once:'q_anck',xp:20,t2:'The lamp is lit. Look south tonight; you will see it.'},lighthouse:{t:'Forty years of lighting it. My husband built the stairs. Every one of them is a different height, and I could climb them blind.'}}},
  grit:{name:'Grit Halloway',look:{coat:'#4a423f',acc:'helmet',hair:'#1a1210',skin:'#9a6a48'},greet:'Cough. Sorry. Cinder lung. Cough.',topics:{job:{t:'Miner. Basalt, mostly, down the Deep SEAM, and the glass that sets in the lava cracks. The cough is the price. There is a REMEDY, if you have the makings.'},remedy:{t:'One ember pepper and two twists of salt, steeped. It does nothing for the lung but it does wonders for the mood. Here: I found this purse in the deep seam and I do not trust it.',take:{emberpepper:1,salt:2},gold:50,once:'q_grit',xp:15,t2:'Breathing easier. Well. Complaining easier.',needNo:'One ember pepper, two salt. The scrub bushes and the chandler, respectively.'},seam:{t:'The Deep Seam. North-east of town, past the last lava tongue, a shaft the League sealed and the miners unsealed. There is a wyrm at the bottom sitting on a heart of GLASS that beats. I want it. I do not want to get it.',set:'clue_deepseam',xp:10},glass:{t:'The Glass Heart. It IS beating. Take the fee, take the ember, and never tell me what was in there with it.',take:{glassheart:1},gold:150,giveEn:{ember:6},once:'q_glass',xp:25,t2:'I keep it in a box. The box hums.',needNo:'The heart is at the bottom of the Deep SEAM. Ask me about it.'}}}, // dropped: give mutagen
  pyre:{name:'Pyre Vasquez',look:{coat:'#a83a1e',acc:'goggles',hair:'#1a1210',skin:'#c99a70'},greet:'You have the look of somebody who has never been set on fire.',topics:{job:{t:'Pit fighter, before the League banned the pits. Now I train teams who want to hit harder. My PRICE is proof you can win, not just pay.'},price:{t:'Two cups. Not bought, not given. Won, by you. Then I will pour you the ember I keep for people who have earned it.',need:'cups2',needNo:'Two cups. Won. I can tell the difference, and so can they.',giveEn:{ember:7},once:'q_pyre',xp:20,t2:'Hit them first. Hit them hardest. The rest is paperwork.'},pits:{t:'The pits were honest. The arena is fair. Those are not the same thing, and Vance knows it.'}}}, // dropped: needCaught:4; now needs two cups
  halvard:{name:'Brother Halvard',look:{coat:'#6aa6c4',acc:'robe',hair:'#e8e0f0'},greet:'You are early. Or the BELL is late. It is usually the bell.',topics:{job:{t:'Bellringer. The abbey bell keeps the town on time and the Frostlets off the roofs. It is cast from the same alloy as the WELLS, and it needs feeding.'},wells:{t:'A pinch of frost mint and a handful of grain, burnt under the bell once a month, and it rings true. The abbey pays for the makings. Bring them and the fee is yours.',take:{frostmint:1,grain:1},gold:60,once:'q_halvard',xp:15,t2:'The bell rang true this morning. Did you hear it?',needNo:'One frost mint, one sack of grain. Kettil has both.'},bell:{t:'The Matriarch at the Roost hates the bell. Some say the bell was cast to keep her away. Some say it was cast to call her. The abbey does not say. Our bell is the second; the first hangs in the old CHAPEL still.'},chapel:{t:'The Frozen Chapel, west of town in the pines, where the abbey stood before the snow line moved. The first bell is still hung. Its CLAPPER would be worth a great deal to us.',set:'clue_chapel',xp:10},clapper:{t:'The first tongue! Feel the weight of it. The abbot will weep. Take this from the bell fund, and this, drawn from the wells this morning.',take:{bellclapper:1},gold:120,giveEn:{rime:8},once:'q_clapper',xp:25,t2:'It rang at dawn. Did you hear? The whole town heard.',needNo:'The clapper hangs in the old CHAPEL, west in the pines. Ask me.'}}},
- ingrith:{name:'Ingrith Skarr',look:{coat:'#bfe6f2',acc:'goggles',hair:'#f2c14e'},greet:'Do not touch the MAP. The ink is frozen and it will crack.',topics:{job:{t:'Cartographer. The League pays me by the mile and the Frostspire does not have many miles worth paying for. Except the ROOST.'},roost:{t:'Nobody has surveyed the Aurora Roost and lived to draw it. Go there, come back, and describe it to me. I will pay survey rates and feed you for the trouble.',need:'seen_auroraroost',needNo:'You have not been. I would know; people who have been walk differently.',gold:90,give:{ration:3},once:'q_ingrith',xp:20,t2:'It is on the map now. Your name is in the corner, very small.'},map:{t:'Five regions, four cups, three vaults, two lairs, one crown. And one road that does not go anywhere, north of the Roost. I drew it. I still do not know why.'}}},
+ ingrith:{name:'Ingrith Skarr',look:{coat:'#bfe6f2',acc:'goggles',hair:'#f2c14e'},greet:'Do not touch the MAP. The ink is frozen and it will crack.',topics:{job:{t:'Cartographer. The League pays me by the mile and the Frostspire does not have many miles worth paying for. Except the ROOST.'},roost:{t:'Nobody has surveyed the Aurora Roost and lived to draw it. Go there, come back, and describe it to me. I will pay survey rates and feed you for the trouble.',need:'seen_auroraroost',needNo:'You have not been. I would know; people who have been walk differently.',gold:90,give:{ration:3},once:'q_ingrith',xp:20,t2:'It is on the map now. Your name is in the corner, very small.'},map:{t:'Five regions, four cups, three vaults, two lairs, one crown. And one road that does not go anywhere, east of the Roost. I drew it. I still do not know why.'}}},
  nell:{name:'Old Nell',look:{coat:'#8a857e',acc:'apron',hair:'#e8e0f0'},greet:'Mind the lines. I just did the lines.',topics:{job:{t:'Sweeper. Forty years of sand. I have swept up after every CHAMPION there ever was.'},champion:{t:'Vance leaves the sand clean. Vesper left it in furrows. The one before him, Ada Quill, left it wet, and I never did find out why. Whoever wins next, I will sweep it. That is the job.',xp:10},sand:{t:'Coliseum sand is Brinefen sand, cooked in the Cindermaw, sifted in Rimewatch, and blessed at Mossgate. Four cups in every grain. The League likes a symbol.'}}},
  bookie:{name:'Marco Fine',look:{coat:'#5a3d8a',acc:'cap',hair:'#1a1210',skin:'#9a6a48'},greet:'Odds on the crown: Apex, evens. Everybody else, the LONG shot.',topics:{job:{t:'I make the book on the crown. Legally. Mostly. The LONG shot pays well if anyone ever lands it.'},long:{t:'Three cups and I will believe you are a runner. Take the price of a bet on yourself; put it on yourself, and I will hold the slip.',need:'cups3',needNo:'You have not got three cups. Nobody bets on a team with fewer than three cups. I have tried.',gold:150,once:'q_bookie',xp:15,t2:'The slip is in the drawer. Win, and I will tear it up with pleasure.'},apex:{t:'Evens, because she has won six years straight and still I would not lay shorter. Something about the way her goalkeeper looks at the crowd.'}}},
  hermit:{name:'Hermit Oak',look:{coat:'#4a6a4a',acc:'robe',hair:'#e8e0f0',skin:'#9a6a48'},greet:'You found it. Good. Sit. Do not sit there, that is a Gloomcap.',topics:{job:{t:'I keep the shrine the town forgot. The ELDER still comes here, some springs. It likes AETHERCAPS, though it will not say so.'},aethercap:{t:'Two aethercaps on the middle totem and the grove will be kinder to you. Take these: the bees leave them for me, I have more than I can eat.',take:{aethercap:2},give:{honeydrop:3},giveEn:{bloom:4},once:'q_hermit',xp:15,t2:'The grove remembers. Go and see.',needNo:'Two aethercaps. Purple, from the plains. You will know them.'},elder:{t:'Play it if you must. But leave a berry. It counts.'}}},
@@ -7791,15 +7794,15 @@ DB.sideplots=[ // dropped: q_hob and rq_patch, whose topics are gone
  {id:'q_button',title:"Button's gloomcap",who:'Button, Mossgate',hint:'Win a cup and SHOW it to her.',pay:'30 gold.'},
  {id:'q_wenna',title:"Wenna's winter jam",who:'Old Wenna, Mossgate',hint:'Bring her three mossberries (BERRIES).',pay:'6 Bloom energy.'},
  {id:'q_kelp',title:"The diver's knees",who:'Ysolde Wrack, Saltmere',hint:'Bring three brine KELP.',pay:'60 gold.'},
- {id:'q_pepper',title:'Forge stew',who:'Tull Brandt the Younger, Cinderhold',hint:'Bring two ember PEPPERS.',pay:'40 gold.'},
+ {id:'q_pepper',title:'Forge stew',who:'Tull Brandt the Younger, Cinderhold',hint:'Bring two ember PEPPERS.',pay:'40 gold and Spiked Shoulder Pads (a card).'},
  {id:'q_survey',title:'The Warren survey',who:'Ash Peregrine, Cinderhold',hint:'Enter Emberdeep Warren, then report for the SURVEY.',pay:'120 gold.'},
- {id:'q_ilka',title:'Abbey tea',who:'Sister Ilka, Rimewatch',hint:'Bring two frost MINT.',pay:'6 Rime energy.'},
+ {id:'q_ilka',title:'Abbey tea',who:'Sister Ilka, Rimewatch',hint:'Bring two frost MINT.',pay:'6 Rime energy and a pick of three uncommon cards.'},
  {id:'q_jory',title:"The watcher's log",who:'Jory Farsight, Rimewatch',hint:'Defeat the Aurora Matriarch at the Roost, then ask about the LOG.',pay:'100 gold.'},
  {id:'q_almond',title:'The League Bestiary',who:'Prue Almond, Graftonbury',hint:'Win a cup, then tell her the KINDS you played.',pay:'5 rations and 60 gold.'},
  {id:'q_tallow',title:'Lamp oil',who:'Fenwick Tallow, Graftonbury',hint:'Bring two AETHERCAPS from the plains.',pay:'5 Aether energy.'},
- {id:'q_brack',title:"The gaffer's hives",who:'Gaffer Brack, Mossgate',hint:'Bring two sacks of grain for HONEY.',pay:'4 mossberries.'},
+ {id:'q_brack',title:"The gaffer's hives",who:'Gaffer Brack, Mossgate',hint:'Bring two sacks of grain for HONEY.',pay:'4 mossberries and a pick of three golf or jousting cards.'},
  {id:'q_marrowbone',title:"The captain's fish",who:'Captain Marrowbone, Saltmere',hint:'Beat the Hatch-Mother, then ask about the GLIMMERFIN.',pay:'2 salves.'},
- {id:'q_anck',title:'The lighthouse',who:'Widow Anck, Saltmere',hint:'Defeat the HATCH-MOTHER in the Drowned Hatchery.',pay:'6 Tide energy.'},
+ {id:'q_anck',title:'The lighthouse',who:'Widow Anck, Saltmere',hint:'Defeat the HATCHMOTHER in the Drowned Hatchery.',pay:'6 Tide energy.'},
  {id:'q_grit',title:"Miner's remedy",who:'Grit Halloway, Cinderhold',hint:'Bring one ember pepper and two salt for the REMEDY.',pay:'50 gold.'},
  {id:'q_pyre',title:'The pit fighter\'s price',who:'Pyre Vasquez, Cinderhold',hint:'Win two cups, then pay her PRICE.',pay:'7 Ember energy.'},
  {id:'q_halvard',title:'Feeding the bell',who:'Brother Halvard, Rimewatch',hint:'Bring one frost mint and one grain for the WELLS.',pay:'60 gold.'},
@@ -7847,7 +7850,7 @@ DB.events=[
  {id:'poacher',w:2,who:{name:'Skell, a scalper',kind:'werewolf'},text:'A scalper with a cage on his back, full of stolen team mascots. One of them is crying. "Not your business. Unless you want to buy."',choices:[{label:'Free them: play his crew for it',match:{type:'normal',name:'Skell',win:{gold:40,fans:30},winText:'Skell runs. You open the cage, and the mascots\' clubs send their thanks.'}},{label:'Buy them free (80 gold)',cost:{gold:80},fans:40,result:'The mascots go home. Every club in the league hears who paid.'}]},
  {id:'wisp',w:2,time:'night',who:{scene:'wisp'},text:'Lights move in the grass beside the road, blue and slow, and they seem to want you to follow.',choices:[{label:'Follow the lights',chance:.55,energy:{aether:4},result:'The lights lead you to a hollow full of Aether, and go out.',fail:'The lights go out. Something else was following them.',failMatch:{type:'normal'}}]},
  {id:'thief',w:2,who:{name:'A goblin pickpocket',kind:'goblin'},text:'A goblin darts out from behind your wagon with something in its teeth and is gone before you can grab it.',auto:{steal:1}}];
-DB.lore=['a song about Ada Quill, the first champion, and the first ball she held at arm\'s length','a song about Gant Vesper\'s three cups and his fourth that got away','a song about the Hatch-Mother and the lighthouse that went dark','a song about the road north of the Roost that goes nowhere','a song about Apex Athletic, sung very quietly'];
+DB.lore=['a song about Ada Quill, the first champion, and the first ball she held at arm\'s length','a song about Gant Vesper\'s three cups and his fourth that got away','a song about the Hatch-Mother and the lighthouse that went dark','a song about the road east of the Roost that goes nowhere','a song about Apex Athletic, sung very quietly'];
 /* the rare chains: TC's rare-creature quests. Their eggs are dropped; w6-party.js turns the payouts into players */
 DB.chars.almond.topics.unlisted={t:'There is one thing in the Bestiary I have never drawn. A moth, big as your hand, pale, that drinks the lamps dry at night. Fenwick swears it is real. Ask him about the MOTH.',need:'q_almond',needNo:'Finish the Bestiary entry first. Then we will talk about the ones nobody has.',set:'rq_lumi1',xp:10};
 DB.chars.almond.topics.moth={t:'The moth is Fenwick\'s story. Fenwick Tallow, the lamplighter by the fountain. Ask him, not me; I only draw what I am shown.'};
@@ -7871,7 +7874,7 @@ DB.chars.pell.topics.manufacturer={t:'Apex. The serial prefix is Apex, from befo
 DB.chars.hermit.topics.elder={t:'Play it if you must. But leave a berry. It counts. And if you beat it fairly, come back and I will teach your cook the OFFERING.'};
 DB.chars.hermit.topics.offering={t:'Two mossberries, a honey drop, an aethercap, baked in a leaf. Your cook knows how now; I have told the wind and the wind will tell her. Bring one here and I will call the grove\'s own DRAKE for you.',need:['q_hermit','alpha_grove'],needNo:'The grove has to know you first. Bring me aethercaps, and beat the Elder fairly.',set:'recipe_offering',xp:10};
 DB.chars.hermit.topics.drake={t:'Give it here. ... Listen. There. It came down out of the canopy, took the offering, and left this in the leaves. The Elder\'s own line. Go carefully with it.',take:{offering:1},once:'rq_drake',xp:25,t2:'The grove is quiet and full.',needNo:'An offering first. Your cook will know how, once I have taught it.'}; // dropped: giveEgg bloomdrake; the once flag marks it for a phase 3 quest companion
-DB.chars.ingrith.topics.map.t='Five regions, four cups, three vaults, two lairs, one crown. And one road that does not go anywhere, north of the Roost. I drew it. I still do not know why. If you have been to the Roost, ask me about the ROAD.';
+DB.chars.ingrith.topics.map.t='Five regions, four cups, three vaults, two lairs, one crown. And one road that does not go anywhere, east of the Roost. I drew it. I still do not know why. If you have been to the Roost, ask me about the ROAD.';
 DB.chars.ingrith.topics.road={t:'East of the Roost, on the coast, a straight road runs into the snow and stops. There are tracks at the end of it that are there at dawn and gone by noon. Go at night, if you go. Take a friend. Take two.',need:'q_ingrith',needNo:'Survey the Roost for me first. Then we can talk about the places I have not drawn.',set:'clue_den',xp:10};
 DB.chars.moss_inn.topics.rot={t:'The log has rot in the north wall. Two twists of salt in the wound and it dries. Bring salt and the honey drops in the cellar are yours.',take:{salt:2},give:{honeydrop:3},once:'q_hollow',xp:10,t2:'The wall is drying. You can hear it creak.',needNo:'Two twists of salt. The chandler in Saltmere, or Merrit.'};
 DB.chars.moss_inn.topics.job.t+=' The log has ROT, if you are handy.';
@@ -55111,7 +55114,7 @@ function wOpenBallCard(o) {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>${o.home ? 'Host a ball game' : 'Play a ball game'}</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBALL.msg ? `<p class="wbad">${esc(WBALL.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBALL.msg ? `<p class="wbad">${esc(WBALL.msg)}</p>` : ''}
     <p class="hint">${W_BALL.innings} innings on the diamond with your nine${o.home ? ', at your ground' : ''}. <b>Play</b>: you pitch, swing and run. <b>Manage</b>: you do too, but your players cast their own powers. <b>Simulate</b>: the result now. Press T during a game to switch between Play and Manage. A win pays ${W_BALL.xp} XP to the nine, ${W_BALL.gold} gold and ${W_BALL.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club plays you once a day, and a game takes ${W_BALL.minutes / 60 | 0} hours or so.</p>
     <ul class="wbclubs">${rows}</ul>`);
   WBALL.msg = '';
@@ -58816,9 +58819,9 @@ DB.rareEggs = {
   umbralden: { item: 'duskegg', el: 'rime', card: 'hx_howl', from: 'the Road to Nowhere', kinds: ['werewolf'], night: 1 },
 };
 Object.assign(DB.items, {
-  vaultegg: { name: 'Vault Egg', desc: 'Heavy, and it hums. From the Vault Warden\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
-  queenegg: { name: 'Ember Queen\'s Egg', desc: 'Too hot to hold for long. From the Ember Queen\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
-  clutchegg: { name: 'Hatchmother\'s Egg', desc: 'Wet, and something inside it is swimming. From the Hatchmother\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  vaultegg: { name: 'Vault Egg', desc: 'Heavy, and it hums. From Captain Nought\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  queenegg: { name: 'Warren Queen\'s Egg', desc: 'Too hot to hold for long. From the Warren Queen\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
+  clutchegg: { name: 'Hatch-Mother\'s Egg', desc: 'Wet, and something inside it is swimming. From the Hatch-Mother\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
   wyrmegg: { name: 'Seam Wyrm Egg', desc: 'Stone-shelled, ringed like a seam of ore. From the Seam Wyrm\'s nest.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
   duskegg: { name: 'Dusk Egg', desc: 'Dark as the road it came from, and it howls when the moon is up.', use: 'Bring it to Dr. Pell\'s incubator in Graftonbury.', price: 0 },
 });
@@ -59692,7 +59695,7 @@ function wOpenGridCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a football game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WGFG.msg ? `<p class="wbad">${esc(WGFG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WGFG.msg ? `<p class="wbad">${esc(WGFG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a football game waiting. <button class="btn" id="wGfResume">Resume it</button></p>` : ''}
     <p class="hint">A game on the gridiron with your seven: two halves, about seven minutes. <b>Play</b>: you call the plays and play your offense by hand. <b>Manage</b>: you call them and your players run them. <b>Simulate</b>: the result now. A win pays ${W_GFG.xp} XP to the seven, ${W_GFG.gold} gold and ${W_GFG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else, and a tie half. Each club plays you once a day, and a game takes ${W_GFG.minutes / 60 | 0} hours or so.</p>
     <ul class="wbclubs">${rows}</ul>
@@ -61588,7 +61591,7 @@ function wOpenRingCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>A card at the Anvil Ring</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBXG.msg ? `<p class="wbad">${esc(WBXG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a card waiting. <button class="btn" id="wBxResume">Resume it</button></p>` : ''}
     <p class="hint">Three bouts, three of yours against three of theirs, one at a time. A win pays XP, gold and fans by tier; a loss a quarter of the XP, a drawn card half. A fighter of yours knocked out or stopped costs ${W_BXG.koHp} Team HP. Each club boxes you once a day.</p>
     <ul class="wbclubs">${rows}</ul>${wRingRecent()}
@@ -62039,7 +62042,7 @@ renderHelp = function () {
 
    The feats:
      Phoenix     win the Cinder Cup (wGcupWon)
-     Kraken      win the Rimewatch cup (wCupWon('rime'))
+     Kraken      win the Frostspire Cup (wCupWon('rime'))
      Behemoth    beat three legends, over any number of journeys (W_ON_END.legend)
      Djinn       walk the Road to Nowhere to its end (the flag rare_umbralden)
      Hydra       hatch all five rare eggs, over any number of journeys (wHatchEgg)
@@ -62059,7 +62062,7 @@ const W_STARS = [
   { id: 'phoenix', n: 'Phoenix', el: 'ember', plays: 'Fast and fragile, and hard to keep down.', pow: 'Rebirth', powd: 'Once a match, back from 0 HP.',
     feat: 'Win the Cinder Cup.' },
   { id: 'kraken', n: 'Kraken', el: 'tide', plays: 'Huge reach, slow to turn.', pow: 'Eight Arms', powd: 'Hits or catches from far away.',
-    feat: 'Win the Rimewatch cup.' },
+    feat: 'Win the Frostspire Cup.' },
   { id: 'behemoth', n: 'Behemoth', el: 'bloom', plays: 'A wall that moves.', pow: 'Earthquake', powd: 'Knocks everyone down.',
     feat: 'Beat three legends from the Hall of Legends, over any number of journeys.', need: 3 },
   { id: 'djinn', n: 'Djinn', el: 'aether', plays: 'Tricky, all guile.', pow: 'Three Wishes', powd: 'Picks one of three effects.',
@@ -62183,7 +62186,7 @@ const wW57RenderHelp = renderHelp;
 renderHelp = function () {
   wW57RenderHelp();
   const after = $('wHelpLegends'); if (!after || $('wHelpStars')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpStars"><b>Superstars.</b> Six monsters of kinds no club and no tavern has, each unlocked by a feat: win the Cinder Cup, win the Rimewatch cup, beat three legends, walk the Road to Nowhere to its end, hatch all five rare eggs, or win the Crown. Beating legends and hatching eggs add up over any number of journeys. An unlock is kept on your profile for every later journey. The Stars tab on the Team screen shows them all, and what each one still needs. Once unlocked, a superstar can be met in a later journey and signed, one a journey, at your team's average level.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpStars"><b>Superstars.</b> Six monsters of kinds no club and no tavern has, each unlocked by a feat: win the Cinder Cup, win the Frostspire Cup, beat three legends, walk the Road to Nowhere to its end, hatch all five rare eggs, or win the Crown. Beating legends and hatching eggs add up over any number of journeys. An unlock is kept on your profile for every later journey. The Stars tab on the Team screen shows them all, and what each one still needs. Once unlocked, a superstar can be met in a later journey and signed, one a journey, at your team's average level.</p>`);
 };
 /* Superstars, drawn (issue #24, phase 2). One file, loaded nine times: in the Realm's own scope (after Sudden Death's
    src/render/creatures.js) and inside each engine's scope (wBD, wGF, wBX, wBK, wHK, wBL, wCR, wJT: their manifests in src/realm/diamond,
@@ -62542,7 +62545,7 @@ renderHelp = function () {
    - Captain: Ink Cloud, 6 Block at kickoff and one enemy Weak for two turns.
    - Meeting: Ysolde Wrack, the salvage diver in Saltmere, has seen it; ask about the KRAKEN. Its price is
      W_KRK.price: gold, or Brine Eggs from the Brinefen's nests.
-   Unlocked by winning the Rimewatch cup (w57). Also How to play (#wHelpKraken, after the Phoenix's). */
+   Unlocked by winning the Frostspire Cup (w57). Also How to play (#wHelpKraken, after the Phoenix's). */
 
 const W_KRK = { lash: 2, catch: 2, price: { gold: 300, items: { brineegg: 2 } } };
 Object.assign(wStar('kraken'), {
@@ -62586,7 +62589,7 @@ const wW60RenderHelp = renderHelp;
 renderHelp = function () {
   wW60RenderHelp();
   const after = $('wHelpPhoenix') || $('wHelpStars'); if (!after || $('wHelpKraken')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpKraken"><b>The Kraken.</b> Win the Rimewatch cup on any journey to unlock it. Then ask Ysolde Wrack, the diver in Saltmere, about the KRAKEN: it signs for ${W_KRK.price.gold} gold or ${W_KRK.price.items.brineegg} Brine Eggs. Its power is Eight Arms. In a card-game match, while it starts, a tentacle hits a random enemy for ${W_KRK.lash} at the start of each of your turns and catches you ${W_KRK.catch} Block. In the ring its jab lands from much further away. On the gridiron and the diamond its ultimate reaches across the field: surer tackles, or runners grabbed on the basepaths. As captain it gives 6 Block and a Weak enemy at kickoff.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpKraken"><b>The Kraken.</b> Win the Frostspire Cup on any journey to unlock it. Then ask Ysolde Wrack, the diver in Saltmere, about the KRAKEN: it signs for ${W_KRK.price.gold} gold or ${W_KRK.price.items.brineegg} Brine Eggs. Its power is Eight Arms. In a card-game match, while it starts, a tentacle hits a random enemy for ${W_KRK.lash} at the start of each of your turns and catches you ${W_KRK.catch} Block. In the ring its jab lands from much further away. On the gridiron and the diamond its ultimate reaches across the field: surer tackles, or runners grabbed on the basepaths. As captain it gives 6 Block and a Weak enemy at kickoff.</p>`);
 };
 /* w61: the Behemoth (issue #24, phase 3), the third superstar. Its drawing is in src/realm/stars/s1-figures.js; its
    ratings and powers in each engine in src/realm/ring/r0-stars.js (boxing: the Living Wall nature, body shots doing
@@ -63236,9 +63239,13 @@ wOpenBoard = function (city, msg) {
 };
 
 /* ---------- the journal: the Adventures tab ---------- */
+// where someone stands, for a line about them: their town, or the map they stand on (Foss in Graftonbury, Pim at the
+// Crown Coliseum), with a leading "The" in lower case to sit mid-sentence
 function wAdvHome(charId) {
   const t = DB.towns.find(T => (T.npcs || []).some(n => n[0] === charId));
-  return t ? wTownName(t.id) : '';
+  const m = t ? null : Object.values(MAPS).find(M => !String(M.id).startsWith('u:') && M.kind !== 'world' && (M.npcs || []).some(n => n.id === charId));
+  const id = t ? t.id : m && m.id;
+  return id ? wTownName(id).replace(/^The /, 'the ') : '';
 }
 function wAdvJournalHtml(S) {
   S = S || wAdvAll(); const on = [], won = [], lost = [];
@@ -65405,7 +65412,7 @@ function wOpenCourtCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a basketball game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WBKG.msg ? `<p class="wbad">${esc(WBKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a basketball game waiting. <button class="btn" id="wBkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Charter Court with your five and your bench: four quarters, ${wCourtMins()} minutes in all (Settings has the length). <b>Play</b>: you play your five by hand, and call it. <b>Manage</b>: you call the sets, the defense, timeouts and subs, and your five play. <b>Simulate</b>: the result now. A win pays ${W_BKG.xp} XP to everyone who played, ${W_BKG.gold} gold and ${W_BKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else, and a tie half. Each club plays you once a day, and a game takes an hour and a half or so.</p>
     <ul class="wbclubs">${rows}</ul>
@@ -66996,7 +67003,7 @@ function wOpenRinkCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a hockey game</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WHKG.msg ? `<p class="wbad">${esc(WHKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a hockey game waiting. <button class="btn" id="wHkResume">Resume it</button></p>` : ''}
     <p class="hint">A game at the Pond Rink with your six and your bench: three periods, ${wRinkMins()} minutes in all (Settings has the length). <b>Play</b>: you skate your six by hand, and call it. <b>Manage</b>: you call the systems, the lines, the timeout and the goalie, and your six play. <b>Simulate</b>: the result now. A win pays ${W_HKG.xp} XP to everyone who played, ${W_HKG.gold} gold and ${W_HKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: sudden death, then a shootout. Each club plays you once a day, and a game takes an hour and a half or so.${wRinkSnowing() ? ' <b>It is snowing:</b> the pond will be slow by the end of each period.' : ''}</p>
     <ul class="wbclubs">${rows}</ul>
@@ -70058,7 +70065,7 @@ function wOpenLinksCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a golf match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WLKG.msg ? `<p class="wbad">${esc(WLKG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WLKG.msg ? `<p class="wbad">${esc(WLKG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a golf match waiting. <button class="btn" id="wLkResume">Resume it</button></p>` : ''}
     <p class="hint">A match at Mossgate Links with your four: captain's choice match play over ${wLinksHoles()} holes (Settings has the length). <b>Play</b>: you swing every shot. <b>Manage</b>: you call the line, the stances and the caddie's word, and pick the next hitter if you like; your four swing. <b>Simulate</b>: the result now. A win pays ${W_LKG.xp} XP to everyone who played, ${W_LKG.gold} gold and ${W_LKG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: a playoff round the course. Each club plays you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>Today in the wood:</b> ${esc(wx.n)}. <label><input type="checkbox" id="wLkWild" ${WLKG.wild ? 'checked' : ''}> Play a wild nine (a new course) instead of the standing nine</label></p>
@@ -71493,7 +71500,7 @@ function wOpenLanesCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Bowl a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WLNG.msg ? `<p class="wbad">${esc(WLNG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WLNG.msg ? `<p class="wbad">${esc(WLNG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a bowling match waiting. <button class="btn" id="wLnResume">Resume it</button></p>` : ''}
     <p class="hint">A match at the Saltmere Lanes with your five: one team game of ${wLanesFrames()} frames in the Baker format (Settings has the length). <b>Play</b>: you bowl every ball. <b>Manage</b>: you call the line, the tempo and the ball, or leave them to your captain; your five bowl. <b>Simulate</b>: the result now. A win pays ${W_LNG.xp} XP to everyone who bowled, ${W_LNG.gold} gold and ${W_LNG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: a roll-off. Each club bowls you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>The tide is ${esc(tide)}:</b> ${tide === 'high' ? 'the lanes sweat and play heavy' : tide === 'low' ? 'the lanes play dry' : 'the lanes play as they are dressed'}. It may turn mid-game.</p>
@@ -72946,7 +72953,7 @@ function wOpenShedCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Curl a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WSHG.msg ? `<p class="wbad">${esc(WSHG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WSHG.msg ? `<p class="wbad">${esc(WSHG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a curling match waiting. <button class="btn" id="wShResume">Resume it</button></p>` : ''}
     <p class="hint">A match at the Curling Shed with your four: ${wShedEnds()} ends (Settings has the length). <b>Play</b>: you throw every stone of yours, and sweep it. <b>Manage</b>: you set your rink's game, the draw game or the hitting game, or leave it to your captain; your four throw. <b>Simulate</b>: the result now. A win pays ${W_SHG.xp} XP to everyone who curled, ${W_SHG.gold} gold and ${W_SHG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: an extra end. Each club curls you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>The ice today:</b> ${cold === 'heavy' ? 'heavy (a warm day off the sea: frost on the pebble, the stones drag)' : cold === 'keen' ? 'keen (a hard frost last night: the stones run)' : 'as Hennock likes it'}. The frost creeps in from the windows as a game goes on.</p>
@@ -75216,7 +75223,7 @@ function wOpenListsCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Joust a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WJTG.msg ? `<p class="wbad">${esc(WJTG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WJTG.msg ? `<p class="wbad">${esc(WJTG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a jousting match waiting. <button class="btn" id="wJtResume">Resume it</button></p>` : ''}
     <p class="hint">A tourney at the Tilting Lists with your four (the Lists tab sets who rides and who squires): two heats of ${wListsCourses()} courses (Settings has the length), and the tilt for the crown if level. <b>Play</b>: you ride every course of yours. <b>Manage</b>: your riders ride on their ratings; the plan and your squires' jobs are your calls, or leave them to your squires. <b>Simulate</b>: the result now. A win pays ${W_JTG.xp} XP to everyone in the four, ${W_JTG.gold} gold and ${W_JTG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club jousts you once a day, and a match takes a couple of hours.</p>
     <ul class="wbclubs">${rows}</ul>
@@ -77278,7 +77285,7 @@ function wOpenPitchCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Play a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WSCG.msg ? `<p class="wbad">${esc(WSCG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WSCG.msg ? `<p class="wbad">${esc(WSCG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a soccer match waiting. <button class="btn" id="wScResume">Resume it</button></p>` : ''}
     <p class="hint">Eleven a side on the snow with your eleven (the Pitch tab sets the formation, the spots, the bench and the tactic): two halves of ${wPitchMins()} minutes, extra time and penalties if level. <b>Play</b>: you play your side. <b>Manage</b>: your side plays on its own; the tactic is your call, and the changes too if you switch Auto subs off. <b>Simulate</b>: the result now. A win pays ${W_SCG.xp} XP to everyone who played, ${W_SCG.gold} gold and ${W_SCG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Each club plays you once a day, and a match takes a couple of hours.</p>
     <ul class="wbclubs">${rows}</ul>
@@ -78196,7 +78203,7 @@ function wPetCard(q, side) {
 function wCampPets() {
   const P = wPets(), busy = wPetBusy(), week = P.owned.reduce((n, q) => n + wPetCost(q), 0), left = 7 - ((WG.dayAbs - 1) % 7);
   return `<p class="hint">Your kennel: up to ${W_PET.kennel} pets. One goes at your side into every card match, and follows your team on the map; change it between matches. Each pet costs its upkeep every week, as the week turns: ${week} gold a week now, due in ${left} day${left === 1 ? '' : 's'}. What you can't pay leaves pets hungry (their powers halved) until you feed them.${busy ? ' <b>A match is on: the pet at your side stays put till it\'s over.</b>' : ''}</p>
-    ${P.owned.length ? `<ol class="wroster wpets">${P.owned.map(q => wPetCard(q, q.id === P.side)).join('')}</ol>` : '<p class="hint">No pets yet. Pet eggs turn up in dungeons, and the realm\'s pet shops and keepers sell them.</p>'}
+    ${P.owned.length ? `<ol class="wroster wpets">${P.owned.map(q => wPetCard(q, q.id === P.side)).join('')}</ol>` : '<p class="hint">No pets yet. Pet eggs turn up in the alphas\' rooms and in quieter corners of the realm, and the realm\'s pet shops and keepers sell them.</p>'}
     ${WG.petAway.length ? `<p class="hint">Waiting where they came from: ${WG.petAway.map(a => `${esc(a.name)} (${esc(PETS[a.kind] ? PETS[a.kind].from : a.kind)})`).join(', ')}.</p>` : ''}`;
 }
 const wW132OpenCamp = wOpenCamp;
@@ -78288,7 +78295,7 @@ renderHelp = function () {
 const W_PEGG = {
   days: 3,
   eggs: {
-    pseudodragon: { map: 'genevault', alpha: 1, name: 'Pseudodragon Egg', desc: 'Small, warm and faintly purring. The Vault Warden kept it by its feet.' },
+    pseudodragon: { map: 'genevault', alpha: 1, name: 'Pseudodragon Egg', desc: 'Small, warm and faintly purring. Captain Nought kept it by its feet.' },
     sprite: { map: 'hollowshrine', name: 'Sprite Egg', desc: 'Shaped like a jar, and something inside it is keeping score.' },
     bogfrog: { map: 'g_links', name: 'Bog Frog Egg', desc: 'A soft green egg from the water by the ninth. It smells of the pond.' },
     hippogriff: { map: 'hatchery', alpha: 1, name: 'Hippogriff Egg', desc: 'Feathered at one end and scaled at the other, and it smells of fish.' },
@@ -78518,7 +78525,7 @@ Object.assign(WOBJ, {
 (() => {
   const P = DB.chars.pell; if (!P) return;
   P.topics.job.t += ' Pet eggs are something else again: ask me about PETS.';
-  P.topics.pets = { t: `Pet eggs! Not my incubator: each one hatches at its own place, by its element. Graftonbury's glasshouse, the warm spring in Mossgate, a rock pool in Saltmere, the back wall of the Cinderhold forge, the ice-house in Rimewatch. One egg at a time in each, ${W_PEGG.days} days, and you name what comes out. Where are they? The alphas keep a few by their feet, and the rest are where you would least like to look.` };
+  P.topics.pets = { t: `Pet eggs! Not my incubator: each one hatches at its own place, by its element. Graftonbury's glasshouse, the warm spring in Mossgate, a rock pool in Saltmere, the back wall of the Cinderhold forge, the ice-house in Rimewatch. One egg at a time in each, ${W_PEGG.days} days, and you name what comes out. Where are they? The alphas keep three by their feet, and the rest are in quieter corners: a shrine, a chapel, the pond by a green, and one road, after dark.` };
 })();
 
 const wW133RenderHelp = renderHelp;
@@ -79364,6 +79371,54 @@ W_QUICK.push({ id: 'pets', n: 'Pets', where: 'your camp', more: 'wHelpPets',
   keys: [['C', 'the Team screen (the Pets tab)'], ['T', 'your pet\'s trick, in a match'], ['Hover', 'its name in a match: what it does now']],
   phone: 'On a phone, tap the trick button by your pet\'s name.',
   foot: 'That\'s all you need to start. Everything else (bond, treats, eggs, shops, what suits each pet) is further down: <a href="#" data-wqmore="wHelpPets">Pets: how it works</a>.' });
+/* w171: text that points the right way (issue #129, phase 4). After every ground's engine part, so each keeper's
+   own word for a real match is there to point to.
+     - A keeper's [sport] topic tells the card game's rule; it now says so, and how a real match is played on that
+       ground, pointing to the keeper's own topic that starts one (W_GRD_REAL).
+     - Halla Frost's hello keeps its MATCH and SNOW once the league table replaces it (as Tilda's and Fenna's do).
+     - A story game that waits for the weather (a step's cond.weather: Halvard's SNOW, Liss Varo's SOCCER) is played
+       in it, wherever in town it is played.
+   W_GRD_REAL
+   Wraps: wSay (wW171Say: Halla's hello), wMatchWeather (wW171MatchWeather: story games in their weather). */
+
+// each ground's real match: how it is played there, and the keeper's topic that puts one on
+const W_GRD_REAL = {
+  g_ballpark: { kw: 'game', how: 'nine innings on the diamond' },
+  g_court: { kw: 'hoops', how: 'four quarters on these boards, five a side' },
+  g_links: { kw: 'match', how: 'match play over my nine, one ball a side' },
+  g_lists: { kw: 'match', how: 'heats on the sand, two to ride and two to squire' },
+  g_lanes: { kw: 'match', how: 'one team game on the lanes, five a side' },
+  g_shed: { kw: 'match', how: 'ends on the ice, a rink of four a side' },
+  g_bowl: { kw: 'gridiron', how: 'two halves on the grass, seven a side' },
+  g_ring: { kw: 'card', how: 'three bouts in the ring, one at a time' },
+  g_rink: { kw: 'shinny', how: 'three periods on the pond, six a side' },
+  g_sheet: { kw: 'match', how: 'two halves on the snow, eleven a side' },
+};
+for (const g of W_GRDS) {
+  const K = DB.chars['gk_' + g.id.slice(2)], R = W_GRD_REAL[g.id], T = K && K.topics[g.sport];
+  if (!T || !R || !K.topics[R.kw]) continue;
+  T.t = T.t.replace(/^In a match here it goes like this\. /, 'With cards, it goes like this. ') + ` That is the card game. A real match here is ${R.how}: ask me about the ${R.kw.toUpperCase()}.`;
+}
+
+/* ---------- Halla Frost's hello, after the table ---------- */
+const wW171Say = wSay;
+wSay = function (id, kw) {
+  const r = wW171Say.apply(this, arguments);
+  // (w24's wrap swaps a fan's hello for where you stand in the table: Halla's still names what she talks about)
+  if (id === 'gf_sheet' && r && r.text && !(kw || '').trim() && WG && typeof wMyPlace === 'function' && wMyPlace() && !/\bSNOW\b/.test(r.text))
+    return Object.assign({}, r, { text: `${r.text} I watch every MATCH from the bank, in the SNOW.` });
+  return r;
+};
+
+/* ---------- story games in the weather they wait for ---------- */
+const wW171MatchWeather = wMatchWeather;
+wMatchWeather = function (W) {
+  const k = wW171MatchWeather(W);
+  if (k || !W || W.kind !== 'adv' || W.ref == null) return k;
+  const [id, ch, si] = String(W.ref).split(':'), D = W_ADV.find(d => d.id === id), C = D && D.chapters[+ch], s = C && C.steps[+si];
+  const want = s && s.cond && s.cond.weather;
+  return want && wWeather(W.region || wRegionHere()) === want ? want : null;
+};
 /* u0: the Umbral Realm's plumbing (issue #99, phase 0). Loads after every other Realm part (it wraps the map builder
    once the others have laid their things on the maps); changes earlier parts only by reassignment (saved originals
    carry the wWU0 prefix).
@@ -79644,7 +79699,7 @@ const W_UMB1 = {
     'Champions. You won it fair, and that is the trouble.',
     'The Crown was half of a seal. The other half kept a door shut, at the end of a road nobody made.',
     'When you lifted it, the Seal broke into eleven pieces, one for every way there is to play. Eleven champions on the other side took one each. They call themselves the Nadir.',
-    'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, bring them to the portal, forge the Seal, and close it.',
+    'Go north, to the Road to Nowhere. The door is open now. Win the pieces back, take them to the Hollow Coliseum on the far side, beat Hollow Aurelia there for the Seal, and close the door.',
     'The one at the Gate, just through the door, is the gentlest. Start there. I will be here, by the statue, if you need telling twice.',
   ],
   dreams: ['Somebody at the next table says they dreamed of this town last night, only the signs were all wrong.',
@@ -79654,14 +79709,16 @@ const W_UMB1 = {
 };
 
 DB.chars.uherald = { name: 'The Pale Herald', kind: 'lich', look: { coat: '#d8d4e8', acc: 'hat' },
-  greet: 'You came back. Good. Ask me about the PORTAL, the SEAL and its PIECES, the NADIR, the GATE or the ROAD.',
+  greet: 'You came back. Good. Ask me about the PORTAL, the SEAL and its PIECES, the NADIR, AURELIA, the GATE or the ROAD.',
   topics: {
     job: { t: 'I announce. Not games. Endings. Ask me about the SEAL.' },
-    portal: { t: 'At the end of the Road to Nowhere, north of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
-    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.' },
-    nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost.' },
+    portal: { t: 'At the end of the Road to Nowhere, east of the Roost. It goes both ways: rest on this side, play on that one. Time runs on both.' },
+    seal: { t: 'The Seal of the Crown. Eleven pieces now, one for each way to play. Win them all, take them to the Hollow COLISEUM, and beat AURELIA\'s side there: the Seal is forged whole again. Then the door shuts.' },
+    nadir: { t: 'The other league. The same as ours, wrong. Their champions hold the pieces, and their captain is someone you have heard of, who never left the last game she lost: AURELIA.' },
+    aurelia: { t: 'Aurelia Vance, on the statue behind me. Over there she is Hollow Aurelia, captain of Nadir Athletic, and she will play you for the Seal in the Hollow COLISEUM once you hold every piece. Three games, her choice.' },
+    coliseum: { t: 'This place has a twin on the far side, where it stands on this one: the Hollow Coliseum. Through the portal and south. Hollow Aurelia waits there with her side.' },
     gate: { t: 'Just through the portal, where the road comes out. The card game, played straight. The gentlest of the eleven. Start there.' },
-    road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, north of the Roost. Walk to its end.' },
+    road: { t: 'The Road to Nowhere. Nobody made it. It is on your map now, east of the Roost. Walk to its end.' },
     pieces: { t: 'Eleven. The baseball, the basketball, the golf, the card game, the bowling, the curling, the football, the boxing, the hockey, the jousting and the soccer. Each one held by a Nadir champion, each in their own region.' },
   } };
 // (the flag topics wait on, set by the unlock: the audit counts it as set)
@@ -79691,7 +79748,7 @@ function wUmbHeraldCount(k) {
   const all = Object.keys(W_UMB_PIECES), need = wUmbNeed(); if (need.length >= all.length) return '';
   const n = wUmbNum(need.length), N = n.charAt(0).toUpperCase() + n.slice(1), sp = need.map(p => W_UMB_PIECES[p].sport.replace(/^the /, '')), more = all.filter(p => !need.includes(p)).map(p => W_UMB_PIECES[p].sport);
   const list = 'the ' + sp.slice(0, -1).join(', the ') + ' and the ' + sp[sp.length - 1];
-  if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, bring them to the portal, and it can be forged whole again. Then the door shuts.`;
+  if (k === 'seal') return `The Seal of the Crown. ${N} pieces, one for each way there was to play when it broke. Win them all, take them to the Hollow COLISEUM, and beat AURELIA\'s side there: the Seal is forged whole again. Then the door shuts.`;
   return `${N}. ${list.charAt(0).toUpperCase() + list.slice(1)}. Each one held by a Nadir champion, each in their own region. There is a piece for ${more.join(' and ')} on the other side too now, but your Seal broke before ${more.length > 1 ? 'they' : 'it'} came: win ${more.length > 1 ? 'them' : 'it'} if you like, the Seal doesn't need ${more.length > 1 ? 'them' : 'it'}.`;
 }
 
@@ -79730,7 +79787,7 @@ function wUmbScene(replay) {
     <div id="wUmbLines" class="wumblines" aria-live="polite"></div>
     <div class="row" id="wUmbEnd" hidden><button class="btn" id="wUmbGo">North, then</button></div>`, () => {
       cancelAnimationFrame(WUS.raf); WUS.raf = 0;
-      if (!replay) wLog(`The crown cracked, the Coliseum went dark at noon, and a pale herald said the Seal of the Crown is broken into ${wUmbNum(wUmbNeed().length)} pieces, held by the Nadir on the other side of a portal at the end of the Road to Nowhere. Win them back and forge the Seal. The herald waits by the Coliseum's statue.`, 'b');
+      if (!replay) wLog(`The crown cracked, the Coliseum went dark at noon, and a pale herald said the Seal of the Crown is broken into ${wUmbNum(wUmbNeed().length)} pieces, held by the Nadir on the other side of a portal at the end of the Road to Nowhere, east of the Roost. Win them back, and Hollow Aurelia plays you for the Seal in the Hollow Coliseum. The herald waits by the Coliseum's statue.`, 'b');
       WUI.hudKey = ''; wDrain();
     });
   const cv = $('wUmbCv'), c = cv.getContext('2d'), lines = $('wUmbLines'), t0 = performance.now();
@@ -79850,7 +79907,7 @@ function wUmbJournal() {
   // (the pieces this journey's Seal asks for: u3's wUmbNeed)
   const got = wUmbGot(), need = wUmbNeed().length, nw = wUmbNum(need);
   if (U.sealed) return ['sealed', `<div class="wumbj"><p>The Seal of the Crown is forged, in year ${U.sealedYear || WG.year}. You won back all ${nw} pieces and beat Hollow Aurelia's Nadir Athletic in the Hollow Coliseum; the portal at the end of the Road to Nowhere is shut, and the eclipses are over.</p><button class="ghost" data-umbscene="1">See the first night again</button></div>`];
-  return [`${got}/${need}`, `<div class="wumbj"><p>The Crown cracked in your hands, and the Coliseum went dark at noon. The Pale Herald says the Seal of the Crown is broken into ${nw} pieces, ${wUmbWays()}, and the Nadir hold them on the far side of a portal at the end of the Road to Nowhere, north of the Roost. Win them back, bring them to the portal, forge the Seal, and close the door. The herald waits by the statue in the Coliseum.</p>
+  return [`${got}/${need}`, `<div class="wumbj"><p>The Crown cracked in your hands, and the Coliseum went dark at noon. The Pale Herald says the Seal of the Crown is broken into ${nw} pieces, ${wUmbWays()}, and the Nadir hold them on the far side of a portal at the end of the Road to Nowhere, east of the Roost. Win them back, take them to the Hollow Coliseum on the far side, and beat Hollow Aurelia's side there to forge the Seal and close the door. The herald waits by the statue in the Coliseum.</p>
     <p class="hint">Pieces won: ${got} of ${need}.${U.crossed ? ` You have crossed ${U.crossed} time${U.crossed === 1 ? '' : 's'}.` : ' You have not crossed yet.'}</p>
     <button class="ghost" data-umbscene="1">See it again</button></div>`];
 }
@@ -79883,7 +79940,7 @@ wRenderJournal = function () {
    The dark shops (wUmbShop) sell what the light shop sells, for fans or a player's XP (only XP toward their next
    level, so nobody loses a level), never gold.
    No inns: one lantern per region on the dark world (W_UMB2.lantern, the tile '¤'), beside the region's town. Rest by
-   one (wUmbLantern): your team back to full, the night passed, the game saved, and you wake there after a blackout on
+   one (wUmbLantern): your team back to full, the night passed (or by day, until dark: W_UMB2.dusk), the game saved, and you wake there after a blackout on
    this side (WG.umbral.lantern). Before any lantern, you wake by the dark road's portal.
    Each dark town has its own lines as you walk it (W_UMB2.ambient). The dark world's map (M) is its own, with its own
    fog (WG.fogs['u:world']) and the dark towns' names.
@@ -79898,6 +79955,7 @@ wRenderJournal = function () {
    (wWU2Audit: the dark maps walked). */
 
 const W_UMB2 = {
+  dusk: 20 * 60,   // a lantern's rest until dark wakes you here (20:00), for the two night champions
   towns: ['graftonbury', 'mossgate', 'saltmere', 'cinderhold', 'rimewatch', 'coliseum'],
   names: { graftonbury: 'Gravesbury', mossgate: 'Mossgrave', saltmere: 'Saltmourn', cinderhold: 'Cindergrave', rimewatch: 'Rimewake', coliseum: 'The Hollow Coliseum' },
   keep: ['counter', 'sign'],
@@ -80080,17 +80138,22 @@ function wUmbLantern(x, y) {
   const close = modal(`<header><h3>The lantern</h3><button class="ghost" data-close>Not now</button></header>
     <p>An iron lantern, burning violet. The dark keeps its distance. Rest here until morning: your team back to full health (now ${RUN.hp}/${RUN.maxhp}), and the journey saved.</p>
     <p class="hint">If a match goes badly on this side, you wake by the last lantern you rested at${U.lantern ? `; now that is ${esc(W_UMB.regions[U.lantern.rg] || '')}'s` : ''}.</p>
-    <div class="row"><button class="btn" id="wUmbRest">Rest</button></div>`);
-  $('wUmbRest').onclick = () => {
-    wAdvance((24 * 60 - WG.min) + 7 * 60); RUN.hp = RUN.maxhp;
+    <div class="row"><button class="btn" id="wUmbRest">Rest until morning</button>${wIsNight() ? '' : '<button class="btn" id="wUmbDusk">Rest until dark</button>'}</div>
+    ${wIsNight() ? '' : '<p class="hint">Two of the Nadir play only after dark. Resting until dark wakes you at eight in the evening.</p>'}`);
+  // (until dark: the night champions' games, without a day of walking in circles; issue #129)
+  const rest = dusk => {
+    wAdvance(dusk ? W_UMB2.dusk - WG.min : (24 * 60 - WG.min) + 7 * 60); RUN.hp = RUN.maxhp;
     // (tired legs rest as in a bed, and the dark lets you be for a few steps after, as after a night at camp)
     if (typeof wRestLegs === 'function') wRestLegs(W_FAT.bed);
     if (typeof wUmbSound === 'function') wUmbSound('rest'); // (u7's chime)
     WG.grace = W_ENC.grace;
     U.lantern = { map: m.id, x: WG.x, y: WG.y, rg: mt.lantern || wRegionHere() };
-    wLog('You rest by the lantern. Nobody sleeps, quite, but the night passes and your team is whole again. You will wake here if a match goes badly on this side.', 'm');
+    wLog(dusk ? 'You rest by the lantern until the light goes. Your team is whole again, and it is dark. You will wake here if a match goes badly on this side.'
+      : 'You rest by the lantern. Nobody sleeps, quite, but the night passes and your team is whole again. You will wake here if a match goes badly on this side.', 'm');
     wSave(); close(); wDrain();
   };
+  $('wUmbRest').onclick = () => rest(false);
+  if ($('wUmbDusk')) $('wUmbDusk').onclick = () => rest(true);
 }
 const wWU2Use = wUse;
 wUse = function (x, y) {
@@ -82526,8 +82589,8 @@ renderHelp = function () {
   const h = $('wHelp'); if (!h || $('wHelpUmbral')) return;
   if (!wUmbOn()) { h.insertAdjacentHTML('beforeend', '<p class="hint" id="wHelpUmbral"><b>After the Crown.</b> There is more to the Realm after you win the Crown. Nobody in the league will say what.</p>'); return; }
   h.insertAdjacentHTML('beforeend', `<div id="wHelpUmbral"><h3>The Umbral Realm</h3>
-    <p class="hint"><b>The door.</b> Winning the Crown broke the Seal of the Crown into ${wUmbNum(wUmbNeed().length)} pieces, ${wUmbWays()}, and opened a portal at the end of the Road to Nowhere, north of the Roost. Through it is the Umbral: the same Realm, wrong. Same roads, the towns mirrored and dark, the people their own doubles. Time runs on both sides, and the portal works both ways.</p>
-    <p class="hint"><b>Harder everywhere.</b> Every match on the dark side is tier U: tier 3 and more (the other side has a quarter more HP and a point more Strength, and you draw a card fewer), and every player has its kind's dark trait. There are no inns: rest by a lantern, one in each region, and a match that goes badly wakes you by the last one you rested at. The dark shops sell for fans or a player's XP, never gold.</p>
+    <p class="hint"><b>The door.</b> Winning the Crown broke the Seal of the Crown into ${wUmbNum(wUmbNeed().length)} pieces, ${wUmbWays()}, and opened a portal at the end of the Road to Nowhere, east of the Roost. Through it is the Umbral: the same Realm, wrong. Same roads, the towns mirrored and dark, the people their own doubles. Time runs on both sides, and the portal works both ways.</p>
+    <p class="hint"><b>Harder everywhere.</b> Every match on the dark side is tier U: tier 3 and more (the other side has a quarter more HP and a point more Strength, and you draw a card fewer), and every player has its kind's dark trait. There are no inns: rest by a lantern, one in each region (until morning, or by day until dark, for the two who play only after dark), and a match that goes badly wakes you by the last one you rested at. The dark shops sell for fans or a player's XP, never gold.</p>
     <p class="hint"><b>The pieces.</b> ${wUmbShort() ? `Eleven Nadir champions hold pieces, and your Seal asks for ${wUmbNum(wUmbNeed().length)} of them.` : 'Eleven Nadir champions hold them.'} The Gatekeeper, just through the portal, plays the card game. The others wait at the far end of their sport's dark ground, past the cold, two guards (each a card match) and a gate: bring them something from the light side of their region. Their games are at tier U, with one or two hexes (dark twists, named before you start). Some want more than a win: two play only after dark, and two want it won by two or more (a narrower win pays as a win, but they keep the piece). Lose, and the next try costs a toll.</p>
     ${wUmbJtHelp()}
     ${wUmbScHelp()}

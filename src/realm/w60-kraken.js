@@ -7,7 +7,7 @@
    - Captain: Ink Cloud, 6 Block at kickoff and one enemy Weak for two turns.
    - Meeting: Ysolde Wrack, the salvage diver in Saltmere, has seen it; ask about the KRAKEN. Its price is
      W_KRK.price: gold, or Brine Eggs from the Brinefen's nests.
-   Unlocked by winning the Rimewatch cup (w57). Also How to play (#wHelpKraken, after the Phoenix's). */
+   Unlocked by winning the Frostspire Cup (w57). Also How to play (#wHelpKraken, after the Phoenix's). */
 
 const W_KRK = { lash: 2, catch: 2, price: { gold: 300, items: { brineegg: 2 } } };
 Object.assign(wStar('kraken'), {
@@ -51,5 +51,5 @@ const wW60RenderHelp = renderHelp;
 renderHelp = function () {
   wW60RenderHelp();
   const after = $('wHelpPhoenix') || $('wHelpStars'); if (!after || $('wHelpKraken')) return;
-  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpKraken"><b>The Kraken.</b> Win the Rimewatch cup on any journey to unlock it. Then ask Ysolde Wrack, the diver in Saltmere, about the KRAKEN: it signs for ${W_KRK.price.gold} gold or ${W_KRK.price.items.brineegg} Brine Eggs. Its power is Eight Arms. In a card-game match, while it starts, a tentacle hits a random enemy for ${W_KRK.lash} at the start of each of your turns and catches you ${W_KRK.catch} Block. In the ring its jab lands from much further away. On the gridiron and the diamond its ultimate reaches across the field: surer tackles, or runners grabbed on the basepaths. As captain it gives 6 Block and a Weak enemy at kickoff.</p>`);
+  after.insertAdjacentHTML('afterend', `<p class="hint" id="wHelpKraken"><b>The Kraken.</b> Win the Frostspire Cup on any journey to unlock it. Then ask Ysolde Wrack, the diver in Saltmere, about the KRAKEN: it signs for ${W_KRK.price.gold} gold or ${W_KRK.price.items.brineegg} Brine Eggs. Its power is Eight Arms. In a card-game match, while it starts, a tentacle hits a random enemy for ${W_KRK.lash} at the start of each of your turns and catches you ${W_KRK.catch} Block. In the ring its jab lands from much further away. On the gridiron and the diamond its ultimate reaches across the field: surer tackles, or runners grabbed on the basepaths. As captain it gives 6 Block and a Weak enemy at kickoff.</p>`);
 };

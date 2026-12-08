@@ -312,7 +312,7 @@ function wOpenShedCard() {
       <div class="row">${btns}</div></li>`;
   }).join('');
   const close = modal(`<header><h3>Curl a match</h3><button class="ghost" data-close>Done</button></header>
-    ${probs.length ? `<p class="wbad" role="alert">${probs.map(esc).join(' ')}</p>` : ''}${WSHG.msg ? `<p class="wbad">${esc(WSHG.msg)}</p>` : ''}
+    ${probs.length ? `<p class="wbad" role="alert"><b>Club games:</b> ${probs.map(esc).join(' ')}</p>` : ''}${WSHG.msg ? `<p class="wbad">${esc(WSHG.msg)}</p>` : ''}
     ${live ? `<p class="wbad">You have a curling match waiting. <button class="btn" id="wShResume">Resume it</button></p>` : ''}
     <p class="hint">A match at the Curling Shed with your four: ${wShedEnds()} ends (Settings has the length). <b>Play</b>: you throw every stone of yours, and sweep it. <b>Manage</b>: you set your rink's game, the draw game or the hitting game, or leave it to your captain; your four throw. <b>Simulate</b>: the result now. A win pays ${W_SHG.xp} XP to everyone who curled, ${W_SHG.gold} gold and ${W_SHG.fans} fans, times the tier; a loss pays a quarter of the XP and costs nothing else. Nobody goes home level: an extra end. Each club curls you once a day, and a match takes a couple of hours.</p>
     <p class="hint"><b>The ice today:</b> ${cold === 'heavy' ? 'heavy (a warm day off the sea: frost on the pebble, the stones drag)' : cold === 'keen' ? 'keen (a hard frost last night: the stones run)' : 'as Hennock likes it'}. The frost creeps in from the windows as a game goes on.</p>
