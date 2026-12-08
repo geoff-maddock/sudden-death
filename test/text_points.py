@@ -1,11 +1,12 @@
 # Sudden Death's text points the right way (issue #129, phase 4). Asserts:
 #   - the win screen names the Act 3 boss this run drew and beat (the Ash Baron, Vharokk or the Mirror Coach), not
-#     always the Commissioner of the Pit;
+#     always the Commissioner of the Pit, by a short name: the exact sentence for each of the three (review 4);
+#   - the title screen's blurb, the page's meta description and the README name no one Act 3 boss (review 4);
 #   - a forfeited daily reads "Forfeited" in the Daily tab, as it does on the board (not "Abandoned"); an abandoned one
 #     (started, then the save replaced) still reads "Abandoned";
 #   - the map's legend doesn't promise a rival in every act (about 3% of Act 1 maps have none).
 # Exits nonzero on failure.
-import asyncio, json, subprocess, sys
+import asyncio, json, os, subprocess, sys
 from paths import ROOT, GAME_URL, GAME_BUILD
 from playwright.async_api import async_playwright
 
@@ -27,7 +28,19 @@ async def main():
           showEnd('win'); const lede = (document.querySelector('#scr-end .lede') || {}).textContent || ''; return { id, name: ENEMIES[id].n, lede }; }))()""")
         bad = [x for x in w if x['name'].replace('The ', '', 1).split(',')[0] not in x['lede']]
         check(len(w) == 3 and not bad, 'the win screen names the Act 3 boss you beat, for each of the three', bad or w)
-        check(all('Commissioner' not in x['lede'] for x in w if x['id'] != 'baron'), 'only the Ash Baron\'s win says Commissioner of the Pit', [x['lede'] for x in w])
+        check(all('Commissioner' not in x['lede'] for x in w), 'no win says Commissioner of the Pit', [x['lede'] for x in w])
+        want = {'baron': 'beat the Ash Baron at the bottom of the Pit.', 'wyrm': 'beat Vharokk at the bottom of the Pit.', 'mirror': 'beat the Mirror Coach at the bottom of the Pit.'}
+        club = await pg.evaluate("CLUBS.ironmaw.name")
+        off = [x['lede'] for x in w if not x['lede'].startswith(f"{club} {want.get(x['id'], '?')} ")]
+        check(len(w) == 3 and not off, 'the win sentence for each Act 3 boss reads cleanly ("beat the Ash Baron at the bottom of the Pit.")', off)
+
+        # the title blurb, the meta description and the README: no one boss
+        t = await pg.evaluate("""(() => { const names = ENCOUNTERS[2].boss.flatMap(id => ENEMIES[id].n.split(',').map(s => s.trim().replace(/^The /, '')));
+          const blurb = [...document.querySelectorAll('#scr-title p, .title p')].map(p => p.textContent).join(' '), meta = (document.querySelector('meta[name=description]') || {}).content || '';
+          return { names, blurb, meta }; })()""")
+        readme = open(os.path.join(ROOT, 'README.md')).read()
+        named = [f'{where}: {n}' for where, txt in (('title', t['blurb']), ('meta', t['meta']), ('README', readme)) for n in t['names'] if n in txt]
+        check(t['blurb'] and 'bottom of the Pit' in t['blurb'] and not named, 'the title blurb, meta description and README name no one Act 3 boss', named or t)
 
         # the daily: forfeited, abandoned
         d = await pg.evaluate("""(() => ({ quit: dailyResult('2026-11-01', { st: 'quit', act: 1, floor: 4 }, null),

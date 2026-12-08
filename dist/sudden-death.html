@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sudden Death: A Brimstone League Dungeon</title>
-<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to the Commissioner of the Pit.">
+<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to whoever waits at the bottom of the Pit.">
 <meta name="author" content="Geoff Maddock">
 <meta name="theme-color" content="#140f0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -431,7 +431,7 @@ table.season tr.won td{background:rgba(47,138,98,.12)} table.season tr.fell td{b
       <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with the Ash Baron in the Brimstone Pit"></canvas>
         <div class="titlecard">
           <h2>Three monsters. Three acts. One sport per brawl.</h2>
-          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. At the bottom waits the Commissioner of the Pit.</p>
+          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. Whoever waits at the bottom of the Pit stands between you and the Cup.</p>
           <div id="resumeRow" class="resume" hidden></div>
           <div class="row"><button class="btn" id="bNew">Draft a line</button><button class="ghost" id="bDaily">The Daily</button><button class="ghost" data-goto="help">How to play</button></div>
         </div>
@@ -5995,7 +5995,8 @@ function renderEvent() {
 
 /* ---------- the end ---------- */
 // the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
-function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.replace(/^The /, 'the ') : 'the last boss'; }
+// the Act 3 boss by a short name (before any title: "the Ash Baron", "Vharokk", "the Mirror Coach")
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.split(',')[0].replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];

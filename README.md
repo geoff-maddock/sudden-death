@@ -3,7 +3,7 @@
 **A dungeon-crawl deckbuilder where every fight is also a game.**
 Part of the *Fantasy Monster Sports* series, alongside *Black Ice* (hockey) and *Brimstone Diamond* (baseball).
 
-Draft a line of three monster athletes, build one shared deck, and fight up through three acts of the Brimstone League's underground. Every fight is played under a sport's rules (baseball, football, hockey, basketball, golf, bowling, jousting, curling or boxing), so you are trying to win the fight *and* the game. Beat the Commissioner of the Pit at the end of Act 3 to lift the Brimstone Cup.
+Draft a line of three monster athletes, build one shared deck, and fight up through three acts of the Brimstone League's underground. Every fight is played under a sport's rules (baseball, football, hockey, basketball, golf, bowling, jousting, curling or boxing), so you are trying to win the fight *and* the game. Beat whoever waits at the bottom of the Pit at the end of Act 3 to lift the Brimstone Cup.
 
 The whole game is one self-contained HTML file. No server, no install, no build step for players.
 

@@ -147,7 +147,8 @@ function renderEvent() {
 
 /* ---------- the end ---------- */
 // the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
-function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.replace(/^The /, 'the ') : 'the last boss'; }
+// the Act 3 boss by a short name (before any title: "the Ash Baron", "Vharokk", "the Mirror Coach")
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.split(',')[0].replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];

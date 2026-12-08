@@ -6,7 +6,7 @@
 #   - (review 1) The Key twice with only one trophy left in the pool: that trophy once, and gold for the second.
 #   - (review 3) The Key with no trophy left at all, drawn once or twice: gold for each, said in the text.
 #   - (phase 4) every option of every event, 30 times each: its cards and trophies exist, and each reward is one the
-#     panel offers whole.
+#     panel offers whole; (review 4) every option an event offers was played at least once.
 # The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -79,11 +79,11 @@ async def main():
         # every option of every event, many times over: every card and trophy it gives exists (in the deck, the relics or
         # its reward), and each reward is one the panel can offer (a pick of cards, a trophy, a remove or an upgrade:
         # never cards and a trophy in one, which the panel would show only half of)
-        allev = await pg.evaluate("""(() => { const bad = [], seen = {};
+        allev = await pg.evaluate("""(() => { const bad = [], seen = {}, offered = {};
           for (const E of EVENTS) for (let t = 0; t < 30; t++) {
             newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 300; RUN.act = t % 3;
             const opts = (typeof E.opts === 'function' ? E.opts() : E.opts) || [];
-            opts.forEach((o, i) => {
+            opts.forEach((o, i) => { offered[E.id + ' ' + i] = 1;
               newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 300; RUN.act = t % 3; RUN.deck.push(mkCard('check'), mkCard('hold'));
               const O = ((typeof E.opts === 'function' ? E.opts() : E.opts) || [])[i]; if (!O || (O.ok && !O.ok())) return;
               const deck0 = RUN.deck.length, rel0 = RUN.relics.slice(); let r;
@@ -100,8 +100,9 @@ async def main():
                 if (!T.cards && !('relic' in T)) bad.push(E.id + ' ' + i + ': reward the panel cannot offer ' + JSON.stringify(T));
               } });
           }
-          return { bad: [...new Set(bad)], n: Object.keys(seen).length, events: EVENTS.length }; })()""")
-        print(f"  {allev['n']} options played across {allev['events']} events")
+          return { bad: [...new Set(bad)], n: Object.keys(seen).length, events: EVENTS.length, offered: Object.keys(offered).length,
+            missed: Object.keys(offered).filter(k => !seen[k]) }; })()""")
+        check(allev['events'] >= 13 and allev['n'] == allev['offered'] and allev['n'] >= 2 * allev['events'], f"every option offered was played: {allev['n']} across {allev['events']} events", allev['missed'])
         check(not allev['bad'], 'every event option gives cards and trophies that exist, each in a reward the panel offers whole', allev['bad'][:8])
 
         # the panel offers them one after the other: pick the card, then take the trophy

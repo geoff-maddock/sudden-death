@@ -96,7 +96,7 @@ wSay = function (id, kw) {
   if (H && id === 'gk_' + H.id.slice(2) && !(kw || '').trim()) r.text = 'Welcome home, boss. The ground is as you left it, give or take a pigeon.';
   return r;
 };
-TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to spend your gold on, and your league fixtures at home every other round (any ground but the Ballpark, where the League plays none). Ask a groundskeeper about a HOME ground.';
+TIPS.w_ground[1] = 'The League sells a sports ground outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to buy, and league fixtures at home every other round (not at the Ballpark). Ask a groundskeeper about a HOME ground.';
 
 /* ---------- How to play ---------- */
 const wW25RenderHelp = renderHelp;

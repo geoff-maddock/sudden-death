@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Champions of the Realm</title>
-<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to the Commissioner of the Pit.">
+<meta name="description" content="The Brimstone League goes underground. Draft three monsters, build a deck, and fight down through three acts of a sports-mad dungeon to whoever waits at the bottom of the Pit.">
 <meta name="author" content="Geoff Maddock">
 <meta name="theme-color" content="#140f0c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1097,7 +1097,7 @@ body.wgwide main,body.wgwide .top{max-width:max(1240px,min(2400px,calc((100vh - 
       <div class="titlewrap"><canvas id="tcv" width="960" height="460" aria-label="Three league monsters squaring off with the Ash Baron in the Brimstone Pit"></canvas>
         <div class="titlecard">
           <h2>Three monsters. Three acts. One sport per brawl.</h2>
-          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. At the bottom waits the Commissioner of the Pit.</p>
+          <p>Draft three monsters from a Brimstone League club, build a deck from their powers, and fight down through three acts of a dungeon where every brawl is played under one sport’s rules. Whoever waits at the bottom of the Pit stands between you and the Cup.</p>
           <div id="resumeRow" class="resume" hidden></div>
           <div class="row"><button class="btn" id="bNew">Draft a line</button><button class="ghost" id="bDaily">The Daily</button><button class="ghost" data-goto="help">How to play</button></div>
         </div>
@@ -6664,7 +6664,8 @@ function renderEvent() {
 
 /* ---------- the end ---------- */
 // the Act 3 boss this run drew and beat (one of three: src/data/bosses.js), for the win screen
-function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.replace(/^The /, 'the ') : 'the last boss'; }
+// the Act 3 boss by a short name (before any title: "the Ash Baron", "Vharokk", "the Mirror Coach")
+function endBossName() { const id = RUN.bossIds && RUN.bossIds[2], E = id && ENEMIES[id]; return E ? E.n.split(',')[0].replace(/^The /, 'the ') : 'the last boss'; }
 function showEnd(result) {
   showScreen('end');
   const win = result === 'win', T = clubTeam(), club = CLUBS[RUN.club];
@@ -54836,7 +54837,7 @@ renderHelp = function () {
    start of the pitch), and it is waiting when you come back, after a reload too.
 
    WG.ball   { live: null | { world, snap }, met: { club: dayAbs }, opp: { club: def }, games: [last W_BALL.keep], w, l }
-             world = { kind: 'ball', ref, club, tier, home, how, day }, plain data; the end dispatches W_ON_END[kind]
+             world = { kind: 'ball', ref, club, tier, home, how, day, name, cup, nine (the ids who took the field) }, plain data; the end dispatches W_ON_END[kind]
              snap = Brimstone Diamond's own snapshot (plain JSON); opp caches each club's nine at the level it was made
    WG.bstats { pid: Brimstone Diamond box line, plus bg (games) }, this journey
    clubs     a rival's id, 'local' (the region you're in) or 'wild:<region>' (that region's nine)
@@ -54927,7 +54928,8 @@ function wStartBall(o) {
   if (!o.cup && B.met[club] === WG.dayAbs) return `${wCap(wBallName(club))} have already played you today. Come back tomorrow.`;
   const how = W_BALL_HOW[o.how] ? o.how : 'play', tier = o.tier || wBallTier(club), home = !!o.home;
   const nine = wNineDef(), opp = wBallOpp(club, tier);
-  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup };
+  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup,
+    nine: nine.roster.map(p => p.rid).filter(id => typeof id === 'number') }; // who took the field (a concede has no box)
   const opts = { mode: how === 'sim' ? 'demo' : '1p', defs: home ? [opp, nine] : [nine, opp], humanSide: home ? 1 : 0,
     innings: W_BALL.innings, diff: W_BALL.diff[tier] != null ? W_BALL.diff[tier] : 1, rules: Object.assign({}, W_BALL.rules, { auto: how === 'manage' }) };
   if (!o.cup) B.met[club] = WG.dayAbs;
@@ -55048,7 +55050,10 @@ function wBallSettle(r, us, them, box, inning) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.played = [...inNine].filter(id => typeof id === 'number' && wPlayer(id)); // the nine who played
+  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
+  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
+  const fromBox = [...new Set(box.map(b => b.rid))], took = box.length ? fromBox : (W.nine || [...inNine]);
+  W.us = us; W.them = them; W.played = took.filter(id => typeof id === 'number' && wPlayer(id));
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);
@@ -56882,7 +56887,7 @@ wSay = function (id, kw) {
   if (H && id === 'gk_' + H.id.slice(2) && !(kw || '').trim()) r.text = 'Welcome home, boss. The ground is as you left it, give or take a pigeon.';
   return r;
 };
-TIPS.w_ground[1] = 'The League sells the sports grounds outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to spend your gold on, and your league fixtures at home every other round (any ground but the Ballpark, where the League plays none). Ask a groundskeeper about a HOME ground.';
+TIPS.w_ground[1] = 'The League sells a sports ground outside every city. Buy one and its region is home: your crowd at every match there, free beds, upgrades to buy, and league fixtures at home every other round (not at the Ballpark). Ask a groundskeeper about a HOME ground.';
 
 /* ---------- How to play ---------- */
 const wW25RenderHelp = renderHelp;
@@ -79376,30 +79381,32 @@ W_QUICK.push({ id: 'pets', n: 'Pets', where: 'your camp', more: 'wHelpPets',
 /* w171: text that points the right way (issue #129, phase 4). After every ground's engine part, so each keeper's
    own word for a real match is there to point to.
      - A keeper's [sport] topic tells the card game's rule; it now says so, and how a real match is played on that
-       ground, pointing to the keeper's own topic that starts one (W_GRD_REAL).
+       ground, pointing to the keeper's own topic that starts one (W_GRD_REAL; baseball's innings from W_BALL.innings).
      - Halla Frost's hello keeps its MATCH and SNOW once the league table replaces it (as Tilda's and Fenna's do).
      - A story game that waits for the weather (a step's cond.weather: Halvard's SNOW, Liss Varo's SOCCER) is played
        in it, wherever in town it is played.
    W_GRD_REAL
    Wraps: wSay (wW171Say: Halla's hello), wMatchWeather (wW171MatchWeather: story games in their weather). */
 
-// each ground's real match: how it is played there, and the keeper's topic that puts one on
+// each ground's real match: how it is played there, and the keeper's topic that puts one on (ask: how the line asks
+// for it, when the keyword alone would read wrong; Ma Gristle's CARD is the fight card, not the card game)
+const wW171Num = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
 const W_GRD_REAL = {
-  g_ballpark: { kw: 'game', how: 'nine innings on the diamond' },
+  g_ballpark: { kw: 'game', how: `${wW171Num(W_BALL.innings)} innings on the diamond` },
   g_court: { kw: 'hoops', how: 'four quarters on these boards, five a side' },
   g_links: { kw: 'match', how: 'match play over my nine, one ball a side' },
   g_lists: { kw: 'match', how: 'heats on the sand, two to ride and two to squire' },
   g_lanes: { kw: 'match', how: 'one team game on the lanes, five a side' },
   g_shed: { kw: 'match', how: 'ends on the ice, a rink of four a side' },
   g_bowl: { kw: 'gridiron', how: 'two halves on the grass, seven a side' },
-  g_ring: { kw: 'card', how: 'three bouts in the ring, one at a time' },
+  g_ring: { kw: 'card', how: 'three bouts in the ring, one at a time', ask: 'ask me for a fight CARD' },
   g_rink: { kw: 'shinny', how: 'three periods on the pond, six a side' },
   g_sheet: { kw: 'match', how: 'two halves on the snow, eleven a side' },
 };
 for (const g of W_GRDS) {
   const K = DB.chars['gk_' + g.id.slice(2)], R = W_GRD_REAL[g.id], T = K && K.topics[g.sport];
   if (!T || !R || !K.topics[R.kw]) continue;
-  T.t = T.t.replace(/^In a match here it goes like this\. /, 'With cards, it goes like this. ') + ` That is the card game. A real match here is ${R.how}: ask me about the ${R.kw.toUpperCase()}.`;
+  T.t = T.t.replace(/^In a match here it goes like this\. /, 'With cards, it goes like this. ') + ` A real match here is ${R.how}: ${R.ask || `ask me about the ${R.kw.toUpperCase()}`}.`;
 }
 
 /* ---------- Halla Frost's hello, after the table ---------- */

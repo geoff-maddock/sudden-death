@@ -7,7 +7,7 @@
    start of the pitch), and it is waiting when you come back, after a reload too.
 
    WG.ball   { live: null | { world, snap }, met: { club: dayAbs }, opp: { club: def }, games: [last W_BALL.keep], w, l }
-             world = { kind: 'ball', ref, club, tier, home, how, day }, plain data; the end dispatches W_ON_END[kind]
+             world = { kind: 'ball', ref, club, tier, home, how, day, name, cup, nine (the ids who took the field) }, plain data; the end dispatches W_ON_END[kind]
              snap = Brimstone Diamond's own snapshot (plain JSON); opp caches each club's nine at the level it was made
    WG.bstats { pid: Brimstone Diamond box line, plus bg (games) }, this journey
    clubs     a rival's id, 'local' (the region you're in) or 'wild:<region>' (that region's nine)
@@ -98,7 +98,8 @@ function wStartBall(o) {
   if (!o.cup && B.met[club] === WG.dayAbs) return `${wCap(wBallName(club))} have already played you today. Come back tomorrow.`;
   const how = W_BALL_HOW[o.how] ? o.how : 'play', tier = o.tier || wBallTier(club), home = !!o.home;
   const nine = wNineDef(), opp = wBallOpp(club, tier);
-  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup };
+  const world = { kind: o.kind || 'ball', ref: o.ref || null, club, tier, home, how, day: WG.dayAbs, name: opp.name, cup: !!o.cup,
+    nine: nine.roster.map(p => p.rid).filter(id => typeof id === 'number') }; // who took the field (a concede has no box)
   const opts = { mode: how === 'sim' ? 'demo' : '1p', defs: home ? [opp, nine] : [nine, opp], humanSide: home ? 1 : 0,
     innings: W_BALL.innings, diff: W_BALL.diff[tier] != null ? W_BALL.diff[tier] : 1, rules: Object.assign({}, W_BALL.rules, { auto: how === 'manage' }) };
   if (!o.cup) B.met[club] = WG.dayAbs;
@@ -219,7 +220,10 @@ function wBallSettle(r, us, them, box, inning) {
   B.games.unshift({ day: WG.dayAbs, club: W.club, name: W.name, tier: W.tier, home: W.home, how: W.how, r, us, them, inn: inning, mvp, line });
   B.games.length = Math.min(B.games.length, W_BALL.keep);
   WG.lastMatch = { kind: W.kind, result: r, day: WG.dayAbs, tier: W.tier };
-  W.us = us; W.them = them; W.played = [...inNine].filter(id => typeof id === 'number' && wPlayer(id)); // the nine who played
+  // who played: your players in the finished game's box (a reliever who came in too), not the Nine tab now, which can
+  // change while a game is saved; a concede has no box, so the nine who took the field (older saves: the nine now)
+  const fromBox = [...new Set(box.map(b => b.rid))], took = box.length ? fromBox : (W.nine || [...inNine]);
+  W.us = us; W.them = them; W.played = took.filter(id => typeof id === 'number' && wPlayer(id));
   wEngineEnd(W, r, 'baseball'); // W_ON_END[kind], then notices and personal quests (w5-bridge.js)
   wAdvance(W_BALL.minutes); // after the result is told, as every engine does: night is judged at the game, not after it
   const who = mvp != null && wPlayer(mvp);

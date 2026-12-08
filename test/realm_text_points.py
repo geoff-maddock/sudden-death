@@ -2,8 +2,10 @@
 #   - the Umbral's Seal: the herald's lines, the opening scene, the unlock's log and the journal say the Seal is won by
 #     beating Hollow Aurelia in the Hollow Coliseum (not forged "at the portal"), and the herald names AURELIA and the
 #     COLISEUM as links; the Road to Nowhere is east of the Roost in every line;
-#   - each keeper's [sport] topic says it is the card game's rule and names, in capitals, the keeper's own topic that
-#     puts on a real match there;
+#   - each keeper's [sport] topic says it is the card game's rule (once) and names, in capitals, the keeper's own topic
+#     that puts on a real match there; (review 4) every number in its "real match" part is true: baseball's innings are
+#     W_BALL.innings, and each other claim is matched in that sport's own How it works or the keeper's real-match line
+#     (no number word goes unchecked); Ma Gristle asks for a fight CARD, not "the CARD" right after the card game;
 #   - Halla Frost's hello still names the MATCH and the SNOW once you have a place in the league table;
 #   - a story game that waits for a blizzard (Halvard's SNOW, Liss Varo's SOCCER) is played in it; one that doesn't
 #     wait for weather is not;
@@ -65,9 +67,33 @@ async def main():
         # ---------- the keepers' [sport] topics point to the real match ----------
         kp = await pg.evaluate("""(() => W_GRDS.map(g => { const K = DB.chars['gk_' + g.id.slice(2)], t = K.topics[g.sport].t, ws = (t.match(/\\b[A-Z]{3,}\\b/g) || []).map(w => w.toLowerCase());
           const real = ws.map(w => wFindTopic(K, w)).filter(k => k && K.topics[k].act && k !== 'game' || (k === 'game' && g.sport === 'baseball'));
-          return { g: g.id, card: /^With cards/.test(t) && /That is the card game/.test(t), real, t: t.slice(-140) }; }))()""")
+          return { g: g.id, card: /^With cards/.test(t) && (t.match(/card game/g) || []).length === 0, real, t: t.slice(-140) }; }))()""")
         bad = [k for k in kp if not (k['card'] and k['real'])]
-        check(not bad, 'each keeper\'s [sport] topic says it is the card game, and names their own topic for a real match there', bad)
+        check(not bad, 'each keeper\'s [sport] topic says once that it is the card game, and names their own topic for a real match there', bad)
+        # the numbers in each "real match" part: [the claim in the keeper's line, where it is true]
+        nums = await pg.evaluate("""(() => { const strip = h => String(h).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ');
+          const K = g => DB.chars['gk_' + g.slice(2)], W = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n];
+          const how = { court: strip(wCourtHowHTML()), rink: strip(wRinkHowHTML()), links: strip(wLinksHowHTML()), lanes: strip(wLanesHowHTML()), shed: strip(wShedHowHTML()),
+            lists: strip(wListsHowHTML()), pitch: strip(wPitchHowHTML()), grid: strip(wGridHowHTML()) };
+          const T = { g_ballpark: [[W(W_BALL.innings) + ' innings', true]],
+            g_court: [['four quarters', /four quarters/.test(how.court)], ['five a side', /five on five/.test(how.court)]],
+            g_links: [['my nine', /standing nine/.test(how.links)], ['one ball a side', /each side plays one ball/.test(how.links)]],
+            g_lists: [['two to ride and two to squire', /two riders a side \\(the other two of the four are squires\\)/.test(how.lists)]],
+            g_lanes: [['one team game', /one team game/.test(how.lanes)], ['five a side', /five bowlers a side/.test(how.lanes)]],
+            g_shed: [['four a side', /two rinks of four/.test(how.shed)]],
+            g_bowl: [['two halves', /two halves/.test(how.grid)], ['seven a side', /seven a side/.test(K('g_bowl').topics.gridiron.t)]],
+            g_ring: [['three bouts', /^Three bouts/.test(K('g_ring').topics.card.t)], ['one at a time', /one at a time/.test(K('g_ring').topics.card.t)]],
+            g_rink: [['three periods', /three periods/.test(how.rink)], ['six a side', /five skaters and a goalie a side/.test(how.rink)]],
+            g_sheet: [['two halves', /two halves/.test(how.pitch)], ['eleven a side', /eleven a side/.test(how.pitch)]] };
+          const NUM = /\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\\d+)\\b/gi;
+          return W_GRDS.map(g => { const t = K(g.id).topics[g.sport].t, real = (t.split('A real match here is ')[1] || ''), claims = T[g.id] || [];
+            const wrong = claims.filter(([c, ok]) => !real.includes(c) || !ok).map(([c, ok]) => c + (real.includes(c) ? ' (not true)' : ' (not said)'));
+            const loose = (real.match(NUM) || []).filter(n => !claims.some(([c]) => c.split(' ').includes(n.toLowerCase())));
+            return { g: g.id, real, wrong, loose }; }); })()""")
+        badn = [x for x in nums if x['wrong'] or x['loose'] or not x['real']]
+        check(not badn, 'every number in a keeper\'s "real match" line is true (baseball\'s innings from W_BALL.innings), and none goes unchecked', badn)
+        ring = await pg.evaluate("({ t: DB.chars.gk_ring.topics.boxing.t, link: wFindTopic(DB.chars.gk_ring, 'card') })")
+        check('fight CARD' in ring['t'] and 'about the CARD' not in ring['t'] and ring['link'] == 'card', 'Ma Gristle asks for a fight CARD (still her CARD topic), not "the CARD" after the card game', ring)
 
         # ---------- Halla Frost, after the league table ----------
         h = await pg.evaluate("""(() => { const real = wMyPlace; try { const before = wSay('gf_sheet', '').text; wMyPlace = () => ({ n: 2, of: 8, played: 3 });

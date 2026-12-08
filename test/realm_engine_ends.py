@@ -8,6 +8,11 @@
 #     walk-in map. A loss meets nothing (the team is weakened until one comes; no loss in the cap fails).
 #   - Review 2: a cup game counts at its sport's ground, in that ground's region, wherever it is started; night is
 #     judged at the game in every engine (baseball's clock no longer moves on before it reports).
+#   - Review 4: baseball's "who played" is the finished game's box, not the Nine tab: a game saved, the nine changed
+#     (one of them sat out), then resumed and won counts for the nine who took the field. In hockey and soccer a
+#     player in the squad held out of the game (their row taken out of the box the settle reads, as a bench player who
+#     never came on) is not counted, while the rest who played are. No console error in any of it (the engine ends
+#     catch and log their errors there).
 #   - The Charter Plains contract "beat Apex Athletic" is met by a league fixture against Apex at the Charter Court,
 #     played on the engine, and so is the court's ground contract ("your fixture there").
 #   - The GAME card at each engine ground: whenever a League fixture button is enabled, the card's alert says which
@@ -84,7 +89,8 @@ CAPTURE = """(() => { if (window.__cap) return; window.__cap = 1; const f = wEng
   wEngineEnd = function (W, r, sport) { window.__M = wEngineFacts(W, r, sport); window.__W = JSON.parse(JSON.stringify(W)); return f.apply(this, arguments); }; })()"""
 PLAYED = """(sport) => { const keys = L => Object.keys(L || {}).map(Number).filter(id => wPlayer(id)).sort((a, b) => a - b);
   const W = window.__W || {};
-  if (sport === 'baseball') return ((WG.nine || {}).order || []).map(o => o.id).filter(id => typeof id === 'number' && wPlayer(id)).sort((a, b) => a - b);
+  // baseball: your players in the finished game's box (wBD keeps the last game, simulated or played)
+  if (sport === 'baseball') { const me = W.home ? 1 : 0; return [...new Set(wBD.box().filter(b => b.side === me).map(b => b.rid))].filter(id => typeof id === 'number' && wPlayer(id)).sort((a, b) => a - b); }
   if (sport === 'football') return keys(wGfg().games[0].line);
   if (sport === 'basketball') return keys(wBkg().games[0].line);
   if (sport === 'hockey') return keys(wHkg().games[0].line);
@@ -111,6 +117,7 @@ async def main():
     async with async_playwright() as p:
         br = await p.chromium.launch(); pg = await br.new_page(viewport={'width': 1300, 'height': 900})
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        cerrs = []; pg.on('console', lambda m: cerrs.append(m.text) if m.type == 'error' else None)
         await new_journey(pg)
         await pg.evaluate(FILL)
 
@@ -138,7 +145,43 @@ async def main():
                 played = await pg.evaluate(PLAYED, sport)
                 check(played and st['quests'] == played, f'{sport} ({where}): the win counts for the "win {sport} matches" quests of exactly the players who played', {'quests': st['quests'], 'played': played, 'squad': st['squad']})
 
+        # ---------- baseball: saved, the nine changed, resumed, won: the nine who took the field ----------
+        await pg.evaluate(SETUP, ['baseball', 'city'])
+        r0 = await pg.evaluate("(() => { WG.dayAbs += 1; return wStartBall({ club: 'local', how: 'play' }); })()")
+        check(r0 == '', 'baseball: a game played by hand starts', r0)
+        await pg.wait_for_function("WG.ball.live && !!WG.ball.live.snap", timeout=30000)
+        sat = await pg.evaluate("""(() => { wBallLeave(); const before = WG.nine.order.map(o => o.id).filter(id => typeof id === 'number');
+          const id = before[before.length - 1], msg = wNineSit(id); return { id, msg, before, after: WG.nine.order.map(o => o.id).filter(id => typeof id === 'number'), view: UI.view, live: !!WG.ball.live }; })()""")
+        check(sat['live'] and sat['msg'] and sat['id'] not in sat['after'], 'baseball: a game saved and left, then one of the nine sits out on the Nine tab', sat)
+        await pg.evaluate("wResumeBall()")
+        await pg.wait_for_function("UI.view === 'diamond' && wBD.live", timeout=15000)
+        await pg.evaluate("(() => { const me = WG.ball.live.world.home ? 1 : 0; wBD.G.teams[me].R += 40; wBD.G.teams.forEach(t => t.ctl = 'cpu'); wBD.simToEnd(true); })()")
+        await pg.wait_for_function("!WG.ball.live", timeout=30000)
+        st = await pg.evaluate(STATE); played = await pg.evaluate(PLAYED, 'baseball'); await pg.evaluate(CLOSE)
+        if check(st['last'] and st['last']['result'] == 'win', 'baseball: the resumed game is won', st):
+            check(played and st['quests'] == played and sat['id'] in st['quests'], 'baseball: the resumed win counts for the nine in its box (the one who sat out after the save played, and counts)',
+                  {'quests': st['quests'], 'box': played, 'sat': sat['id'], 'nine now': sat['after']})
+
+        # ---------- hockey and soccer: someone in the squad who never played is not counted ----------
+        HOLD = """(sport) => { window.__held = null; const keep = sport === 'hockey' ? wRinkSettle : wPitchSettle; window.__keep = keep;
+          const pickRow = (rows, W, ok) => rows.filter(x => typeof W.ids[x.ri] === 'number' && wPlayer(W.ids[x.ri]) && ok(x)).pop();
+          if (sport === 'hockey') wRinkSettle = function (r, us, them, box) { const W = wHkg().live.world, row = pickRow(box && box[0] ? box[0].rows : [], W, x => x.sec > 0);
+            if (row) { window.__held = W.ids[row.ri]; row.sec = 0; } return keep.apply(this, arguments); };
+          else wPitchSettle = function (sum) { const W = wScg().live.world, rows = (sum && sum.box && sum.box[0]) || [], row = pickRow(rows, W, () => true);
+            if (row) { window.__held = W.ids[row.ri]; sum.box[0] = rows.filter(x => x !== row); } return keep.apply(this, arguments); }; }"""
+        UNHOLD = """(sport) => { if (sport === 'hockey') wRinkSettle = window.__keep; else wPitchSettle = window.__keep; }"""
+        for sport in ('hockey', 'soccer'):
+            await pg.evaluate(SETUP, [sport, 'city']); await pg.evaluate(HOLD, sport)
+            try: n, st = await play_until(pg, ENGINES[sport][2], 'win')
+            finally: await pg.evaluate(UNHOLD, sport)
+            held = await pg.evaluate("window.__held"); played = await pg.evaluate(PLAYED, sport)
+            if check(st['last'] and st['last']['result'] == 'win', f'{sport} (one held out): a simulated win came within {TRIES} games', st):
+                check(held is not None and held in st['squad'] and held not in st['quests'] and played and held not in played and st['quests'] == played,
+                      f'{sport}: a squad player who never played is not counted, and everyone who did is', {'held': held, 'squad': st['squad'], 'quests': st['quests'], 'played': played})
+
         # ---------- a cup game counts at its sport's ground and in its region, wherever it is started ----------
+        # (the ref names no live cup: W_ON_END.bkcup and .sccup return early on a week that isn't the cup's, logging
+        # nothing, so only where the game counts is under test here)
         cups = {'basketball': "wStartCourt({ club: 'local', how: 'sim', kind: 'bkcup', cup: true, ref: { week: -1, round: 0 } })",
                 'soccer': "wStartPitch({ club: 'local', how: 'sim', kind: 'sccup', cup: true, ref: { week: -1, round: 0 } })"}
         for sport, start in cups.items():
@@ -211,6 +254,7 @@ async def main():
         check(draws == 0, 'and the draw never puts a fixture at the Ballpark, even as your home ground', draws)
 
         check(not errs, 'no page errors', errs[:5])
+        check(not cerrs, 'no console errors (the engine ends log what they catch there)', cerrs[:5])
         await br.close()
     sys.exit(1 if FAILS else 0)
 
