@@ -44,7 +44,7 @@ W_FROM.hatched = 'hatched at Pell\'s';
 // a name nobody else has: two halves, from the place and the hatch
 const W_HATCH_NAMES = { a: ['Ash', 'Brine', 'Dusk', 'Ember', 'Frost', 'Gale', 'Moss', 'Rime', 'Shale', 'Vault', 'Wick', 'Cinder', 'Tide', 'Hollow'], b: ['kit', 'ling', 'wick', 'fell', 'spark', 'shade', 'fang', 'mote', 'brand', 'drift', 'tail', 'crest'] };
 function wHatchName() {
-  const taken = new Set(wRoster().map(p => p.n));
+  const taken = new Set(wRoster().concat(WG.wwait || []).map(p => p.n)); // the camp's waiting list too
   for (let i = 0; i < 50; i++) { const n = pick(W_HATCH_NAMES.a) + pick(W_HATCH_NAMES.b); if (!taken.has(n)) return n; }
   return 'Hatchling ' + WG.pid;
 }

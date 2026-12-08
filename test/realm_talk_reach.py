@@ -3,14 +3,20 @@
 # only when its giver says one of its hint words (wJHeard). So a keyword nobody shows in capitals can only be found by
 # guessing. On a new journey this walks the talk graph and asserts:
 #   1. every topic that does something (once, set, give, take, recruit, gold, energy, cards) is reachable: from its
-#      NPC's greeting and JOB by following capitalised words in that NPC's own lines, or named in capitals by another
-#      reachable line (another NPC's, an adventure's, a sign outside a hidden place). Item text doesn't count: an item
-#      that names the way in mostly comes from the thread itself. A signpost (a topic whose line names one of its own
-#      NPC's working topics, such as Halvard's BELL naming CHAPEL) must be a link in that NPC's own lines, not typed;
+#      NPC's greeting and JOB by following capitalised words in that NPC's own lines, or by a capitalised word in another
+#      reachable line that is about that NPC: one that names them (a word of their name, or a keeper's ground by its own
+#      name), their own sign, or an adventure line they say. Lines count from other people, adventures, signs in places the
+#      team can see (a hidden place once its clue is set) and the text of items the team can get without the thread
+#      (shops, foraging, road events, chests in open places, gifts of reachable lines). A signpost (a topic whose line
+#      names one of its own NPC's working topics, such as Halvard's BELL naming CHAPEL) must be a link in that NPC's own
+#      lines, not typed;
 #   2. for every sideplot, a giver says one of its hint words in capitals in a reachable line;
 #   3. every adventure step's keyword appears in capitals, and the person it is with is named, in an earlier rumour,
-#      starter line, chapter summary or earlier step (and the innkeepers' RUMOURS, where rumours are told, is a link);
-#   4. every sideplot's completion pays something: gold, an item, energy, fans, a player, a card, or an offer that opens.
+#      starter line, chapter summary or earlier step; the keyword is also said aloud (a rumour, the starter's line or an
+#      earlier step's line, not only the journal's summary); the innkeepers' RUMOURS, where rumours are told, is a link,
+#      and Orla's JOB shows LEAGUE as a link;
+#   4. every sideplot has a line or a place that completes it, and completing it pays something: gold, an item, energy,
+#      fans, a player, a card, or an offer that opens.
 # Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -25,8 +31,23 @@ def check(ok, what, detail=None):
     if not ok: FAILS.append(what)
     return ok
 
+# how a line names a person: a capitalised word of their name (not a title or a common word, matched as written or
+# in capitals), or a keeper's ground by its own name (not its town). Shared by asserts 1 and 3.
+NAMES = r'''
+  const STOP = new Set(['the', 'and', 'old', 'brother', 'sister', 'captain', 'widow', 'herald', 'steward', 'younger', 'doctor', 'coach',
+    'referee', 'bosun', 'sir', 'fine', 'ring', 'court', 'dusty', 'young', 'little', 'big', 'mother', 'father']);
+  const nameWords = id => {
+    const ch = DB.chars[id]; if (!ch) return [];
+    const ws = String(ch.name || '').split(/[^A-Za-z]+/).filter(w => w.length >= 3 && /^[A-Z]/.test(w) && !STOP.has(w.toLowerCase()));
+    const G = typeof W_GRDS !== 'undefined' && W_GRDS.find(g => 'gk_' + g.id.slice(2) === id);
+    if (G) ws.push(G.name.replace(/^The /, ''));
+    return ws;
+  };
+  const named = (text, id) => nameWords(id).some(w => new RegExp('\\b(' + w + '|' + w.toUpperCase() + ')\\b').test(String(text || '')));
+'''
+
 GRAPH = r'''() => {
-  buildAllMaps();
+  buildAllMaps();''' + NAMES + r'''
   const caps = s => (String(s || '').match(/\b[A-Z]{3,}\b/g) || []);
   const txts = t => [t.t, t.t2, t.needNo].filter(x => typeof x === 'string');
   const greet = ch => typeof ch.greet === 'string' ? ch.greet : '';
@@ -55,30 +76,42 @@ GRAPH = r'''() => {
   // lines seen outside talk: adventure lines (rumours only once an innkeeper's RUMOURS is reachable)
   const outside = [];
   for (const D of W_ADV) {
-    const st = D.starter || {}; outside.push(st.t, st.learn);
-    for (const C of D.chapters) { outside.push(C.sum); for (const s0 of C.steps) { const s = wAdvResolve(s0); outside.push(s.t, s.learn, s.win, s.tNo); } }
+    // [line, who says it]: a step's lines are its person's; summaries and journal notes are nobody's
+    const st = D.starter || {}; outside.push([st.t, st.who], [st.learn]);
+    for (const C of D.chapters) { outside.push([C.sum]); for (const s0 of C.steps) { const s = wAdvResolve(s0); outside.push([s.t, s.who], [s.learn], [s.win, s.who], [s.tNo, s.who]); } }
   }
   const rumourAt = id => typeof W_TAVERN_INNS !== 'undefined' && W_TAVERN_INNS.includes(id);
   // the fixpoint: a topic is reachable by its own chain, or by a capitalised word in any reachable line, sign or item
   const reach = new Set(), via = {};
   for (const id of ids) for (const k of own[id]) { reach.add(id + '.' + k); via[id + '.' + k] = 'own'; }
-  const known = new Map(); // WORD -> where it was seen first
-  const learn = (s, src) => { for (const w of caps(s)) if (!known.has(w)) known.set(w, src); };
-  for (const s of outside) learn(s, 'an adventure');
+  // WORD -> every line it was seen in: { src, npc (who said it), text, sign (where a sign stands) }
+  const known = new Map(), seenAt = new Set();
+  const learn = (s, src, npc, sign) => { for (const w of caps(s)) { const key = w + '|' + src + '|' + s; if (seenAt.has(key)) continue; seenAt.add(key);
+    if (!known.has(w)) known.set(w, []); known.get(w).push({ src, npc, text: s, sign }); } };
+  for (const [s, who] of outside) if (s) learn(s, 'an adventure', who);
+  // a sign is a person's own when it stands in (or over the door of) the building they stand in, or anywhere at a site
+  // with no buildings where they stand
+  const signOf = (sg, id) => { const m = MAPS[sg.map], n = m && (m.npcs || []).find(x => x.id === id); if (!n) return false;
+    if (!m.blds || !m.blds.length) return true;
+    const b = m.blds.find(([x, y, w, h]) => n.x >= x && n.x < x + w && n.y >= y && n.y < y + h);
+    return !!b && sg.x >= b[0] && sg.x < b[0] + b[2] && sg.y >= b[1] && sg.y <= b[1] + b[3]; };
+  // a word in someone else's line reaches a topic only when that line is about them: it names them, or it is their sign
+  const about = (S, id) => S.npc === id || named(S.text, id) || (S.sign && signOf(S.sign, id));
   let rumoursKnown = false, changed = true;
   while (changed) {
     changed = false;
-    for (const id of ids) { const ch = DB.chars[id]; learn(greet(ch), id + ' greeting');
-      for (const k in ch.topics) if (reach.has(id + '.' + k)) { const t = ch.topics[k]; for (const s of txts(t)) learn(s, id + '.' + k);
+    for (const id of ids) { const ch = DB.chars[id]; learn(greet(ch), id + ' greeting', id);
+      for (const k in ch.topics) if (reach.has(id + '.' + k)) { const t = ch.topics[k]; for (const s of txts(t)) learn(s, id + '.' + k, id);
         for (const i in t.give || {}) items.add(i); for (const f of [].concat(t.set || [])) flags.add(f); } }
     for (const m of Object.values(MAPS)) if (open(m)) for (const k in m.meta || {}) { const mt = m.meta[k];
-      if (mt.text) learn(mt.text, 'a sign in ' + m.id);
+      if (mt.text) { const [x, y] = k.split(',').map(Number); learn(mt.text, 'a sign in ' + m.id, null, { map: m.id, x, y }); }
       if (mt.chest && DB.chests[mt.chest]) for (const i in DB.chests[mt.chest].items || {}) items.add(i); }
     for (const i of items) if (DB.items[i]) learn((DB.items[i].use || '') + ' ' + (DB.items[i].desc || ''), 'the item ' + i);
     if (!rumoursKnown && ids.some(id => rumourAt(id) && reach.has(id + '.rumours'))) { rumoursKnown = true; for (const D of W_ADV) for (const r of D.rumours || []) learn(r, 'a rumour'); }
     for (const id of ids) { const ch = DB.chars[id];
       for (const k in ch.topics) { const key = id + '.' + k; if (reach.has(key)) continue;
-        for (const [w, src] of known) if (wFindTopic(ch, w.toLowerCase()) === k) { reach.add(key); via[key] = w + ' from ' + src; changed = true; break; }
+        for (const [w, L] of known) { if (wFindTopic(ch, w.toLowerCase()) !== k) continue; const S = L.find(S => about(S, id));
+          if (S) { reach.add(key); via[key] = w + ' from ' + S.src; changed = true; break; } }
       } }
   }
   // adventure keywords are checked by the adventure assert, not as signposts
@@ -103,6 +136,10 @@ GRAPH = r'''() => {
   }
   out.nTopics = ids.reduce((n, id) => n + Object.keys(DB.chars[id].topics).length, 0);
   out.nWorking = ids.reduce((n, id) => n + Object.values(DB.chars[id].topics).filter(works).length, 0);
+  // the Fixed Game's dockhand sends you to Orla about the LEAGUE: her own JOB line shows it as a link too
+  { const ch = wChar('adv_orla'), job = ch && ch.topics.job ? ch.topics.job.t : ''; out.orla = { job, link: caps(job).includes('LEAGUE') && !!wFindTopic(ch, 'league') }; }
+  // a giver's reason is their own: Old Wenna's jam is not the diver's knees
+  out.wenna = DB.chars.wenna.topics.job.t;
   out.rumoursAt = (typeof W_TAVERN_INNS !== 'undefined' ? W_TAVERN_INNS : []).map(id => ({ id, link: own[id] ? own[id].has('rumours') : false }));
   return out;
 }'''
@@ -110,36 +147,30 @@ GRAPH = r'''() => {
 ADVENTURES = r'''() => {
   const capsIn = t => new Set((String(t || '').match(/\b[A-Z]{3,}\b/g) || []).map(w => w.toLowerCase()));
   const hits = (set, kw) => [...set].some(w => w === kw || wKwHit(kw, w));
-  // how a step's person can be named: a word of their name (not a title), or a keeper's ground
-  const STOP = new Set(['the', 'old', 'and', 'brother', 'sister', 'captain', 'widow', 'herald', 'steward', 'younger', 'doctor']);
-  const nameWords = id => {
-    const ch = DB.chars[id]; if (!ch) return [];
-    const ws = String(ch.name || '').split(/[^A-Za-z.]+/).filter(w => w.length >= 3 && !STOP.has(w.toLowerCase()));
-    const G = typeof W_GRDS !== 'undefined' && W_GRDS.find(g => 'gk_' + g.id.slice(2) === id);
-    if (G) ws.push(...G.name.split(' ').filter(w => w.length >= 4));
-    return ws;
-  };
-  const named = (text, id) => nameWords(id).some(w => new RegExp('\\b' + w.replace('.', '\\.') + '\\b', 'i').test(text));
+''' + NAMES + r'''
   const out = [];
   for (const D of W_ADV) {
-    const seen = new Set(); let said = '';
+    // seen: every line before the step, the journal's summaries and notes too; spoken: only what somebody says
+    const seen = new Set(), spoken = new Set(); let said = '';
     const add = t => { if (!t) return; capsIn(t).forEach(w => seen.add(w)); said += ' ' + t; };
-    (D.rumours || []).forEach(add);
+    const say = t => { add(t); if (t) capsIn(t).forEach(w => spoken.add(w)); };
+    (D.rumours || []).forEach(say);
     const st = D.starter;
-    out.push({ adv: D.id, step: 'starter', who: st.who, kw: st.kw, kwSeen: hits(seen, st.kw), whoNamed: named(said, st.who) });
-    add(st.t); add(st.learn);
+    out.push({ adv: D.id, step: 'starter', who: st.who, kw: st.kw, kwSeen: hits(seen, st.kw), kwSpoken: hits(spoken, st.kw), whoNamed: named(said, st.who) });
+    say(st.t); add(st.learn);
     D.chapters.forEach((C, ci) => {
       add(C.sum);
       const steps = C.steps.map(s => wAdvResolve(s));
       steps.forEach((s, si) => {
         if (s.k === 'visit') return;
-        const local = new Set(seen); let text = said;
+        const local = new Set(seen), loud = new Set(spoken); let text = said;
         const chain = []; let dep = s.after; while (dep != null) { chain.push(dep); dep = steps[dep].after; }
         if (!C.any) for (let j = 0; j < si; j++) chain.push(j);
         for (const j of chain) for (const t of [steps[j].t, steps[j].learn, steps[j].win]) if (t) { capsIn(t).forEach(w => local.add(w)); text += ' ' + t; }
-        out.push({ adv: D.id, step: ci + ':' + si, who: s.who, kw: s.kw, kwSeen: hits(local, s.kw), whoNamed: named(text, s.who) });
+        for (const j of chain) for (const t of [steps[j].t, steps[j].win]) if (t) capsIn(t).forEach(w => loud.add(w));
+        out.push({ adv: D.id, step: ci + ':' + si, who: s.who, kw: s.kw, kwSeen: hits(local, s.kw), kwSpoken: hits(loud, s.kw), whoNamed: named(text, s.who) });
       });
-      steps.forEach(s => [s.t, s.learn, s.win].forEach(add));
+      steps.forEach(s => { say(s.t); say(s.win); add(s.learn); });
     });
   }
   return out;
@@ -200,6 +231,10 @@ async def main():
         print(f"  {g['nTopics']} topics, {g['nWorking']} that do something, {len(g['side'])} sideplots")
         check(not g['unreached'], '1. every working topic is reachable from words the player sees', g['unreached'])
         check(not g['signposts'], '1. every signpost is a link in its own NPC\'s lines', g['signposts'])
+        # the rule looks at who says a word: with JOIN out of Brother Quill's JOB, Tansy's "Say JOIN" (about herself)
+        # must not reach his JOIN
+        mut = await pg.evaluate("(() => { const T = DB.chars.quill.topics.job, was = T.t; T.t = was.replace(/\\s*If you will have me, I will JOIN\\./, ''); try { return { cut: T.t !== was, g: (" + GRAPH + ")() }; } finally { T.t = was; } })()")
+        check(mut['cut'] and 'quill.join' in mut['g']['unreached'], '1. a word in someone else\'s line reaches a topic only when the line is about that person (JOIN out of Quill\'s JOB)', {'cut': mut['cut'], 'unreached': mut['g']['unreached']})
         cut = [s for s in g['side'] if not s['said']]
         check(not cut, '2. every sideplot\'s giver says one of its hint words in capitals', [f"{s['id']} ({'/'.join(s['words'])}; givers {s['givers']})" for s in cut])
         check(all(s['givers'] for s in g['side']), '2. every sideplot has a giver', [s['id'] for s in g['side'] if not s['givers']])
@@ -208,10 +243,13 @@ async def main():
         print(f"  {len(a)} adventure steps with a person")
         check(all(x['link'] for x in g['rumoursAt']), '3. every innkeeper shows RUMOURS as a link', [x['id'] for x in g['rumoursAt'] if not x['link']])
         check(all(x['kwSeen'] for x in a), '3. every adventure step\'s keyword is in capitals before it', [f"{x['adv']} {x['step']} {x['who']}: {x['kw'].upper()}" for x in a if not x['kwSeen']])
+        check(all(x['kwSpoken'] for x in a), '3. every adventure step\'s keyword is said aloud in capitals before it (not only in the journal)', [f"{x['adv']} {x['step']} {x['who']}: {x['kw'].upper()}" for x in a if not x['kwSpoken']])
+        check(g['orla']['link'], '3. Orla Vantage\'s JOB line shows LEAGUE as a link', g['orla'])
+        check('knee' not in g['wenna'].lower(), 'Old Wenna\'s JOB gives her own reason, not the diver\'s knees', g['wenna'])
         check(all(x['whoNamed'] for x in a), '3. every adventure step\'s person is named before it', [f"{x['adv']} {x['step']} {x['who']}" for x in a if not x['whoNamed']])
 
         r = await pg.evaluate(PAYS)
-        check(len(r) == len(g['side']), '4. every sideplot was completed', len(r))
+        check(all(x['how'] != 'nothing completes it' for x in r), '4. every sideplot has a line or a place that completes it', [x['id'] for x in r if x['how'] == 'nothing completes it'])
         check(all(x.get('done') for x in r), '4. completing each sideplot sets its flag', [x for x in r if not x.get('done')])
         check(all(x.get('gained') for x in r if x['id'] not in PENDING), '4. every sideplot pays something', [f"{x['id']} ({x['how']})" for x in r if not x.get('gained') and x['id'] not in PENDING])
         for sid, why in PENDING.items():

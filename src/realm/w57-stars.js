@@ -69,7 +69,7 @@ function wStarsCheck() {
   const S = wStarsAll(), had = JSON.stringify(S);
   WG.starJ = WG.starJ || 'J' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
   for (const id in WG.legBeat || {}) S.legs[WG.starJ + ':' + id] = 1;
-  for (const p of wRoster()) if (p.hatched && DB.rareEggs[p.hatched]) S.eggs[p.hatched] = 1;
+  for (const p of wRoster().concat(WG.wwait || [])) if (p.hatched && DB.rareEggs[p.hatched]) S.eggs[p.hatched] = 1; // waiting at camp counts
   const done = {
     phoenix: (WG.gcupWins || 0) > 0,
     kraken: !!(WG.cupLog && WG.cupLog.rime),

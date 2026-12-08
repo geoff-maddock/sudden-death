@@ -336,9 +336,10 @@ function wSay(id, kw) {
   for (const k in t.giveEn || {}) { WG.energy[k] = (WG.energy[k] || 0) + t.giveEn[k]; wLog('Received ' + t.giveEn[k] + ' ' + DB.elems.names[k] + ' energy.', 'm'); }
   if (t.gold) { RUN.gold += t.gold; wLog('Received ' + t.gold + ' gold.', 'm'); }
   wPayCards(t, 'from ' + ch.name);
-  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit); // a quest companion (w6-party.js)
   if (t.set) { wSetFlag(t.set); wInvalidate('world'); } // a clue can reveal a hidden place on the world map
   if (t.once) { wSetFlag(t.once); const sp = DB.sideplots.find(s => s.id === t.once); if (sp) wLog('Done: ' + sp.title + '.', 'g'); }
+  // a quest companion (w6-party.js), after the flags, so the save their card makes holds the quest done too
+  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit);
   if (t.xp && !WG.xpk[id + ':' + key]) WG.xpk[id + ':' + key] = 1; // dropped: TC paid research data here
   return { text: t.t, act: t.act, key };
 }

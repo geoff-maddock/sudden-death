@@ -4422,7 +4422,7 @@ const EVENTS = [
     text: 'A goblin bookie with a green visor fans a deck of glowing cards across an overturned beer keg. "Pick one, any one. The house always pays out. Mostly."',
     opts: () => [
       { label: 'Draw one card', desc: 'A boon or a bane, at random.', go: () => fate() },
-      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: fateBoth(a.then, b.then) }; } },
+      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(), then = fateBoth(a, b); return { text: a.text + ' ' + b.text, then }; } },
       { label: 'Walk away', desc: '', go: () => ({ text: 'The bookie shrugs and shuffles. "Your loss. Literally, usually."' }) },
     ] },
   { id: 'bowling', t: 'The Ogre’s Bowling Alley', art: { kind: 'ogre', team: { color: '#c94a3a', light: '#ffd9a0', short: 'LNS' }, num: 300 }, acts: [0, 1, 2],
@@ -4519,11 +4519,16 @@ function fate() {
     default: { const ok = gainTonic(pick(Object.keys(TONICS))); return { text: ok ? 'The Fool: a free tonic.' : 'The Fool: a free tonic, but your belt is full.' }; }
   }
 }
-// two draws can both carry a reward: keep both, one after the other on the event panel (a second trophy that came up
-// the same as the first is drawn again, since a trophy can only be held once)
+// two draws can both carry a reward: keep both, one after the other on the event panel. A trophy can only be held
+// once, so a second Key that came up the same as the first takes another trophy, or gold when none is left.
 function fateBoth(a, b) {
-  if (a && b && a.relic && b.relic === a.relic) for (let i = 0; i < 8 && b.relic === a.relic; i++) b.relic = randomRelic();
-  const L = [a, b].filter(Boolean);
+  const A = a.then, B = b.then;
+  if (A && B && A.relic && B.relic === A.relic) {
+    const others = relicPool().filter(k => k !== A.relic);
+    if (others.length) B.relic = pick(others);
+    else { const g = gainGold(80); b.text = `The Key: no other trophy left, so +${g} gold.`; b.then = null; }
+  }
+  const L = [a.then, b.then].filter(Boolean);
   return L.length > 1 ? L : L[0];
 }
 function pickEvent() {
@@ -7731,7 +7736,7 @@ DB.chars={
  moss_reg:regTalk('Tally Brann',{coat:'#3a7f45',acc:'clip'},'moss','Mosswold Arena. Wipe your feet, the sand is new.'),
  moss_shop:shopTalk('Fenn Greengage',{coat:'#5dbb63',acc:'basket'},'moss','Berries are fresh. The grain is dry. Both are rarer than you think.'),
  moss_inn:innTalk('Ma Hollow',{coat:'#7a5a32',acc:'apron'},12,'The Hollow Log. It is an actual log. Mind your head.'),
- wenna:{name:'Old Wenna',look:{coat:'#4a6a4a',acc:'basket',hair:'#e8e0f0'},greet:'Shut the door, you are letting the damp out.',topics:{job:{t:'Forager, sixty years. I know every bush and every NEST between here and the fen. The winter jam wants BERRIES, and my knees do not want the walk.'},nest:{t:'Wild nests fill again in a few days, and whatever lives in them does not like visitors. The ELDER keeps the biggest one.',xp:10},elder:{t:'West of here, near the coast, there is a grove with bone totems round a great nest. The Elder of the Grove has never lost a game on its own ground. Beat it there and the whole wood will know your name.',xp:15},
+ wenna:{name:'Old Wenna',look:{coat:'#4a6a4a',acc:'basket',hair:'#e8e0f0'},greet:'Shut the door, you are letting the damp out.',topics:{job:{t:'Forager, sixty years. I know every bush and every NEST between here and the fen. The winter jam wants BERRIES, and I am too busy jarring to go picking.'},nest:{t:'Wild nests fill again in a few days, and whatever lives in them does not like visitors. The ELDER keeps the biggest one.',xp:10},elder:{t:'West of here, near the coast, there is a grove with bone totems round a great nest. The Elder of the Grove has never lost a game on its own ground. Beat it there and the whole wood will know your name.',xp:15},
   berries:{t:'Three mossberries for the winter jam and I will tell your enchanter where the good sap runs. Here: bloom energy, bottled.',take:{mossberry:3},giveEn:{bloom:6},once:'q_wenna',xp:15,t2:'The jam set nicely.',needNo:'Three mossberries. The bushes are not far.'}}},
  moss_kid:{name:'Button',look:{coat:'#e0457b',hair:'#f2c14e'},greet:'Is that a real team? Are you famous? Can I hold the ball?',topics:{job:{t:'I am nine. My job is looking for GLOOMCAPS.'},gloomcaps:{t:'They live in the woods and the fen. They are slow, so you can watch them easy, but if you get their spores on you, you sneeze for a week. My mum says they win by waiting. If you ever win a cup, come and SHOW me.',xp:10},show:{t:'A real cup! Here, I saved up. Take it. Buy your team a hat.',need:'cups1',needNo:'You have not won one yet. The arena is just there.',gold:30,once:'q_button',xp:20,t2:'I still think about it.'}}}, // dropped: needSp gloomcap and give mutagen; now needs a cup
  salt_reg:regTalk('Osric Tide',{coat:'#235c9c',acc:'clip'},'salt','Brinefen Arena. The floor drains toward the middle. Do not ask why.'),
@@ -8349,9 +8354,10 @@ function wSay(id, kw) {
   for (const k in t.giveEn || {}) { WG.energy[k] = (WG.energy[k] || 0) + t.giveEn[k]; wLog('Received ' + t.giveEn[k] + ' ' + DB.elems.names[k] + ' energy.', 'm'); }
   if (t.gold) { RUN.gold += t.gold; wLog('Received ' + t.gold + ' gold.', 'm'); }
   wPayCards(t, 'from ' + ch.name);
-  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit); // a quest companion (w6-party.js)
   if (t.set) { wSetFlag(t.set); wInvalidate('world'); } // a clue can reveal a hidden place on the world map
   if (t.once) { wSetFlag(t.once); const sp = DB.sideplots.find(s => s.id === t.once); if (sp) wLog('Done: ' + sp.title + '.', 'g'); }
+  // a quest companion (w6-party.js), after the flags, so the save their card makes holds the quest done too
+  if (t.recruit && typeof wRecruitTopic === 'function') wRecruitTopic(t.recruit);
   if (t.xp && !WG.xpk[id + ':' + key]) WG.xpk[id + ':' + key] = 1; // dropped: TC paid research data here
   return { text: t.t, act: t.act, key };
 }
@@ -10044,7 +10050,10 @@ function wShowCardOffer() {
    WG.rivals   { companyId: SD club id }: the four rival slots (TC's companies) play as these SD clubs (never yours). Phase 6 uses it.
    WG.tavern   { townId: { week, list: [player + fee] } }: free agents, new every week.
    WG.wprompts [{ t: 'level', pid, lvl } | { t: 'recruit', p }]: things to show the player once the world is free.
-   WG.wwait    quest companions and hatched prospects who could not join a full roster; they wait at camp.
+   WG.wwait    quest companions and hatched prospects who could not join a full roster; they wait at camp. One goes
+               on the list before their card shows (wShowRecruit), so a reload with the card open keeps them.
+
+   Wraps wSay (wW6Say): Halvard's CALL once the bell's answer (rq_aur2) has come.
 
    Cards belong to players. RUN.deck is the whole collection while you are in the world. A card with `wp` (a player
    id) belongs to that player and only plays when they start; a card without one (league cards, and kind cards
@@ -10333,6 +10342,11 @@ function wPromptLab(P) {
 function wSigCard(kind) { return SIG[kind] ? cardHTML({ uid: 'wsig' + kind, id: SIG[kind] }, { flav: false }) : ''; }
 /* the recruit card: portrait, kind, signature card. how: 'postgame' | 'quest' */
 function wShowRecruit(p, how, done) {
+  // a quest companion or a hatched prospect is put at camp before the card shows, so closing the tab with it open
+  // leaves them waiting there; signing takes them off the list
+  const keep = how === 'quest' || how === 'hatched';
+  if (keep && !WG.wwait.includes(p)) { WG.wwait.push(p); wSave(); }
+  const unwait = () => { if (keep) { WG.wwait = WG.wwait.filter(x => x !== p); wSave(); } };
   const lede = how === 'quest' ? `${esc(p.n)} the ${esc(wKindName(p.kind))} wants to come with you.`
     : how === 'hatched' ? `${esc(p.n)} the ${esc(wKindName(p.kind))}, fresh out of Pell's incubator, wants to come with you.`
     : `${esc(p.n)}, a ${esc(wKindName(p.kind))} from the team you just beat, asks to join.`;
@@ -10347,12 +10361,12 @@ function wShowRecruit(p, how, done) {
     <div class="row"><button class="btn" id="wSign">Sign ${esc(p.n)}</button><button class="ghost" id="wPass">No thanks</button></div>`,
     () => { if (!chose) { chose = true; wPassRecruit(p, how); done && done(false); } });
   $('wSign').focus();
-  $('wSign').onclick = () => { chose = true; close(); wRecruit(p, p.from || how, ok => { if (!ok) wPassRecruit(p, how); wDrain(); done && done(ok); }); wDrain(); };
+  $('wSign').onclick = () => { chose = true; close(); wRecruit(p, p.from || how, ok => { if (ok) unwait(); else wPassRecruit(p, how); wDrain(); done && done(ok); }); wDrain(); };
   $('wPass').onclick = () => close();
 }
 function wPassRecruit(p, how) {
   // a quest companion or a hatched prospect is one of a kind: they wait at camp rather than go home
-  if (how === 'quest' || how === 'hatched') { if (!WG.wwait.some(x => x.n === p.n)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
+  if (how === 'quest' || how === 'hatched') { if (!WG.wwait.includes(p)) WG.wwait.push(p); wLog(`${p.n} will wait for you at camp, in case a place opens up.`, 'd'); }
   else wLog(`${p.n} shrugs and heads home.`, 'd');
   wSave();
 }
@@ -10387,12 +10401,19 @@ for (const k in W_QUEST_MATES) {
 /* the bell's answer (rq_aur2): struck after dark with Halvard's rod, the first bell calls down one of the Aurora
    Matriarch's young, who joins at the team's level (w5-bridge.js's bell calls wBellMate when it sets the flag) */
 const W_BELL_MATE = { kind: 'wraith', n: 'Vela', flav: 'One of the Aurora Matriarch\'s young, called down by the first bell. Trails light. Plays like weather.',
-  t: 'Something comes down the note like a falling lamp: a young wraith trailing green light, the Matriarch\'s own. She lands in the snow by the bell and will not leave your side. Her name, as near as anyone can say it, is Vela.' };
+  t: 'Something comes down the note like a falling lamp: a young wraith trailing green light, the Matriarch\'s own. She settles under the bell, folds her light around her, and looks at you as if she has picked her team. Her name, as near as anyone can say it, is Vela.' };
 function wBellMate() {
   wLog(W_BELL_MATE.t, 'g');
   wRecruitTopic({ kind: W_BELL_MATE.kind, n: W_BELL_MATE.n, flav: W_BELL_MATE.flav, lvl: typeof wStarLvl === 'function' ? wStarLvl() : 1 });
 }
 { const sp = DB.sideplots.find(s => s.id === 'rq_aur2'); if (sp) sp.pay = `${W_BELL_MATE.n} joins the team (a ${wKindName(W_BELL_MATE.kind)} at the team's level).`; }
+// once she has come, Halvard's CALL line says so rather than sending you back to the bell
+const wW6Say = wSay;
+wSay = function (id, kw) {
+  const r = wW6Say.apply(this, arguments);
+  if (id === 'halvard' && r && r.key === 'call' && WG && wFlag('rq_aur2')) r.text = `The bell has done what it was cast to do. ${W_BELL_MATE.n} came down to you. Look after her.`;
+  return r;
+};
 function wRecruitTopic(spec) {
   const p = wMakePlayer(spec, 'quest');
   if (LAB) { wRecruit(p, 'quest'); return; }
@@ -58806,7 +58827,7 @@ W_FROM.hatched = 'hatched at Pell\'s';
 // a name nobody else has: two halves, from the place and the hatch
 const W_HATCH_NAMES = { a: ['Ash', 'Brine', 'Dusk', 'Ember', 'Frost', 'Gale', 'Moss', 'Rime', 'Shale', 'Vault', 'Wick', 'Cinder', 'Tide', 'Hollow'], b: ['kit', 'ling', 'wick', 'fell', 'spark', 'shade', 'fang', 'mote', 'brand', 'drift', 'tail', 'crest'] };
 function wHatchName() {
-  const taken = new Set(wRoster().map(p => p.n));
+  const taken = new Set(wRoster().concat(WG.wwait || []).map(p => p.n)); // the camp's waiting list too
   for (let i = 0; i < 50; i++) { const n = pick(W_HATCH_NAMES.a) + pick(W_HATCH_NAMES.b); if (!taken.has(n)) return n; }
   return 'Hatchling ' + WG.pid;
 }
@@ -62076,7 +62097,7 @@ function wStarsCheck() {
   const S = wStarsAll(), had = JSON.stringify(S);
   WG.starJ = WG.starJ || 'J' + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
   for (const id in WG.legBeat || {}) S.legs[WG.starJ + ':' + id] = 1;
-  for (const p of wRoster()) if (p.hatched && DB.rareEggs[p.hatched]) S.eggs[p.hatched] = 1;
+  for (const p of wRoster().concat(WG.wwait || [])) if (p.hatched && DB.rareEggs[p.hatched]) S.eggs[p.hatched] = 1; // waiting at camp counts
   const done = {
     phoenix: (WG.gcupWins || 0) > 0,
     kraken: !!(WG.cupLog && WG.cupLog.rime),
@@ -63492,7 +63513,7 @@ W_ADV.push({
   rumours: ['Captain Marrowbone in Saltmere swears the Marigold\'s CREW lived. Nobody believes him. Bring him the ship\'s log and ask.',
     'There is a troll on the Saltmere quay who will not talk about a ship called the Marigold. Marrowbone knows about the CREW.'],
   starter: { who: 'marrowbone', kw: 'crew', need: ['q_shiplog'], learn: 'The Marigold\'s log lists five who swam: Bosun Gale for the Saltmere quay, Kestrel Ashby for Cinderhold, Liss Varo for the Rimewatch abbey, and Horne for Mossgate. Pip Tarrow: Dusty Rowe, who coached them, would know.',
-    t: 'The last page of the log. Five names, and where each swam for. Gale, for the Saltmere quay. Kestrel Ashby, for Cinderhold. Liss Varo, for the abbey at Rimewatch. Horne, for Mossgate. And Pip Tarrow. Dusty Rowe coached them; ask him about Pip. Ask each of the others about the MARIGOLD.' },
+    t: 'The last page of the log. Five names, and where each swam for. Gale, for the Saltmere quay. Kestrel Ashby, for Cinderhold. Liss Varo, for the abbey at Rimewatch. Horne, for Mossgate. And Pip Tarrow. Dusty Rowe coached them; ask him about PIP. Ask each of the others about the MARIGOLD.' },
   chapters: [
     { t: 'Four who swam, one who didn\'t', sum: 'Find the crew: Bosun Gale in Saltmere, Kestrel Ashby in Cinderhold, Liss Varo in Rimewatch and Coach Horne in Mossgate (ask each about the MARIGOLD), and ask Dusty Rowe in Graftonbury about PIP.', pay: { gold: 80, fans: 20 }, any: true, steps: [
       { k: 'talk', who: 'adv_gale', kw: 'marigold', t: 'Marrowbone sent you. Course he did. I will come back for one game with the old crew, if you show me you can play mine first. BASEBALL. Nine innings.', learn: 'Bosun Gale will come back if you beat him at BASEBALL.' },
@@ -63619,25 +63640,25 @@ W_ADV.push({
   chapters: [
     { t: 'Long odds', sum: 'Marco Fine at the Crown wants you to play the club they\'re paying, and watch how they lose.', pay: { gold: 40 }, steps: [
       { k: 'match', who: 'bookie', kw: 'watch', engine: 'card', tier: 2, club: '@fixclubid', t: '"@fixclub. Even money. Go and win it, and watch them."',
-        win: 'You win. Too easily: their keeper stepped aside on the last play. Marco writes something in a small black book.', lose: 'They beat you fair and square, for once. Marco sighs. "Again. I need to see them throw it."',
+        win: 'You win. Too easily: their keeper stepped aside on the last play. Marco writes something in a small black book. "Three places to look. The keeper at the Graftonbury Ballpark kept a MARKED ball. The Saltmere docks, after dark. And Dunmore, the old referee in Rimewatch: ask him about his CALLS."', lose: 'They beat you fair and square, for once. Marco sighs. "Again. I need to see them throw it."',
         learn: 'The club they\'re paying threw the game against you. Somebody is paying them to lose.' }] },
-    { t: 'Three clues and a name', sum: 'Marco says to look in three places: the Graftonbury Ballpark (a MARKED ball), the Saltmere docks after dark, and a retired referee in Rimewatch (his CALLS). Whoever the docks point to, ask them about the LEAGUE.', pay: { gold: 60 }, any: true, steps: [
+    { t: 'Three clues and a name', sum: 'Marco says to look in three places: the Graftonbury Ballpark (a MARKED ball), the Saltmere docks after dark, and Referee Dunmore, retired, in Rimewatch (his CALLS). Whoever the docks point to, ask them about the LEAGUE.', pay: { gold: 60 }, any: true, steps: [
       { k: 'talk', who: 'gk_ballpark', kw: 'marked', t: 'Marked balls, yes. Scuffed so they dip late. I kept one. Beat my side at baseball, and you can have it: ask for a DIAMOND game.', learn: 'The Graftonbury Ballpark keeper kept a marked ball. Beat the keeper\'s side at baseball for it (a DIAMOND game).' },
       { k: 'match', who: 'gk_ballpark', kw: 'diamond', after: 0, engine: 'ball', tier: 2, club: 'local', give: { fx_ball: 1 }, t: 'Nine innings. The keeper is pitching.',
         win: 'The keeper hands you a scuffed ball. "Stamped by the supplier. Look who pays the supplier."', lose: '"Not today. Come back."' },
       { k: 'visit', loc: 'saltmere', need: { night: true }, give: { fx_ledger: 1 }, tNo: 'The docks are busy by day. Whatever is hidden here, you would want to look after dark.',
-        t: 'On the dock after dark, a crate in @fixclub colours. Under it, a torn ledger page: payments, a week before each loss. Signed O.V. A dockhand shrugs: "O.V.? The crates come from Graftonbury. Orla Vantage ships a lot of them. Ask her about the LEAGUE and watch her smile."', learn: 'A ledger page from the Saltmere docks: payments to the club they\'re paying, signed O.V. The crates come from Orla Vantage, a backer in Graftonbury.' },
+        t: 'On the dock after dark, a crate in @fixclub colours. Under it, a torn ledger page: payments, a week before each loss. Signed O.V. A dockhand shrugs: "O.V.? The crates come from Graftonbury. Orla Vantage ships a lot of them. Ask her about the LEAGUE."', learn: 'A ledger page from the Saltmere docks: payments to the club they\'re paying, signed O.V. A dockhand says Orla Vantage, a backer in Graftonbury, ships a lot of crates.' },
       { k: 'talk', who: 'adv_orla', kw: 'league', after: 2, t: 'Orla Vantage. I back winners. ... A ledger? How dreadful. I sign everything O.V., of course, but so do a great many people.', learn: 'Orla Vantage, a club backer in Graftonbury, signs everything O.V.' },
       { k: 'talk', who: 'adv_ref', kw: 'calls', t: 'Fine. I called some games the way I was paid to call them. I will say it to the League, but only to a team that has won with my calls going against it. CROOKED calls. Ask me for that game.', learn: 'Referee Dunmore will testify, if you win a game with his CROOKED calls against you.' },
       { k: 'match', who: 'adv_ref', kw: 'crooked', after: 4, engine: 'card', tier: 2, rules: 'crooked', t: 'Dunmore blows the whistle and points the wrong way, twice, before the first play.',
-        win: 'Dunmore puts the whistle away. "You won through all that. All right. The money came through a backer. O.V."', lose: '"Told you. You cannot beat the calls." Ask him again when you are ready.',
+        win: 'Dunmore puts the whistle away. "You won through all that. All right. The money came through a backer. O.V. When you have the rest, take it to Imelda Foss at the League office and tell her about the FIXING."', lose: '"Told you. You cannot beat the calls." Ask him again when you are ready.',
         learn: 'Referee Dunmore will tell the League the money came from a backer who signs as O.V.' }] },
     { t: 'The accusation', sum: 'Take the evidence to Imelda Foss at the League office in Graftonbury, tell her about the FIXING, and name the fixer. You get one go.', steps: [
       { k: 'talk', who: 'clerk', kw: 'fixing', take: { fx_ball: 1, fx_ledger: 1 }, tNo: 'Bring me evidence: the marked ball and the ledger page. Words are cheap in this office.',
         t: 'A marked ball, a ledger, and a referee who will talk. That is enough to put before the League. I will write it up and send it to Herald Pim at the Crown. Tell me who to name: ACCUSE whoever you think it is. You get one go, and the League does not forgive a wrong name.', learn: 'Imelda Foss will put your accusation before the League. One go.' },
       { k: 'choice', who: 'clerk', kw: 'accuse', after: 0, pinnacle: true, q: 'Who has been fixing games?', right: 1,
         opts: ['Marco Fine, the bookie', 'Orla Vantage, the backer', 'Herald Pim', 'Referee Dunmore'],
-        win: 'Orla Vantage goes white. The League bans her from every ground in the realm, and her money with her.', lose: 'The League clears the one you named. By the time anyone thinks of the backer, she has left on the night coach.' }] },
+        win: 'Orla Vantage goes white. The League bans her from every ground in the realm, and her money with her. Herald Pim sends word from the Crown: the club she paid want a grudge FINAL.', lose: 'The League clears the one you named. By the time anyone thinks of the backer, she has left on the night coach.' }] },
     { t: 'The grudge final', sum: 'The club they were paying want it settled: a grudge final at full strength. Ask Herald Pim for the FINAL.', steps: [
       { k: 'match', who: 'herald', kw: 'final', engine: '@fixengine', club: '@fixclubid', tier: 3,
         t: '@fixclub want it settled, at full strength, at @fixgame. "No more favours," says their captain. "Just the game."',

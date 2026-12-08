@@ -4,12 +4,12 @@ Milestones from development, newest first. The game was built in claude.ai and p
 
 ## Quests and story (the Realm, issue #129)
 - **Quests nobody could start can be started:** Old Wenna's BERRIES, Ysolde Wrack's KELP, Tull Brandt's PEPPERS, Ash Peregrine's SURVEY and Sister Ilka's MINT are said aloud now; Herald Pim mentions his LETTER; Grit Halloway names the Deep SEAM (and Ember Annie sends you to him), so the Glass Heart, Annie's cellar, the Cindermane egg and the Seam Wyrm are reachable again.
-- **The Fixed Game:** the docks name Orla Vantage and point you to her about the LEAGUE, and the accusation chapter says to tell Foss about the FIXING.
+- **The Fixed Game:** a dockhand points you to Orla Vantage about the LEAGUE; Marco names the three places to look (a MARKED ball, the docks, Referee Dunmore's CALLS), Dunmore says to tell Foss about the FIXING, and Foss's verdict sends you to Herald Pim for the FINAL, all said aloud rather than only in the journal. The Marigold's captain says PIP aloud too.
 - **Easier to find:** Halvard's BELL, Ingrith's MAP, Hermit Oak's ELDER and the innkeepers' RUMOURS are links now.
 - **A check** (`test/realm_talk_reach.py`) that every quest, sideplot and adventure step can be started from words the player sees.
 - **The bell's answer pays:** striking the Frozen Chapel bell after dark brings down Vela, one of the Aurora Matriarch's young, who joins at the team's level (or waits at camp).
-- **A hatched prospect is never lost:** turned down on a full roster, they wait at camp like a quest recruit.
-- **Sudden Death's events give what they say:** the Deck of Many Fates' double draw keeps both rewards (a rare pick and a trophy, or two of either), and Run cuts always sends two basics home.
+- **A hatched prospect is never lost:** turned down on a full roster, they wait at camp like a quest recruit. A quest recruit or prospect whose card is open is already at camp, so closing the tab doesn't lose them, and one waiting at camp counts for the Hydra's feat.
+- **Sudden Death's events give what they say:** the Deck of Many Fates' double draw keeps both rewards (a rare pick and a trophy, or two different trophies, or gold for the second when only one trophy is left), and Run cuts always sends two basics home.
 - **Engine games count:** a win on any of the ten engines (a fixture, a cup game, a game at a ground) meets notice-board contracts in its sport, including "beat Apex Athletic" at the Charter Court, and counts for players' "win N matches" quests.
 - **The GAME card at an engine ground** says its squad warning is about the Friendly and the Challenge, so it no longer contradicts a playable league fixture.
 - **The home-ground sale** says the Ballpark hosts no league fixtures.

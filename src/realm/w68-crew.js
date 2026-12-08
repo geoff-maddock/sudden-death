@@ -61,7 +61,7 @@ W_ADV.push({
   rumours: ['Captain Marrowbone in Saltmere swears the Marigold\'s CREW lived. Nobody believes him. Bring him the ship\'s log and ask.',
     'There is a troll on the Saltmere quay who will not talk about a ship called the Marigold. Marrowbone knows about the CREW.'],
   starter: { who: 'marrowbone', kw: 'crew', need: ['q_shiplog'], learn: 'The Marigold\'s log lists five who swam: Bosun Gale for the Saltmere quay, Kestrel Ashby for Cinderhold, Liss Varo for the Rimewatch abbey, and Horne for Mossgate. Pip Tarrow: Dusty Rowe, who coached them, would know.',
-    t: 'The last page of the log. Five names, and where each swam for. Gale, for the Saltmere quay. Kestrel Ashby, for Cinderhold. Liss Varo, for the abbey at Rimewatch. Horne, for Mossgate. And Pip Tarrow. Dusty Rowe coached them; ask him about Pip. Ask each of the others about the MARIGOLD.' },
+    t: 'The last page of the log. Five names, and where each swam for. Gale, for the Saltmere quay. Kestrel Ashby, for Cinderhold. Liss Varo, for the abbey at Rimewatch. Horne, for Mossgate. And Pip Tarrow. Dusty Rowe coached them; ask him about PIP. Ask each of the others about the MARIGOLD.' },
   chapters: [
     { t: 'Four who swam, one who didn\'t', sum: 'Find the crew: Bosun Gale in Saltmere, Kestrel Ashby in Cinderhold, Liss Varo in Rimewatch and Coach Horne in Mossgate (ask each about the MARIGOLD), and ask Dusty Rowe in Graftonbury about PIP.', pay: { gold: 80, fans: 20 }, any: true, steps: [
       { k: 'talk', who: 'adv_gale', kw: 'marigold', t: 'Marrowbone sent you. Course he did. I will come back for one game with the old crew, if you show me you can play mine first. BASEBALL. Nine innings.', learn: 'Bosun Gale will come back if you beat him at BASEBALL.' },

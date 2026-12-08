@@ -3,6 +3,7 @@
 #     trophy) both are kept, in the outcome, on the event panel (one after the other) and through "Back to the map";
 #   - Open Tryouts, "Run cuts": the option is offered when two basics are in the deck, and it removes two basics,
 #     plain ones first, even when some are upgraded.
+#   - (review 1) The Key twice with only one trophy left in the pool: that trophy once, and gold for the second.
 # The draws are forced by stubbing fate(): its first R() draw picks the face, ri(1, 9). Asserts; exits nonzero on failure.
 import asyncio, json, sys, os, subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -54,6 +55,13 @@ async def main():
         check(kinds(ss['list']) == ['cards', 'cards'], 'The Star twice: two rare picks are kept', ss)
         one = await pg.evaluate(DRAW, [2, 1])
         check(kinds(one['list']) == ['cards'], 'one reward and one plain draw: the one reward', one)
+        # one trophy left in the pool: the second Key gives gold, not the same trophy twice
+        last = await pg.evaluate("""(() => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; RUN.gold = 100;
+          const pool = relicPool(); RUN.relics.push(...pool.slice(1)); const g0 = RUN.gold; __force([3, 3]);
+          try { const r = EVENTS.find(e => e.id === 'deck').opts()[1].go(); const L = [].concat(r.then || []);
+            return { left: relicPool(), relics: L.map(t => t.relic), gold: RUN.gold - g0, text: r.text }; } finally { __unforce(); } })()""")
+        check(last['relics'] == last['left'] and last['gold'] > 0 and 'gold' in last['text'],
+              'The Key twice with one trophy left: that trophy once, and gold for the second', last)
         bad = await pg.evaluate("""(() => { const out = []; for (let t = 0; t < 400; t++) { newRun('ironmaw', [0, 1, 2]); const r = EVENTS.find(e => e.id === 'deck').opts()[1].go();
           for (const T of [].concat(r.then || [])) { if (T.cards && !T.cards.every(c => CARDS[c.id])) out.push(JSON.stringify(T)); if ('relic' in T && !RELICS[T.relic]) out.push(JSON.stringify(T)); } } return out; })()""")
         check(not bad, 'every reward the deck gives exists (400 random double draws)', bad[:5])

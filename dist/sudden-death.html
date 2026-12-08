@@ -3753,7 +3753,7 @@ const EVENTS = [
     text: 'A goblin bookie with a green visor fans a deck of glowing cards across an overturned beer keg. "Pick one, any one. The house always pays out. Mostly."',
     opts: () => [
       { label: 'Draw one card', desc: 'A boon or a bane, at random.', go: () => fate() },
-      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(); return { text: a.text + ' ' + b.text, then: fateBoth(a.then, b.then) }; } },
+      { label: 'Draw two cards', desc: 'Twice the fate. Twice the fun.', go: () => { const a = fate(), b = fate(), then = fateBoth(a, b); return { text: a.text + ' ' + b.text, then }; } },
       { label: 'Walk away', desc: '', go: () => ({ text: 'The bookie shrugs and shuffles. "Your loss. Literally, usually."' }) },
     ] },
   { id: 'bowling', t: 'The Ogre’s Bowling Alley', art: { kind: 'ogre', team: { color: '#c94a3a', light: '#ffd9a0', short: 'LNS' }, num: 300 }, acts: [0, 1, 2],
@@ -3850,11 +3850,16 @@ function fate() {
     default: { const ok = gainTonic(pick(Object.keys(TONICS))); return { text: ok ? 'The Fool: a free tonic.' : 'The Fool: a free tonic, but your belt is full.' }; }
   }
 }
-// two draws can both carry a reward: keep both, one after the other on the event panel (a second trophy that came up
-// the same as the first is drawn again, since a trophy can only be held once)
+// two draws can both carry a reward: keep both, one after the other on the event panel. A trophy can only be held
+// once, so a second Key that came up the same as the first takes another trophy, or gold when none is left.
 function fateBoth(a, b) {
-  if (a && b && a.relic && b.relic === a.relic) for (let i = 0; i < 8 && b.relic === a.relic; i++) b.relic = randomRelic();
-  const L = [a, b].filter(Boolean);
+  const A = a.then, B = b.then;
+  if (A && B && A.relic && B.relic === A.relic) {
+    const others = relicPool().filter(k => k !== A.relic);
+    if (others.length) B.relic = pick(others);
+    else { const g = gainGold(80); b.text = `The Key: no other trophy left, so +${g} gold.`; b.then = null; }
+  }
+  const L = [a.then, b.then].filter(Boolean);
   return L.length > 1 ? L : L[0];
 }
 function pickEvent() {
