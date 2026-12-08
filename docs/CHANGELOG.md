@@ -7,6 +7,7 @@ Milestones from development, newest first. The game was built in claude.ai and p
 - **A keeper's own offer stays in reach during a story step on the same word.** While the Fixed Game's baseball game is on, the Ballpark keeper's DIAMOND opens the story's card with the Diamond Cup offered beneath it; Ma Gristle's BOUT does the same with her bout during the Lost Charter.
 - **Story ball games say three innings,** as a Realm ball game is (the Fixed Game and Bosun Gale said nine).
 - **The realm daily counts the same in the card game and on an engine:** in the region where you play it, for the day's club (the card game's daily now meets "beat <club>" contracts), and never as a game at a ground (an engine daily in a ground's town no longer meets that ground's contract).
+- **CI on five shards,** split by fresh times from recent runs, about 9 minutes each.
 
 ## Quests and story (the Realm, issue #129)
 - **Quests nobody could start can be started:** Old Wenna's BERRIES, Ysolde Wrack's KELP, Tull Brandt's PEPPERS, Ash Peregrine's SURVEY and Sister Ilka's MINT are said aloud now; Herald Pim mentions his LETTER; Grit Halloway names the Deep SEAM (and Ember Annie sends you to him), so the Glass Heart, Annie's cellar, the Cindermane egg and the Seam Wyrm are reachable again.
