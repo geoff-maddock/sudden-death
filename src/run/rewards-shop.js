@@ -75,7 +75,7 @@ function logGame(fell) {
   const g = { act: RUN.act, floor: RUN.floor, type: B.type, sport: B.sport, us: S.us, them: S.them, turns: B.turn, hl: S.hl.slice(), foes: foes.slice(0, 3),
     opp: (B.enemies[0] && B.enemies[0].team && B.enemies[0].team.short) || 'OPP', fell: !!fell, won: !fell && !!S.win, ps: JSON.parse(JSON.stringify(B.ps || {})) };
   const mvp = mvpOf(g.ps); if (mvp) g.mvp = mvp;
-  if (B.sport === 'golf') { g.strokes = B.turn - S.free; g.par = parFor(); }
+  if (B.sport === 'golf') { g.strokes = golfStrokes(); g.par = parFor(); }
   if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; }
   if (B.sport === 'bowling') g.strike = !!B.strike;
   if (B.enemies.some(e => e.id === 'baron')) g.q = 1;

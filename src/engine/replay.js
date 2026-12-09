@@ -27,6 +27,7 @@ function recState() {
     pet: B.pet ? { kind: B.pet.kind, spooked: !!B.pet.spooked } : null, foePet: B.foePet ? { kind: B.foePet.kind } : null,
     enemies: B.enemies.map(e => ({ uid: e.uid, id: e.id, kind: e.kind, hp: e.hp, max: e.max, block: e.block, dead: !!e.dead, fled: !!e.fled, st: st(e),
       team: e.team || null, num: e.num || 0, shade: e.shade || 0, disguised: e.disguised || 0, sp: e.sp || null, intent: e.intent || null, hist: (e.hist || []).slice(-1), phase: e.phase || 0, pocket: (e.pocket || []).length })),
+    hits: B.sport === 'baseball' && B.hits ? Object.assign({}, B.hits) : undefined, // (baseball's hit pips)
     engulfed: (B.engulfed || []).length, // (cards the cube holds: the replay draws only how many)
     sc: { us: S.us, them: S.them, bases: (S.bases || []).slice(), outs: S.outs, goals: S.goals, pts: S.pts, td: S.td, lances: S.lances, stones: S.stones,
       free: S.free, rounds: (S.rounds || []).slice(), rd: (S.rd || []).slice(), passes: S.passes || 0, tier: S.tier || 0, basket: !!S.basket } };

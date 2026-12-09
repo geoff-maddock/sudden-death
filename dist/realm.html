@@ -3350,6 +3350,8 @@ const SPORT_UNIT = { baseball: 1, football: 3, hockey: 1, basketball: 2, joustin
 const HIT_NAME = ['Out', 'Single', 'Double', 'Triple', 'Home run'];
 const hitBases = dmg => dmg <= 0 ? 0 : dmg < 10 ? 1 : dmg < 18 ? 2 : dmg < 25 ? 3 : 4;
 const PAR = 4;
+// the strokes a golf hole counts: free strokes never take it below one (the highlight, the play of the game and the season log)
+const golfStrokes = () => Math.max(1, B.turn - B.sc.free);
 const parFor = () => 1 + (B.nStart || 1) + (B.type === 'elite' ? 2 : 0) + (B.type === 'boss' ? 5 : 0);
 const HL_NAME = { walkoff: 'Walk-off', grandslam: 'Grand slam', tdfinish: 'Game-winning touchdown', twotd: 'Two touchdowns', hattrick: 'Hat trick', shutout: 'Shutout', buzzer: 'Buzzer beater', thirty: 'Thirty-point night', eagle: 'Eagle', strike: 'Strike', unhorsed: 'Unhorsed', button: 'Three in the house', ko: 'Knockout', golazo: 'Golazo', cleansheet: 'Clean sheet', brickwall: 'Brick wall' };
 function sportInit() { B.sc = { us: 0, them: 0, bases: [0, 0, 0], outs: 0, goals: 0, pts: 0, td: 0, lances: 0, stones: 0, free: 0, rounds: [0, 0], rd: [0, 0], hl: [], win: false, done: false, passes: 0, saves: 0 }; B.yards = 20; }
@@ -3561,7 +3563,7 @@ function sportFinal() {
   if (scored()) win = S.us > S.them;
   if (B.sport === 'hockey' && S.them === 0 && S.goals > 0) addHL('shutout');
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
-  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - Math.max(1, strokes)); /* (free strokes can't make a hole better than one stroke) */ if (strokes <= parFor() - 2) addHL('eagle'); }
+  if (B.sport === 'golf') { const strokes = golfStrokes(); win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
   if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
@@ -3684,6 +3686,7 @@ function recState() {
     pet: B.pet ? { kind: B.pet.kind, spooked: !!B.pet.spooked } : null, foePet: B.foePet ? { kind: B.foePet.kind } : null,
     enemies: B.enemies.map(e => ({ uid: e.uid, id: e.id, kind: e.kind, hp: e.hp, max: e.max, block: e.block, dead: !!e.dead, fled: !!e.fled, st: st(e),
       team: e.team || null, num: e.num || 0, shade: e.shade || 0, disguised: e.disguised || 0, sp: e.sp || null, intent: e.intent || null, hist: (e.hist || []).slice(-1), phase: e.phase || 0, pocket: (e.pocket || []).length })),
+    hits: B.sport === 'baseball' && B.hits ? Object.assign({}, B.hits) : undefined, // (baseball's hit pips)
     engulfed: (B.engulfed || []).length, // (cards the cube holds: the replay draws only how many)
     sc: { us: S.us, them: S.them, bases: (S.bases || []).slice(), outs: S.outs, goals: S.goals, pts: S.pts, td: S.td, lances: S.lances, stones: S.stones,
       free: S.free, rounds: (S.rounds || []).slice(), rd: (S.rd || []).slice(), passes: S.passes || 0, tier: S.tier || 0, basket: !!S.basket } };
@@ -4484,7 +4487,7 @@ function logGame(fell) {
   const g = { act: RUN.act, floor: RUN.floor, type: B.type, sport: B.sport, us: S.us, them: S.them, turns: B.turn, hl: S.hl.slice(), foes: foes.slice(0, 3),
     opp: (B.enemies[0] && B.enemies[0].team && B.enemies[0].team.short) || 'OPP', fell: !!fell, won: !fell && !!S.win, ps: JSON.parse(JSON.stringify(B.ps || {})) };
   const mvp = mvpOf(g.ps); if (mvp) g.mvp = mvp;
-  if (B.sport === 'golf') { g.strokes = B.turn - S.free; g.par = parFor(); }
+  if (B.sport === 'golf') { g.strokes = golfStrokes(); g.par = parFor(); }
   if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; }
   if (B.sport === 'bowling') g.strike = !!B.strike;
   if (B.enemies.some(e => e.id === 'baron')) g.q = 1;
@@ -6509,6 +6512,7 @@ function skyPanel() {
 let RPLAY = null;
 const RP_PRE = .9;                                    // the field before the play, the card over your player
 const RP_LEN = { baseball: 4, football: 4, golf: 3.8, soccer: 3.8 }, RP_AFTER = 1;   // seconds; a moment after the card adds RP_AFTER
+const RP_BARE = 3;                                    // a moment no card made (a stone swept in): the field, then the moment
 // a moment that came after its card: how the replay shows it (banner, sound, and what it does to the score)
 const RP_LATE = {
   'field goal': g => ({ t: 'Field goal', ev: [{ k: 'score', side: 0, n: g.n, what: 'field goal' }], set: S => { S.sc.us += g.n; S.yards = 20; } }),
@@ -6523,7 +6527,7 @@ const rpLive = R => !!(R && RUN && RUN.panel === R.panel && UI.view === 'fight')
 function rpState(s) {
   const c = JSON.parse(JSON.stringify(s));
   return { type: c.type || 'normal', sport: c.sport, turn: c.turn, nStart: c.nStart, yards: c.yards, strike: c.strike, energy: c.energy, quarter: 0,
-    phase: 'done', over: 'win', hand: [], draw: [], discard: [], exhaust: [], fx: [], hits: {}, pet: c.pet, foePet: c.foePet, engulfed: new Array(c.engulfed || 0).fill(0),
+    phase: 'done', over: 'win', hand: [], draw: [], discard: [], exhaust: [], fx: [], hits: c.hits || {}, pet: c.pet, foePet: c.foePet, engulfed: new Array(c.engulfed || 0).fill(0),
     P: { block: c.me.block, st: c.me.st || {} },
     sc: Object.assign({ hl: [], bases: [0, 0, 0], rounds: [0, 0], rd: [0, 0], done: true }, c.sc),
     enemies: c.enemies.map(e => Object.assign({ intent: null, hist: [], st: {}, plan: null }, e, { team: e.team || undefined, pocket: new Array(e.pocket || 0).fill(0) })) };
@@ -6533,7 +6537,7 @@ function playReplay(P, done) {
   const rec = P.replay, g = P.potg, late = g.seq === rec.seq && RP_LATE[g.k] ? RP_LATE[g.k](g) : null;
   const keep = {}; for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl') keep[k] = A[k];
   Object.assign(A, { ent: {}, pops: [], spops: [], vfx: [], runs: [], banner: null, dice: null, scoreFlash: null, crowd: null, lamp: null, shake: 0, momX: null, momT: null });
-  RPLAY = { panel: P, rec, g, late, t0: A.t, len: Math.min(5, (RP_LEN[rec.pre.sport] || 3.6) + (late ? RP_AFTER : 0)), b: rpState(rec.pre), step: 0, keep, done, busy: UI.busy };
+  RPLAY = { panel: P, rec, g, late, t0: A.t, len: !rec.pre.card ? RP_BARE : Math.min(5, (RP_LEN[rec.pre.sport] || 3.6) + (late ? RP_AFTER : 0)), b: rpState(rec.pre), step: 0, keep, done, busy: UI.busy };
   UI.busy = true;
   if (UI.view !== 'fight') showView('fight');
   const v = $('v-fight'); if (v) v.classList.add('replaying');
@@ -6541,15 +6545,21 @@ function playReplay(P, done) {
   window.addEventListener('keydown', rpKey, true); window.addEventListener('click', rpClick, true);
   sfx.whistle();
 }
+// the pause menu, a coach's note and a window keep their own keys and clicks during a replay (it stands still while
+// paused: the frame loop's clock stops)
+const rpAside = ev => UI.paused || !$('modal').hidden || !!(ev.target && ev.target.closest && ev.target.closest('#pause, #coach, #modal'));
 function rpKey(ev) {
   if (!RPLAY) return;
   if (!rpLive(RPLAY)) return rpFinish(true);
+  if (rpAside(ev)) return;
   if (ev.key === ' ' || ev.key === 'Escape' || ev.key === 'Esc' || ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
 }
-function rpClick(ev) { if (!RPLAY) return; if (!rpLive(RPLAY)) return rpFinish(true); ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
+// (the Pause button opens the pause menu rather than skipping)
+function rpClick(ev) { if (!RPLAY) return; if (!rpLive(RPLAY)) return rpFinish(true); if (rpAside(ev) || (ev.target && ev.target.closest && ev.target.closest('#bPause'))) return; ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
 function rpFinish(quiet) {
   const R = RPLAY; if (!R) return; RPLAY = null;
   window.removeEventListener('keydown', rpKey, true); window.removeEventListener('click', rpClick, true);
+  for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl' && !(k in R.keep)) delete A[k]; // (what the replay added goes)
   Object.assign(A, R.keep);
   const v = $('v-fight'); if (v) v.classList.remove('replaying');
   rpCaption(false);

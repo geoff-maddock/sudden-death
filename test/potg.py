@@ -114,9 +114,10 @@ async def main():
         check(g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('id') == 'kob_heat', 'golf: a birdie is the play of the game', r)
         await rec(pg, 'golf')
         # golf: free strokes (two Mulligans) can't make a one-stroke hole better than a birdie (the counted strokes are at least 1)
-        r = await pg.evaluate("(() => { T('golf', ['lb'], 20); P('ply_mulligan'); P('ply_mulligan'); const free = B.sc.free; P('kob_heat', { str: 12 }); return { g: G(), free, win: B.sc.win }; })()")
+        r = await pg.evaluate("(() => { T('golf', ['lb'], 20); P('ply_mulligan'); P('ply_mulligan'); const free = B.sc.free; P('kob_heat', { str: 12 }); logGame(); const lg = RUN.games[RUN.games.length - 1]; return { g: G(), free, win: B.sc.win, hl: B.sc.hl.slice(), strokes: lg.strokes, score: gameScore(lg) }; })()")
         g = r['g'] or {}
         check(r['free'] == 2 and r['win'] and g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('n') == 1, 'golf: with free strokes, a hole in one stroke on par 2 is still a birdie', r)
+        check(r['hl'] == [] and r['strokes'] == 1 and r['score'] == '1 stroke, par 2', 'golf: the highlight and the season log agree with it: no Eagle highlight, "1 stroke, par 2"', r)
         check(await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]") == ['a hole at par', 'a close round won', 'a round won clearly'], 'the words: a hole at par, a close round won, a round won clearly', await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]"))
         # curling: a stone with no Block card this turn (swept in by the cards left in hand) is credited to no card, not the last one played
         r = await pg.evaluate("""(() => { T('curling'); P('check'); for (let i = 0; i < 6; i++) B.hand.push(mkCard('check')); E();

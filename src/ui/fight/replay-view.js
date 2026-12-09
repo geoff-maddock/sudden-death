@@ -13,6 +13,7 @@
 let RPLAY = null;
 const RP_PRE = .9;                                    // the field before the play, the card over your player
 const RP_LEN = { baseball: 4, football: 4, golf: 3.8, soccer: 3.8 }, RP_AFTER = 1;   // seconds; a moment after the card adds RP_AFTER
+const RP_BARE = 3;                                    // a moment no card made (a stone swept in): the field, then the moment
 // a moment that came after its card: how the replay shows it (banner, sound, and what it does to the score)
 const RP_LATE = {
   'field goal': g => ({ t: 'Field goal', ev: [{ k: 'score', side: 0, n: g.n, what: 'field goal' }], set: S => { S.sc.us += g.n; S.yards = 20; } }),
@@ -27,7 +28,7 @@ const rpLive = R => !!(R && RUN && RUN.panel === R.panel && UI.view === 'fight')
 function rpState(s) {
   const c = JSON.parse(JSON.stringify(s));
   return { type: c.type || 'normal', sport: c.sport, turn: c.turn, nStart: c.nStart, yards: c.yards, strike: c.strike, energy: c.energy, quarter: 0,
-    phase: 'done', over: 'win', hand: [], draw: [], discard: [], exhaust: [], fx: [], hits: {}, pet: c.pet, foePet: c.foePet, engulfed: new Array(c.engulfed || 0).fill(0),
+    phase: 'done', over: 'win', hand: [], draw: [], discard: [], exhaust: [], fx: [], hits: c.hits || {}, pet: c.pet, foePet: c.foePet, engulfed: new Array(c.engulfed || 0).fill(0),
     P: { block: c.me.block, st: c.me.st || {} },
     sc: Object.assign({ hl: [], bases: [0, 0, 0], rounds: [0, 0], rd: [0, 0], done: true }, c.sc),
     enemies: c.enemies.map(e => Object.assign({ intent: null, hist: [], st: {}, plan: null }, e, { team: e.team || undefined, pocket: new Array(e.pocket || 0).fill(0) })) };
@@ -37,7 +38,7 @@ function playReplay(P, done) {
   const rec = P.replay, g = P.potg, late = g.seq === rec.seq && RP_LATE[g.k] ? RP_LATE[g.k](g) : null;
   const keep = {}; for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl') keep[k] = A[k];
   Object.assign(A, { ent: {}, pops: [], spops: [], vfx: [], runs: [], banner: null, dice: null, scoreFlash: null, crowd: null, lamp: null, shake: 0, momX: null, momT: null });
-  RPLAY = { panel: P, rec, g, late, t0: A.t, len: Math.min(5, (RP_LEN[rec.pre.sport] || 3.6) + (late ? RP_AFTER : 0)), b: rpState(rec.pre), step: 0, keep, done, busy: UI.busy };
+  RPLAY = { panel: P, rec, g, late, t0: A.t, len: !rec.pre.card ? RP_BARE : Math.min(5, (RP_LEN[rec.pre.sport] || 3.6) + (late ? RP_AFTER : 0)), b: rpState(rec.pre), step: 0, keep, done, busy: UI.busy };
   UI.busy = true;
   if (UI.view !== 'fight') showView('fight');
   const v = $('v-fight'); if (v) v.classList.add('replaying');
@@ -45,15 +46,21 @@ function playReplay(P, done) {
   window.addEventListener('keydown', rpKey, true); window.addEventListener('click', rpClick, true);
   sfx.whistle();
 }
+// the pause menu, a coach's note and a window keep their own keys and clicks during a replay (it stands still while
+// paused: the frame loop's clock stops)
+const rpAside = ev => UI.paused || !$('modal').hidden || !!(ev.target && ev.target.closest && ev.target.closest('#pause, #coach, #modal'));
 function rpKey(ev) {
   if (!RPLAY) return;
   if (!rpLive(RPLAY)) return rpFinish(true);
+  if (rpAside(ev)) return;
   if (ev.key === ' ' || ev.key === 'Escape' || ev.key === 'Esc' || ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
 }
-function rpClick(ev) { if (!RPLAY) return; if (!rpLive(RPLAY)) return rpFinish(true); ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
+// (the Pause button opens the pause menu rather than skipping)
+function rpClick(ev) { if (!RPLAY) return; if (!rpLive(RPLAY)) return rpFinish(true); if (rpAside(ev) || (ev.target && ev.target.closest && ev.target.closest('#bPause'))) return; ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
 function rpFinish(quiet) {
   const R = RPLAY; if (!R) return; RPLAY = null;
   window.removeEventListener('keydown', rpKey, true); window.removeEventListener('click', rpClick, true);
+  for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl' && !(k in R.keep)) delete A[k]; // (what the replay added goes)
   Object.assign(A, R.keep);
   const v = $('v-fight'); if (v) v.classList.remove('replaying');
   rpCaption(false);

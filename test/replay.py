@@ -1,7 +1,8 @@
 # The replay of the play of the game (issue #126, phase 3; ui/fight/replay-view.js). A fight won by clicking a card
 # plays the replay before the reward panel (the panel waits, saved with rpWait), with its caption, then opens the panel;
 # the live B and RUN are the same after it as before, and B is the live fight's between frames. A click, Space and Esc
-# each skip it (Esc doesn't pause). A reload during it plays it again on the fresh page, then the panel. In each of the
+# each skip it (Esc doesn't pause); the pause menu (P or the Pause button) and a coach's note keep their own keys and
+# clicks, the replay standing still while paused; the animation state comes back with exactly the keys it had. A reload during it plays it again on the fresh page, then the panel. In each of the
 # ten sports the play of the game replays, 3 to 5 seconds long, the late moments (a field goal, a stone, a round, a
 # hole) shown from the record, with no page errors; enemies that join during the card (the cube's split) are drawn. With SET.replay false there is no replay, and LAB never replays.
 # Screenshots (looked at, not asserted): /tmp/rp_<sport>.png mid-play at desktop width, /tmp/rp_phone_<sport>.png at
@@ -92,6 +93,38 @@ async def main():
             r = await pg.evaluate("[!!RPLAY, UI.view, !!(document.getElementById('pause') && !document.getElementById('pause').hidden), UI.paused || false, RUN.panel.rpWait]")
             check(r == [False, 'panel', False, False, None], f'{how} skips the replay straight to the reward panel' + (' (and does not pause)' if how == 'Escape' else ''), r)
 
+        # the pause menu works during a replay: P pauses it (frozen), and Esc or Resume close the pause without skipping it
+        FRAMES = "new Promise(r => { let n = 0; const f = () => ++n >= 12 ? r() : requestAnimationFrame(f); requestAnimationFrame(f); })"
+        await pg.evaluate("RUN && (RUN.panel = null); " + SPORTS[2][1] + " WIN();")
+        await pg.wait_for_function("!!RPLAY && RPLAY.step === 0")
+        for close in ['Escape', '#pResume']:
+            if close == 'Escape': await pg.keyboard.press('p')
+            else: await pg.click('#bPause')
+            await pg.wait_for_function("UI.paused === true && !document.getElementById('pause').hidden")
+            t1 = await pg.evaluate("A.t - RPLAY.t0"); await pg.evaluate(FRAMES); t2 = await pg.evaluate("A.t - RPLAY.t0")
+            check(t1 == t2, ('P' if close == 'Escape' else 'The Pause button') + ' pauses during the replay, and the replay stands still', [t1, t2])
+            if close == 'Escape': await pg.keyboard.press('Escape')
+            else: await pg.click(close)
+            await pg.wait_for_function("UI.paused === false")
+            r = await pg.evaluate("[!!RPLAY, UI.view, document.getElementById('pause').hidden, document.getElementById('v-panel').hidden]")
+            check(r == [True, 'fight', True, True], f'{"Esc" if close == "Escape" else "Resume"} closes the pause menu and the replay carries on (not skipped)', r)
+        await pg.wait_for_function(PANEL, timeout=10000)
+        check(await pg.evaluate("!UI.paused && document.getElementById('pause').hidden"), 'the replay ends on the reward panel, with no pause menu left open')
+        # a coach's note up during the replay: "Got it" closes the note and doesn't skip
+        await pg.evaluate("RUN && (RUN.panel = null); " + SPORTS[2][1] + " WIN(); SET.tips = true; const id = Object.keys(TIPS)[0]; TIPS_SEEN.splice(TIPS_SEEN.indexOf(id), 1); tip(id);")
+        await pg.wait_for_function("!!RPLAY && !document.getElementById('coach').hidden")
+        await pg.click('#cOk')
+        r = await pg.evaluate("[document.getElementById('coach').hidden, !!RPLAY, UI.view]")
+        check(r == [True, True, 'fight'], '"Got it" on a coach\'s note closes the note, and the replay carries on', r)
+        await pg.wait_for_function(PANEL, timeout=10000)
+        # the animation state comes back as it was: keys it didn't have before are gone again
+        # (the keys made as they're needed, taken away just before the final whistle; A.runs and A.vfx always exist)
+        await pg.evaluate("RUN && (RUN.panel = null); " + SPORTS[2][1] + " B.enemies.forEach(e => { e.hp = 0; e.dead = true; }); B.over = 'win'; B.phase = 'done'; sportFinal(); consumeFx(); renderFightHUD();"
+                          + " for (const k of ['lamp', 'momX', 'momT', 'momUp', 'scoreFlash', 'crowd', 'spops', 'skyT']) delete A[k]; window.__akeys = Object.keys(A).filter(k => k !== 't' && k !== 'swirl').sort(); finishFight();")
+        await pg.wait_for_function("!!RPLAY"); await pg.wait_for_function(PANEL, timeout=10000)
+        r = await pg.evaluate("(() => { const now = Object.keys(A).filter(k => k !== 't' && k !== 'swirl').sort(); return { extra: now.filter(k => !__akeys.includes(k)), gone: __akeys.filter(k => !now.includes(k)) }; })()")
+        check(not r['extra'] and not r['gone'], 'after the replay the animation state has the keys it had before, no more', r)
+
         # every sport's play of the game replays, with no page errors; screenshots mid-play
         for sport, js, late in SPORTS:
             n0 = len(errs)
@@ -103,6 +136,9 @@ async def main():
             at = (r['len'] - 0.6) if late else 1.5
             await pg.wait_for_function(f"RPLAY && A.t - RPLAY.t0 > {at}"); await pg.screenshot(path=f'/tmp/rp_{sport}.png')
             if late: check(await pg.evaluate("RPLAY.step === 2"), f'{sport}: the late moment is shown from the record', None)
+            if sport == 'baseball':
+                r = await pg.evaluate("[RPLAY.step, RPLAY.b.hits[RPLAY.b.enemies[1].uid] || 0]")
+                check(r == [1, 1], "baseball: the hit pips show the play's hit in the replay", r)
             await pg.wait_for_function(PANEL, timeout=10000)
             sd = await pg.evaluate("window.__sdErrs.length")
             check(len(errs) == n0 and sd == 0, f'{sport}: the replay ends on the reward panel, with no page errors', {'errs': errs[n0:n0 + 3], 'sd': await pg.evaluate("window.__sdErrs.slice(0, 2)")})
@@ -110,9 +146,10 @@ async def main():
         # a moment no card made (a stone swept in): the replay shows its score with the caption only, and the panel names the moment
         await pg.evaluate("RUN && (RUN.panel = null); T('curling'); P('check'); for (let i = 0; i < 6; i++) B.hand.push(mkCard('check')); E(); WIN();")
         await pg.wait_for_function("RPLAY && RPLAY.step === 2")
-        r = await pg.evaluate("({ cap: document.getElementById('rpcap').textContent, card: RPLAY.g.card, us: RPLAY.b.sc.us, pre: RPLAY.rec.pre.sc.us, stones: RPLAY.b.sc.stones })")
-        check(r['card'] is None and 'A stone in the house, swept in' in r['cap'] and 'Body Check' not in r['cap'] and r['us'] == r['pre'] + 1 and r['stones'] == 1,
-              'a stone swept in replays its score with the caption only, naming no card', r)
+        r = await pg.evaluate("({ cap: document.getElementById('rpcap').textContent, card: RPLAY.g.card, us: RPLAY.b.sc.us, pre: RPLAY.rec.pre.sc.us, stones: RPLAY.b.sc.stones, len: RPLAY.len, at: A.t - RPLAY.t0 })")
+        check(r['card'] is None and 'A stone in the house, swept in' in r['cap'] and 'Body Check' not in r['cap'] and r['pre'] == 0 and r['us'] == 1 and r['stones'] == 1,
+              'a stone swept in replays its score with the caption only, naming no card (the field before it shows 0, then 1)', r)
+        check(r['len'] <= 3, 'a swept-in stone replays in about 3 seconds, without a long still field before it', r)
         await pg.wait_for_function(PANEL, timeout=10000)
         r = await pg.evaluate("[...document.querySelectorAll('#v-panel .potg')].map(e => e.textContent).find(t => t.includes('Play of the game')) || [...document.querySelectorAll('#v-panel .potg')].map(e => e.textContent).join(' | ')")
         check(r == 'Play of the gameA stone in the house, swept in', 'the reward panel names the swept-in stone without a card', r)
