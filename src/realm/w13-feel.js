@@ -283,7 +283,7 @@ function wRecordCrown() {
   const rec = loadRecords();
   const e = { when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result: 'win',
     act: RUN.act, floor: RUN.floor || 0, score: runScore(RUN), killer: '', relics: RUN.relics.slice(), deck: wAllCards().length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0,
-    games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp })),
+    games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp, ko: g.ko ? 1 : undefined })),
     realm: wRecordTag('crown') };
   rec.runs.unshift(e); rec.runs = rec.runs.slice(0, 50);
   try { localStorage.setItem(pkey('sd-records'), JSON.stringify(rec)); } catch (x) { }
