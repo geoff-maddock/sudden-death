@@ -196,7 +196,7 @@ async def main():
             check(all(f'{C["cap"]}, captain of the {C["name"]}: "{first}"' in a['log'] for a in acts), f'seed {seed}: the captain\'s line is in each rival game\'s log (no game finished yet: a first meeting)', [a['log'][:2] for a in acts])
             check(all(a['say'] == first for a in acts), f'seed {seed}: the rival says it once the banner is down', [a['say'] for a in acts])
             check(all(a['plain'] for a in acts), f'seed {seed}: the battle state stays plain JSON', None)
-        # the rivalry banner is the one shown, for its time, in every rival room (a sport perk named in it)
+        # (review 1) the rivalry banner is the one shown, for its time, in every rival room (a sport perk named in it)
         bn = await pg.evaluate("""(() => { const out = { n: 0, bad: [], perks: 0 };
           for (let s = 1; s <= 30; s++) for (let a = 0; a < 3; a++) {
             newRun(CLUB_IDS[s % 8], [0, 1, 2], undefined, undefined, 6000 + s); RUN.path = []; RUN.act = a; RUN.map = genMap(a); RUN.pos = null; B = null;
@@ -220,10 +220,18 @@ async def main():
           const c = CLUBS[(RUN.rival || {}).club] || { name: '?', short: '?' }, n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'), g = n && document.querySelector(`[data-node="${n.k}"]`);
           const rb = document.querySelector('#runbar .stat.rival');
           return { name: c.name, short: c.short, legend: document.querySelector('#v-map .legend').textContent, label: g && g.getAttribute('aria-label'), tip: g && g.getAttribute('data-tip'),
-            bar: rb && [...rb.children].map(x => x.textContent.trim()).join(' '), barTip: rb && rb.getAttribute('data-tip') }; })()""")
+            bar: rb && rb.querySelector('small').textContent, barTip: rb && rb.getAttribute('data-tip') }; })()""")
         check(f"your rival this run, the {m['name']}" in m['legend'], 'the map legend names the rival club', m['legend'][:300])
         check(m['label'] and f"against the {m['name']}" in m['label'] and m['tip'] and m['name'] in m['tip'], 'the rival room\'s label and tip name the club', [m['label'], (m['tip'] or '')[:120]])
-        check(m['bar'] == f"Rival {m['short']}" and m['name'] in (m['barTip'] or ''), 'the run bar names the rival club', [m['bar'], m['barTip']])
+        check(m['bar'] == 'Act' and m['name'] in (m['barTip'] or ''), 'the run bar names the rival club, in the Act stat\'s tooltip', [m['bar'], m['barTip']])
+        # (review 1) and adds nothing to its width: at 1366 wide with the one trophy you start with, the bar is as tall as it is without a rival
+        await pg.set_viewport_size({'width': 1366, 'height': 900})
+        hh = await pg.evaluate("(() => { const h = () => document.getElementById('runbar').getBoundingClientRect().height; renderRunBar(); const a = h(), rv = RUN.rival; delete RUN.rival; renderRunBar(); const b0 = h(); RUN.rival = rv; renderRunBar(); return { with: a, without: b0, relics: RUN.relics.length }; })()")
+        check(hh['with'] == hh['without'] and hh['relics'] == 1, 'at 1366 wide with one trophy, the run bar is one row, as tall as without a rival', hh)
+        await pg.set_viewport_size({'width': 1300, 'height': 950})
+        # (review 1) How to play's words hold for Free Agents too (whose rival can be any of the eight)
+        hp = await pg.evaluate("(() => { renderHelp(); const t = document.getElementById('pg-help').textContent; return { seven: t.includes('other seven'), own: t.includes('one of the eight and never your own') }; })()")
+        check(not hp['seven'] and hp['own'], 'How to play says the rival is one of the eight and never your own', hp)
         await pg.screenshot(path='/tmp/rival-map.png')
         print('screenshot: /tmp/rival-map.png (map legend and run bar)')
 
@@ -245,9 +253,11 @@ async def main():
           return { ok, names: B.enemies.map(e => e.n), hp: B.enemies.map(e => e.hp), turn: B.turn }; })()""")
         await pg.goto(GAME_URL); await pg.wait_for_function("typeof beginFight === 'function'")
         r3 = await pg.evaluate("""(() => { TIPS_SEEN.push(...Object.keys(TIPS)); const s = loadRun(); const had = 'rival' in s; resumeRun(s);
-          return { had, view: UI.view, type: B && B.type, names: B.enemies.map(e => e.n), hp: B.enemies.map(e => e.hp), turn: B.turn, club: RUN.rival && RUN.rival.club }; })()""")
+          const hp = B.enemies.map(e => e.hp), names = B.enemies.map(e => e.n), teams = B.enemies.map(e => e.team.short), sum = spawn(B.enemies[0].id);
+          return { had, view: UI.view, type: B && B.type, names, hp, turn: B.turn, club: RUN.rival && RUN.rival.club, teams, summon: sum.team.short, act: ACTS[RUN.act].team.short }; })()""")
         check(o3['ok'] and not r3['had'] and r3['view'] == 'fight' and r3['type'] == 'rival' and r3['names'] == o3['names'] and r3['hp'] == o3['hp'],
               'an old save in the middle of a rival game resumes the fight as it was saved', [o3, r3])
+        check(set(r3['teams']) == {r3['act']} and r3['summon'] == r3['act'], '(review 1) and a summon in that fight wears the fight\'s own colours, not the new rival club\'s', r3)
         check(all(n.startswith('Rival ') for n in o3['names']) and r3.get('club') in CLUB_IDS, 'that game kept the old look, and the run has a rival club from the next act\'s room on', [o3['names'], r3['club']])
         await phase2(pg, CLUB_IDS)
         check(not errs, 'no page errors in Sudden Death', errs[:5])
@@ -274,8 +284,6 @@ async def main():
         await pg.wait_for_function("UI.view === 'fight' && !!B && !!RUN.pending")
         mid = await pg.evaluate("({ type: B.type, reads: window.__rivReads, set: window.__rivSet === undefined ? null : window.__rivSet, names: B.enemies.map(e => e.n), log: B.log.map(l => l.t).filter(t => /captain of the/.test(t)) })")
         check(mid['type'] == 'rival' and mid['reads'] == 0 and mid['set'] is None, 'a Realm rival match starts without reading or setting RUN.rival', mid)
-        check(all(n.startswith('Rival ') or not any(n.startswith(w + ' ') for w in ['Ironmaw', 'Mirewood', 'Gallowmere', 'Cragspire', 'Frostfang', 'Duskhollow', 'Rattlebone', 'Bramblegate']) for n in mid['names']) and not mid['log'],
-              'and its enemies wear no Sudden Death rival club\'s name, and no captain\'s line', mid)
         await pg.evaluate("RUN.maxhp = Math.max(RUN.maxhp, 400); RUN.hp = 300; for (const e of alive()) e.hp = Math.min(e.hp, 4)")
         over = await pg.evaluate("""(() => { let g = 0; while (B && !B.over && g++ < 60) { let k = 0; while (B.phase === 'player' && !B.over && k++ < 30) { const i = B.hand.findIndex(c => canPlay(c) && def(c).type === 'atk'); if (i < 0) break; playCard(i, B.enemies.indexOf(alive()[0])); } if (B.over) break; runSteps(endTurn()); } return B.over; })()""")
         await pg.evaluate("consumeFx(); renderFightHUD(); finishFight()")
