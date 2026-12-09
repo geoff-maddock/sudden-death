@@ -10,7 +10,8 @@
      (a trophy of its own, core/hooks.js), 2-1 pays RIVAL_SERIES.gold, 1-2 and 0-3 nothing. The record keeps what was
      paid (m.prize, m.gold) for the reward panel. And they adjust: when a rematch's lineup draws a sport perk (the same
      odds and the same draw from the fight's stream as any rival room), rivalAnswer picks the perk that answers how you
-     beat them last time, with the reason said (B.rvWhy). RIVAL_SERIES.prize and .adjust turn each off for the bots.
+     beat them last time and works in the next game's sport (rivalPerkWorks; none does in bowling, where they keep
+     their draw and say nothing), with the reason said (B.rvWhy). RIVAL_SERIES.prize and .adjust turn each off for the bots.
    Plain data only; the Realm reads none of it (rivalClub is null there, and its games carry no g.rv). */
 const RIVAL_SERIES = { gold: 60, prize: true, adjust: true };
 const RIVAL_AT = { baseball: 'on the diamond', football: 'on the gridiron', hockey: 'on the ice', basketball: 'on the court', soccer: 'on the pitch', golf: 'on the links', bowling: 'on the lanes', curling: 'on the sheet', jousting: 'in the lists', boxing: 'in the ring' };
@@ -47,14 +48,20 @@ function rivalAnswer(sport) {
   if (!RIVAL_SERIES.adjust || !rivalClub()) return null;
   const G = RUN.rival.games || [], m = G[G.length - 1]; if (!m || !m.won) return null;
   const u = SPORT_UNIT[m.sport], margin = m.us - m.them;
-  let id, why;
-  if (m.ko) { id = 'stopper'; why = 'You knocked us out last time.'; }
-  else if (u && margin >= 3 * u) { id = 'stopper'; why = 'You ran up the score last time.'; }
-  else if (u && m.them === 0) { id = 'ace'; why = 'We never got on the board last time.'; }
-  else if (u) { id = 'headstart'; why = 'You won a close one last time.'; }
-  else { id = 'stopper'; why = 'You beat us last time.'; }
-  if (id !== 'stopper' && !SPORT_UNIT[sport]) id = 'stopper'; // (a score ahead, or a score counted twice, needs a game that keeps score)
-  return { id, why: `${why} ${RIVAL_ANSWER[id]}` };
+  // each kind of win, and the answers to it in order: the first that works in the next game's sport
+  let ids, why;
+  if (m.ko) { ids = ['stopper', 'headstart']; why = 'You knocked us out last time.'; }
+  else if (u && margin >= 3 * u) { ids = ['stopper', 'headstart']; why = 'You ran up the score last time.'; }
+  else if (u && m.them === 0) { ids = ['ace', 'stopper']; why = 'We never got on the board last time.'; }
+  else if (u) { ids = ['headstart', 'stopper']; why = 'You won a close one last time.'; }
+  else { ids = ['stopper', 'headstart']; why = 'You beat us last time.'; }
+  const id = ids.find(x => rivalPerkWorks(x, sport));
+  return id ? { id, why: `${why} ${RIVAL_ANSWER[id]}` } : null; // (none works in bowling: they keep their draw and say nothing)
+}
+// whether a sport perk does anything in a sport: Stopper raises the bars of SKT (curling scores from Block and bowling
+// from pins, neither reads them); Ace, Hot start and Clutch need a game whose score they keep (SPORT_UNIT)
+function rivalPerkWorks(id, sport) {
+  return id === 'stopper' ? !['curling', 'bowling'].includes(sport) : !!SPORT_UNIT[sport];
 }
 const rivalStrokes = m => `${m.strokes} stroke${m.strokes === 1 ? '' : 's'}`;
 const rivalCardName = c => CARDS[c.id].n + (c.up ? '+' : '');

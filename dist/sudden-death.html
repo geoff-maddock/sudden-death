@@ -1822,7 +1822,7 @@ const TROPHY_FX = {
   champring: { mod: { goldMult: .25 } },
   cupreplica: { mod: { choices: 1 } },
   // the rival series' sweep (run/rival.js): a score on the board before the first card
-  pennant: { on: { fightStart: () => { const u = SPORT_UNIT[B.sport]; if (u && B.sc) { B.sc.us += u; momentumCheck(); log(`Series Pennant: you open ${u} up.`, 'good'); } } } },
+  pennant: { on: { fightStart: () => { const u = SPORT_UNIT[B.sport]; if (u && B.sc) { B.sc.us += u; B.sc.pennant = u; momentumCheck(); log(`Series Pennant: you open ${u} up.`, 'good'); } } } },
 };
 for (const [id, h] of Object.entries(TROPHY_FX)) { if (!RELICS[id]) { console.warn('hook for unknown trophy', id); continue; } Object.assign(RELICS[id], h); }
 /* p3: data — sports rules, dungeon teams, enemies, encounters, events */
@@ -4333,7 +4333,8 @@ recordRun = function (result) {
      (a trophy of its own, core/hooks.js), 2-1 pays RIVAL_SERIES.gold, 1-2 and 0-3 nothing. The record keeps what was
      paid (m.prize, m.gold) for the reward panel. And they adjust: when a rematch's lineup draws a sport perk (the same
      odds and the same draw from the fight's stream as any rival room), rivalAnswer picks the perk that answers how you
-     beat them last time, with the reason said (B.rvWhy). RIVAL_SERIES.prize and .adjust turn each off for the bots.
+     beat them last time and works in the next game's sport (rivalPerkWorks; none does in bowling, where they keep
+     their draw and say nothing), with the reason said (B.rvWhy). RIVAL_SERIES.prize and .adjust turn each off for the bots.
    Plain data only; the Realm reads none of it (rivalClub is null there, and its games carry no g.rv). */
 const RIVAL_SERIES = { gold: 60, prize: true, adjust: true };
 const RIVAL_AT = { baseball: 'on the diamond', football: 'on the gridiron', hockey: 'on the ice', basketball: 'on the court', soccer: 'on the pitch', golf: 'on the links', bowling: 'on the lanes', curling: 'on the sheet', jousting: 'in the lists', boxing: 'in the ring' };
@@ -4370,14 +4371,20 @@ function rivalAnswer(sport) {
   if (!RIVAL_SERIES.adjust || !rivalClub()) return null;
   const G = RUN.rival.games || [], m = G[G.length - 1]; if (!m || !m.won) return null;
   const u = SPORT_UNIT[m.sport], margin = m.us - m.them;
-  let id, why;
-  if (m.ko) { id = 'stopper'; why = 'You knocked us out last time.'; }
-  else if (u && margin >= 3 * u) { id = 'stopper'; why = 'You ran up the score last time.'; }
-  else if (u && m.them === 0) { id = 'ace'; why = 'We never got on the board last time.'; }
-  else if (u) { id = 'headstart'; why = 'You won a close one last time.'; }
-  else { id = 'stopper'; why = 'You beat us last time.'; }
-  if (id !== 'stopper' && !SPORT_UNIT[sport]) id = 'stopper'; // (a score ahead, or a score counted twice, needs a game that keeps score)
-  return { id, why: `${why} ${RIVAL_ANSWER[id]}` };
+  // each kind of win, and the answers to it in order: the first that works in the next game's sport
+  let ids, why;
+  if (m.ko) { ids = ['stopper', 'headstart']; why = 'You knocked us out last time.'; }
+  else if (u && margin >= 3 * u) { ids = ['stopper', 'headstart']; why = 'You ran up the score last time.'; }
+  else if (u && m.them === 0) { ids = ['ace', 'stopper']; why = 'We never got on the board last time.'; }
+  else if (u) { ids = ['headstart', 'stopper']; why = 'You won a close one last time.'; }
+  else { ids = ['stopper', 'headstart']; why = 'You beat us last time.'; }
+  const id = ids.find(x => rivalPerkWorks(x, sport));
+  return id ? { id, why: `${why} ${RIVAL_ANSWER[id]}` } : null; // (none works in bowling: they keep their draw and say nothing)
+}
+// whether a sport perk does anything in a sport: Stopper raises the bars of SKT (curling scores from Block and bowling
+// from pins, neither reads them); Ace, Hot start and Clutch need a game whose score they keep (SPORT_UNIT)
+function rivalPerkWorks(id, sport) {
+  return id === 'stopper' ? !['curling', 'bowling'].includes(sport) : !!SPORT_UNIT[sport];
 }
 const rivalStrokes = m => `${m.strokes} stroke${m.strokes === 1 ? '' : 's'}`;
 const rivalCardName = c => CARDS[c.id].n + (c.up ? '+' : '');
@@ -6220,6 +6227,8 @@ function beginFight(enc) {
   // a rival club's game: its banner goes last, so the sport perk's or the sky's doesn't cover it (the perk is named in
   // it, and both are in the log), and the captain says what happened last time once it is down (run/rival.js)
   if (rb) { B.fx.push({ k: 'banner', t: rb.t + (B.sp && SPORT_PERKS[B.sp] ? ` · ${SPORT_PERKS[B.sp].n}` : ''), sub: rb.sub }, { k: 'say', e: B.enemies[0].uid, t: rivalLine() + (B.rvWhy ? ' ' + B.rvWhy : ''), d: 1.9, life: 6 }); }
+  // the Series Pennant's score on the board: said last, so no other opening banner covers it (core/hooks.js sets it)
+  if (!rb && B.sc && B.sc.pennant) B.fx.push({ k: 'banner', t: `Series Pennant: you start ${B.sc.pennant} up`, sub: `A trophy for sweeping your rival: ${B.sc.us}–${B.sc.them} before the first card${B.sp && SPORT_PERKS[B.sp] ? ` · ${B.enemies.find(e => e.sp) ? B.enemies.find(e => e.sp).n.split(',')[0] + ': ' : ''}${SPORT_PERKS[B.sp].n}` : ''}.` });
   consumeFx(); renderFightHUD();
   sfx.horn();
 }
@@ -6424,7 +6433,7 @@ function renderHelp() {
     <section><h3>A fight</h3><p class="hint">You and the enemies take turns. On your turn you get 3 <b>Stamina</b> and draw 5 cards. Each card costs Stamina to play (the number in its corner). Attacks hit an enemy, Skills mostly protect you, Powers stay in play for the rest of the fight. When you are done, end your turn and every enemy carries out the intent shown over its head.</p>
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
-    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the eight and never your own, named on the map (and in the run bar's Act tooltip): the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer. They remember the last game: before a rematch their captain says how it went. Three rivalry games make a series, counted on the scoreboard (win the fight but lose the game, or draw it, and that game is theirs); the reward panel and the season log keep the count. Sweep the series and you win the Series Pennant, a trophy of its own; win it 2–1 for ${RIVAL_SERIES.gold} gold. And they adjust: if they bring a sport perk to a rematch, it is the one that answers how you beat them last time, and the captain says so.</p>
+    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the eight and never your own, named on the map (and in the run bar's Act tooltip): the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer. They remember the last game: before a rematch their captain says how it went. Three rivalry games make a series, counted on the scoreboard (win the fight but lose the game, or draw it, and that game is theirs); the reward panel and the season log keep the count. Sweep the series and you win the Series Pennant, a trophy of its own: every later game opens a score ahead (where the sport keeps score), so a game where nobody else scores is a 1–0 win; win it 2–1 for ${RIVAL_SERIES.gold} gold. And they adjust: if they bring a sport perk to a rematch, it is the one that answers how you beat them last time (one that works in that sport), and the captain says so.</p>
     <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>
