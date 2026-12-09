@@ -32,7 +32,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   }
   return B && B.over;
 };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); };
 // stand just outside a room, on a walkable tile, and return the step that walks in
 window.__doorOf = function (R) { const m = MAPS[R.dg];
   for (let y = R.y; y < R.y + R.h; y++) for (let x = R.x; x < R.x + R.w; x++) {

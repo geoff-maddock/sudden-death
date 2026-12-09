@@ -17,12 +17,13 @@ def check(ok, what, detail=None):
 
 CLOSE_ALL = """(() => { for (let i = 0; i < 12 && !document.getElementById('modal').hidden; i++) {
   const b = document.getElementById('wAdvNo') || document.querySelector('#modalBox [data-close]') || document.querySelector('#modalBox button'); if (!b) break; b.click(); } WG.cardOffer = null; })()"""
-# (a won match's replay plays first; the helper waits for it to end and the panel to open)
+# (a won match's replay plays first; the helper waits for it to end and the panel to open, at most 15 s: a stuck
+# replay returns 'replay stuck', which the checks fail on)
 WIN = r'''(() => { RUN.maxhp = Math.max(RUN.maxhp, 900); RUN.hp = RUN.maxhp; let g = 0;
   while (B && !B.over && g++ < 160) { let k = 0; while (B.phase === 'player' && !B.over && k++ < 30) { const al = alive(); if (!al.length) break; const t = al.slice().sort((a, b) => a.hp - b.hp)[0];
     const i = B.hand.findIndex(c => canPlay(c) && def(c).type === 'atk'), j = i >= 0 ? i : B.hand.findIndex(c => canPlay(c) && def(c).type !== 'junk' && def(c).type !== 'curse'); if (j < 0) break; playCard(j, B.enemies.indexOf(t)); }
     if (B.over) break; for (const e of alive()) e.hp = Math.max(1, Math.floor(e.hp * .4)); runSteps(endTurn()); }
-  consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); })()'''
+  consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); })()'''
 ST = "(() => { const A = wAdvState('crew'); return A && { st: A.st, ch: A.ch, done: A.done, marks: A.marks || {} }; })()"
 # keep playing a simulated engine step until it's done (the sim can lose: those are retried)
 SIM = """((si, eng) => { let tries = 0; const done = () => { const A = wAdvState('crew'); return A.ch > 0 || A.done.includes(si); };

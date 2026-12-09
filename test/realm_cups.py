@@ -36,7 +36,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   return B && B.over;
 };
 window.__wlose = function () { let g = 0; while (B && !B.over && g++ < 40) { RUN.hp = 1; runSteps(endTurn()); } return B && B.over; };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); };
 '''
 NOTIPS = "TIPS_SEEN.push(...Object.keys(TIPS))"
 T = 30000

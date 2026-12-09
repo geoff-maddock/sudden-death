@@ -107,17 +107,21 @@ async def main():
         check(r['rounds'] == [1, 0], 'boxing: the round goes to you', r)
         check(g.get('k') == 'round' and g.get('n') == r['rd'][0] - r['rd'][1] and g.get('what') == 'a round won, and they’re rocked' and g.get('id') == 'kob_heat' and g.get('turn') == 1, 'boxing: the round is the play of the game, credited to its best punch, on its turn, worded as players see it (a 15+ round rocks them)', r)
         await rec(pg, 'boxing')
-        # golf: a hole under par, sunk on the first stroke (par is 2 against one enemy)
-        r = await pg.evaluate("(() => { T('golf', ['lb'], 20); const par = parFor(); P('kob_heat', { str: 12 }); return { g: G(), par, over: B.over, win: B.sc.win }; })()")
+        # golf: a long drive, then the hole sunk with the next card, both on turn 1 (par 2 against one enemy; the drive is a free
+        # stroke, so the game counts 0 strokes): an eagle, as it has always been, with its highlight and the Eagle bonus gold
+        r = await pg.evaluate("(() => { T('golf', ['lb'], 200); const par = parFor(); P('kob_heat', { str: 12 }); B.enemies[0].hp = 5; P('kob_heat', { str: 12 }); return { g: G(), par, free: B.sc.free, over: B.over, win: B.sc.win, hl: B.sc.hl.slice(), bonus: combatRewards().golf }; })()")
         g = r['g'] or {}
-        check(r['over'] == 'win' and r['win'], 'golf: the hole is won under par', r)
-        check(g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('id') == 'kob_heat', 'golf: a birdie is the play of the game', r)
+        check(r['over'] == 'win' and r['win'] and r['par'] == 2 and r['free'] == 1, 'golf: the hole is won on turn 1, after a long drive', r)
+        check(g.get('k') == 'hole' and g.get('what') == 'an eagle' and g.get('n') == 2 and g.get('id') == 'kob_heat', 'golf: an eagle is the play of the game', r)
+        check(r['hl'] == ['eagle'] and r['bonus'] == 'Eagle! 30 bonus gold', 'golf: the Eagle highlight and the Eagle bonus gold agree with it', r)
         await rec(pg, 'golf')
-        # golf: free strokes (two Mulligans) can't make a one-stroke hole better than a birdie (the counted strokes are at least 1)
+        # golf: two Mulligans then a hole in one (the game counts -1 strokes): still worded "an eagle", never "3 under par";
+        # the highlight and the count are the game's own, and the season log shows the count as 0
         r = await pg.evaluate("(() => { T('golf', ['lb'], 20); P('ply_mulligan'); P('ply_mulligan'); const free = B.sc.free; P('kob_heat', { str: 12 }); logGame(); const lg = RUN.games[RUN.games.length - 1]; return { g: G(), free, win: B.sc.win, hl: B.sc.hl.slice(), strokes: lg.strokes, score: gameScore(lg) }; })()")
         g = r['g'] or {}
-        check(r['free'] == 2 and r['win'] and g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('n') == 1, 'golf: with free strokes, a hole in one stroke on par 2 is still a birdie', r)
-        check(r['hl'] == [] and r['strokes'] == 1 and r['score'] == '1 stroke, par 2', 'golf: the highlight and the season log agree with it: no Eagle highlight, "1 stroke, par 2"', r)
+        check(r['free'] == 2 and r['win'] and g.get('k') == 'hole' and g.get('what') == 'an eagle' and g.get('n') == 3, 'golf: with two Mulligans, a hole in one on par 2 reads "an eagle" (weighed as 3 under)', r)
+        check(r['hl'] == ['eagle'] and r['strokes'] == -1 and r['score'] == '0 strokes, par 2', 'golf: the Eagle highlight and the log\'s count are the game\'s own; the log shows "0 strokes, par 2"', r)
+        check(await pg.evaluate("[potgTxt('hole', 2), potgTxt('hole', 3), potgTxt('hole', 5)]") == ['an eagle'] * 3, 'golf: two or more under par is worded "an eagle"', None)
         check(await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]") == ['a hole at par', 'a close round won', 'a round won clearly'], 'the words: a hole at par, a close round won, a round won clearly', await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]"))
         # curling: a stone with no Block card this turn (swept in by the cards left in hand) is credited to no card, not the last one played
         r = await pg.evaluate("""(() => { T('curling'); P('check'); for (let i = 0; i < 6; i++) B.hand.push(mkCard('check')); E();

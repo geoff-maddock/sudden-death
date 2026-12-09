@@ -32,7 +32,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   }
   return B && B.over;
 };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); };
 window.__wspot = function (rg, far) { const m = MAPS.world, hq = DB.locs.find(l => l.id === 'graftonbury'); let best = null, bd = far ? -1 : 1e9;
   for (let y = 2; y < m.h - 2; y++) for (let x = 2; x < m.w - 2; x++) { if (regionAt(x, y) !== rg) continue; const c = wTileAt(m, x, y), td = DB.tiles[c]; if (!(td && td.walk && !td.enter && c !== "=" && c !== "b")) continue;
     const d = Math.hypot(x - hq.x, y - hq.y); if (far ? d > bd : d < bd) { bd = d; best = [x, y]; } } return best; };

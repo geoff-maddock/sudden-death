@@ -43,6 +43,10 @@ function playReplay(P, done) {
   if (UI.view !== 'fight') showView('fight');
   const v = $('v-fight'); if (v) v.classList.add('replaying');
   rpCaption(true);
+  // on a short screen (a phone, after a reload, starts at the top) the caption can be below the fold: scroll this page,
+  // no more than needed, to bring it into view
+  const cap = $('rpcap'), cr = cap && cap.getBoundingClientRect();
+  if (cr && (cr.bottom > innerHeight || cr.top < 0)) window.scrollBy(0, cr.bottom > innerHeight ? cr.bottom - innerHeight + 4 : cr.top - 4);
   window.addEventListener('keydown', rpKey, true); window.addEventListener('click', rpClick, true);
   sfx.whistle();
 }

@@ -34,7 +34,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   return B && B.over;
 };
 window.__wlose = function () { let g = 0; while (B && !B.over && g++ < 40) { RUN.hp = 1; runSteps(endTurn()); } return B && B.over; };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); };
 window.__match = function (sport, region) { WG.grace = 99; for (const k in W_PARTY.recruitOdds) W_PARTY.recruitOdds[k] = 0;
   startMatch({ type: 'normal', tier: 1, card: false, sport, world: { kind: 'wild', region: region || 'plains' } }); };
 window.__town = function (t) { const at = wInnSpot(t); wEnterMap(t, at[0], at[1]); };

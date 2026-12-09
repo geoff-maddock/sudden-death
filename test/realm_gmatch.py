@@ -20,12 +20,13 @@ def check(ok, what, detail=None):
 CLOSE_ALL = """(() => { for (let i = 0; i < 12 && !document.getElementById('modal').hidden; i++) {
   const b = document.querySelector('#modalBox [data-close], #modalBox .ghost, #modalBox .btn, #modalBox button'); if (!b) break; b.click(); }
   WG.cardOffer = null; })()"""
-# (a won match's replay plays first; the helper waits for it to end and the panel to open)
+# (a won match's replay plays first; the helper waits for it to end and the panel to open, at most 15 s: a stuck
+# replay returns 'replay stuck', which the checks fail on)
 WIN = r'''(() => { RUN.maxhp = Math.max(RUN.maxhp, 400); RUN.hp = RUN.maxhp; let g = 0;
   while (B && !B.over && g++ < 80) { let k = 0; while (B.phase === 'player' && !B.over && k++ < 30) { const al = alive(); if (!al.length) break; const t = al.slice().sort((a, b) => a.hp - b.hp)[0];
     const i = B.hand.findIndex(c => canPlay(c) && def(c).type === 'atk'), j = i >= 0 ? i : B.hand.findIndex(c => canPlay(c) && def(c).type !== 'junk' && def(c).type !== 'curse'); if (j < 0) break; playCard(j, B.enemies.indexOf(t)); }
     if (B.over) break; runSteps(endTurn()); }
-  consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); })()'''
+  consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); })()'''
 KINDS = ['troll', 'harpy', 'golem', 'wraith', 'spider']
 
 async def new_journey(pg):

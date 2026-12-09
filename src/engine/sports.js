@@ -7,8 +7,6 @@ const SPORT_UNIT = { baseball: 1, football: 3, hockey: 1, basketball: 2, joustin
 const HIT_NAME = ['Out', 'Single', 'Double', 'Triple', 'Home run'];
 const hitBases = dmg => dmg <= 0 ? 0 : dmg < 10 ? 1 : dmg < 18 ? 2 : dmg < 25 ? 3 : 4;
 const PAR = 4;
-// the strokes a golf hole counts: free strokes never take it below one (the highlight, the play of the game and the season log)
-const golfStrokes = () => Math.max(1, B.turn - B.sc.free);
 const parFor = () => 1 + (B.nStart || 1) + (B.type === 'elite' ? 2 : 0) + (B.type === 'boss' ? 5 : 0);
 const HL_NAME = { walkoff: 'Walk-off', grandslam: 'Grand slam', tdfinish: 'Game-winning touchdown', twotd: 'Two touchdowns', hattrick: 'Hat trick', shutout: 'Shutout', buzzer: 'Buzzer beater', thirty: 'Thirty-point night', eagle: 'Eagle', strike: 'Strike', unhorsed: 'Unhorsed', button: 'Three in the house', ko: 'Knockout', golazo: 'Golazo', cleansheet: 'Clean sheet', brickwall: 'Brick wall' };
 function sportInit() { B.sc = { us: 0, them: 0, bases: [0, 0, 0], outs: 0, goals: 0, pts: 0, td: 0, lances: 0, stones: 0, free: 0, rounds: [0, 0], rd: [0, 0], hl: [], win: false, done: false, passes: 0, saves: 0 }; B.yards = 20; }
@@ -220,7 +218,7 @@ function sportFinal() {
   if (scored()) win = S.us > S.them;
   if (B.sport === 'hockey' && S.them === 0 && S.goals > 0) addHL('shutout');
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
-  if (B.sport === 'golf') { const strokes = golfStrokes(); win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
+  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
   if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
@@ -294,7 +292,7 @@ function potgTxt(what, n) {
     case 'basket': return n >= 3 ? 'a three from downtown' : 'a basket';
     case 'hit': return `a ${n}-damage hit`;
     case 'round': return n >= 15 ? 'a round won, and they’re rocked' : n >= 8 ? 'a round won clearly' : 'a close round won'; // (by the round's margin: 15+ rocks them)
-    case 'hole': return n >= 3 ? `${n} under par` : n === 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a hole at par';
+    case 'hole': return n >= 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a hole at par'; // (free strokes can count a hole below one stroke: two or more under par is an eagle)
   }
   return POTG_TXT[what] || what;
 }
