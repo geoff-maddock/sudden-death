@@ -2,6 +2,7 @@
 function resumeRun(r) {
   RUN = r; UID = Math.max(UID, ...RUN.deck.map(c => c.uid)) + 1;
   RUN.path = RUN.path || [];
+  giveRival(RUN); // a run saved before the rival club (issue #127) gets one now
   if (RUN.battle) restoreBattle(RUN.battle);
   else if (RUN.pending) beginFight(RUN.pending);
   else if (RUN.panel && RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward);
@@ -28,7 +29,9 @@ function beginFight(enc) {
   A.vfx = [];
   if (enc.type === 'boss') for (const e of B.enemies) if (isBoss(e)) { const a = entA(e.uid); a.enter = A.t + .9; a.landed = 0; }
   const boss = enc.type === 'boss' ? ENEMIES[enc.ids.find(id => ENEMIES[id].boss) || enc.ids[0]] : null;
-  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${rivalClub() ? rivalClub().name : B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  // the rival's captain speaks once the banner is down
+  if (enc.type === 'rival' && rivalClub()) B.fx.push({ k: 'say', e: B.enemies[0].uid, t: rivalClub().motto, d: 1.9, life: 3 });
   consumeFx(); renderFightHUD();
   sfx.horn();
 }
