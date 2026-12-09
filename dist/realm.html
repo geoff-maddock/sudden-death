@@ -167,6 +167,14 @@ kbd{font-family:var(--hud);font-size:17px;background:var(--stone2);border:1px so
 .card .fits svg{width:13px;height:13px}
 .potg{display:flex;gap:14px;align-items:center;background:linear-gradient(90deg,rgba(255,209,102,.16),transparent);border-left:4px solid #ffd166;border-radius:6px;padding:10px 14px;margin:8px 0;animation:lootin .5s ease both}
 .potg>svg{width:34px;height:34px;flex:none}
+#v-fight.replaying .dock{visibility:hidden;position:relative}
+.rpcap{position:absolute;left:0;right:0;top:0;visibility:visible;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:10px 16px;background:linear-gradient(90deg,rgba(255,209,102,.16),rgba(14,9,7,.6));border-left:4px solid #ffd166;border-radius:6px}
+.rpcap small{flex-basis:100%;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
+.rpcap b{font-family:var(--display);font-size:clamp(18px,3vw,26px);color:#efe4cc}
+.rpcap span{color:#e9dcc0;font-size:clamp(14px,2vw,18px)}
+.rpcap em{margin-left:auto;font-style:normal;font-size:13px;color:#b8a68c}
+.rpcap em i{font-style:normal}.rpcap em .tap{display:none}.rpcap[hidden]{display:none}
+@media (max-width:600px){.rpcap{padding:6px 10px}.rpcap small{font-size:12px}.rpcap b{font-size:17px}.rpcap span{font-size:14px}.rpcap em{flex-basis:100%;margin-left:0;font-size:12px}.rpcap em .key{display:none}.rpcap em .tap{display:inline}}
 .potg small{display:block;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
 .potg b{display:block;font-family:var(--display);font-size:22px}
 .potg span{color:var(--dim)}
@@ -2495,7 +2503,7 @@ const SPORTS = {
   jousting: { n: 'Jousting', rule: 'The lists', desc: 'The first Attack you play each turn is a tilt and deals double damage. A tilt that deals 12+ shatters a lance: a point. Every enemy hit that gets through your Block is a point for them. Outscore them for a sports win.' },
   curling: { n: 'Curling', rule: 'Sweep', desc: 'At the end of your turn, each card left in hand gives 2 Block. End a turn with 12+ Block and your stone is in the house: a point, and every stone in the house gives you 2 Block at the start of each turn. Every enemy hit that gets through your Block is a point for them. Outscore them for a sports win.' },
   soccer: { n: 'Soccer', rule: 'Pass and move', desc: 'Every card you play is a pass. An Attack with 2+ passes behind it is a shot: its first hit gets +1 damage per pass (up to 6), and 10+ damage on one enemy is a goal (draw a card). Scored or saved, the passes start again, and they start again every turn. An enemy hit that gets 6+ through your Block is a goal for them. Block every hit in their turn and it is a goal prevented: your next turn starts with a pass. Outscore them for a sports win.' },
-  boxing: { n: 'Boxing', rule: 'The bell', desc: 'Each turn is a round, scored on the damage each side throws (blocked punches still count for them). Win more rounds than you lose for a sports win. Take a round by 15+ damage and they are rocked (Weak); lose one by 15+ and you are. Every third turn the bell rings: heal 4 and shake off Weak and Exposed. Win by knockout in three rounds for a highlight.' },
+  boxing: { n: 'Boxing', rule: 'The bell', desc: 'Each turn is a round, scored on the damage each side throws (blocked punches still count for them). Win more rounds than you lose for a sports win, or knock the last of them out with a card you play: a knockout takes the round and the game, whatever the judges say. Take a round by 15+ damage and they are rocked (Weak); lose one by 15+ and you are. Every third turn the bell rings: heal 4 and shake off Weak and Exposed. A knockout in the first two rounds of an elite, rival or boss fight is a highlight.' },
 };
 const ACT_SPORTS = [
   { baseball: 5, football: 2, basketball: 2, hockey: 2, soccer: 2, golf: 1, bowling: 1, curling: 1 },
@@ -2561,7 +2569,7 @@ const ENCOUNTERS = [
   { easy: [['winger'], ['harpyf', 'harpyf'], ['drow']], normal: [['winger', 'harpyf'], ['enforcer'], ['witchd', 'winger'], ['grinder'], ['netspider', 'harpyf'], ['drow', 'drow'], ['enforcer', 'drow'], ['witchd', 'harpyf']], elite: [['bullpen'], ['mascot'], ['striker']], boss: ['cube'] },
   { easy: [['gorgpg'], ['imp', 'imp'], ['bugbear']], normal: [['lichoc'], ['gorgpg', 'imp'], ['golemnt'], ['hob', 'imp', 'imp'], ['bugbear'], ['lichoc', 'imp'], ['gorgpg', 'hob'], ['imp', 'imp', 'imp'], ['bugbear', 'imp'], ['golemnt', 'imp']], elite: [['champ'], ['matriarch']], boss: ['baron'] },
 ];
-const SPORT_BRIEF = { baseball: 'Hits score runs, and runs hurt every enemy. Score more than they do.', football: 'Damage gains yards; touchdowns and field goals hit every enemy.', hockey: 'Put 12+ on one enemy to score. Half your Block slides over.', basketball: 'Attacks score baskets; the third one sets you On Fire.', golf: 'Make par: 1 turn plus 1 per enemy.', bowling: 'Drop the whole lineup in one turn for a strike.', jousting: 'Your first Attack each turn is a tilt: double damage.', curling: 'Leftover cards give Block; end a turn with 12+ to score.', boxing: 'Win the rounds. The bell heals you every third turn.', soccer: 'Every card is a pass. After two, an Attack is a shot: 10+ on one enemy scores.' };
+const SPORT_BRIEF = { baseball: 'Hits score runs, and runs hurt every enemy. Score more than they do.', football: 'Damage gains yards; touchdowns and field goals hit every enemy.', hockey: 'Put 12+ on one enemy to score. Half your Block slides over.', basketball: 'Attacks score baskets; the third one sets you On Fire.', golf: 'Make par: 1 turn plus 1 per enemy.', bowling: 'Drop the whole lineup in one turn for a strike.', jousting: 'Your first Attack each turn is a tilt: double damage.', curling: 'Leftover cards give Block; end a turn with 12+ to score.', boxing: 'Win the rounds, or knock them out. The bell heals you every third turn.', soccer: 'Every card is a pass. After two, an Attack is a shot: 10+ on one enemy scores.' };
 /* p3b: the bosses. Three per act, one drawn at random each run. Each has a brain that reads the fight,
    phases that change it at half health (or lower), and signature effects (vfx) for the arena. */
 Object.assign(ST, {
@@ -2853,7 +2861,7 @@ const sv = (o, k) => (o.st[k] || 0);
 const addSt = (o, k, n) => { o.st[k] = (o.st[k] || 0) + n; if (o.st[k] <= 0 && k !== 'str' && k !== 'dex') delete o.st[k]; };
 const alive = () => B.enemies.filter(e => !e.dead && !e.fled);
 const isBoss = e => !!ENEMIES[e.id].boss;
-function fx(ev) { if (!LAB) B.fx.push(ev); }
+function fx(ev) { if (!LAB) { B.fx.push(ev); if (REC) REC.ev.push(ev); } } // (REC: the card being recorded, engine/replay.js)
 function log(t, cls) { B.log.push({ t, cls, turn: B.turn }); if (B.log.length > 200) B.log.shift(); }
 
 /* ---------- start of a fight ---------- */
@@ -3187,6 +3195,7 @@ function playCard(i, ti, opt = {}) {
   const d = def(card);
   let tgt = ti != null ? B.enemies[ti] : null;
   if (needsTarget(card)) { if (!tgt || tgt.dead || tgt.fled) tgt = alive()[0]; if (!tgt) return false; }
+  recBegin(card, tgt); // the field just before the card, for the play of the game (engine/replay.js)
   B.energy -= cardCost(card);
   B.hand.splice(i, 1);
   // (the card's target, by its id: B stays plain data)
@@ -3194,7 +3203,7 @@ function playCard(i, ti, opt = {}) {
   // extra costs, paid up front
   if (d.disc) { let j = B.hand.findIndex(c => c.uid === opt.disc); if (j < 0) j = B.hand.reduce((bj, c, k) => cardValue(c) < cardValue(B.hand[bj]) ? k : bj, 0); const dc = B.hand.splice(j, 1)[0]; if (dc) { B.discard.push(dc); log(`You discard ${def(dc).n}.`); } }
   if (d.toll) loseHP(d.toll, d.n);
-  if (B.over) return true;
+  if (B.over) { recEnd(); return true; }
   if (d.goldc) { RUN.gold -= d.goldc; fx({ k: 'num', p: 1, t: `−${d.goldc} gold`, col: '#ffd166' }); }
   if (d.fatigue) { for (let k = 0; k < d.fatigue; k++) B.discard.push(mkCard('fatigue')); fx({ k: 'addcard', id: 'fatigue', n: d.fatigue }); }
   if (d.exert) addSt(B.P, 'exert', d.exert);
@@ -3238,6 +3247,7 @@ function playCard(i, ti, opt = {}) {
   else if (d.ex) B.exhaust.push(card); else B.discard.push(card);
   checkWin();
   if (B.over === 'win') sportFinal();
+  recEnd();
   return true;
 }
 function rollD20(dc, label) {
@@ -3347,7 +3357,7 @@ const scored = () => !!SPORT_UNIT[B.sport];
 function cardHasDmg(d) { const has = ops => ops.some(o => ['d', 'drain', 'dunk', 'bodyslam', 'split', 'drainall', 'bonestorm', 'devour', 'petrify', 'petrifyall', 'execute'].includes(o[0]) || (o[0] === 'roll' && (has(o[2]) || has(o[3])))); return has(d.fx); }
 function cardValue(c) { const d = def(c); if (d.type === 'junk' || d.type === 'curse') return -10; return ({ s: 1, c: 2, u: 3, r: 4, l: 6 }[d.rar] || 1) + (c.up ? 1 : 0) - (d.id === 'check' || d.id === 'hold' ? 1 : 0); }
 function addHL(id) { if (B.sc.hl.includes(id)) return; B.sc.hl.push(id); fx({ k: 'banner', t: HL_NAME[id], sub: 'Highlight: bonus style points', small: 1 }); log(`Highlight: ${HL_NAME[id]}.`, 'good'); fire('highlight', id); }
-function scoreUs(n, what) { B.sc.us += n; credit('p', n); potg(what, n); fx({ k: 'score', side: 0, n, what }); momentumCheck(); fire('score', { side: 0, n, what }); }
+function scoreUs(n, what, by) { B.sc.us += n; credit('p', n); potg(what, n, by); fx({ k: 'score', side: 0, n, what }); momentumCheck(); fire('score', { side: 0, n, what }); }
 function scoreThem(n) { if (n && perkOn('ace')) n *= 2; B.sc.them += n; fx({ k: 'score', side: 1, n }); momentumCheck(); fire('score', { side: 1, n }); }
 /* momentum: the score margin pushes the fight. Lead and your hits land harder; trail and theirs do,
    until you are far enough behind that desperation kicks in (Comeback: an extra card every turn). */
@@ -3385,7 +3395,7 @@ function sportTurnBegin() {
   if (B.sport === 'curling' && B.sc.stones) { gainBlock(2 * B.sc.stones, true); }
   // golf: past par, the rough bites
   if (B.sport === 'golf' && B.turn > parFor()) { for (const e of alive()) addSt(e, 'str', 1); fx({ k: 'banner', t: 'In the rough', sub: 'Past par: every enemy gains 1 Strength', small: 1 }); momentumCheck(); }
-  B.sc.basket = false; B.sc.played = 0; B.sc.curlP = 0;
+  B.sc.basket = false; B.sc.played = 0; B.sc.curlP = 0; B.sc.curlB = 0; B.sc.curlBy = null;
   // soccer: the passes start again, with one from the keeper after a save
   if (B.sport === 'soccer') { B.sc.passes = (B.sc.keep ? 1 : 0) + mod('passes'); B.sc.keep = 0; }
 }
@@ -3415,6 +3425,7 @@ function walkBatter() { const b = B.sc.bases; let runs = 0; fx({ k: 'bases', bef
 function yards(n) {
   if (n <= 0) return;
   const before = B.yards; B.yards = Math.min(100, B.yards + n);
+  if (before < 60 && B.yards >= 60) B.sc.fgBy = B.sc.last; // (in range: the field goal is this card's)
   const d0 = Math.floor(before / 25), d1 = Math.floor(Math.min(99, B.yards) / 25);
   if (B.yards >= 100) touchdown();
   else if (d1 > d0) { fx({ k: 'banner', t: 'First down', sub: 'Draw a card', small: 1 }); log('First down: draw a card.', 'good'); drawCards(1); }
@@ -3427,10 +3438,9 @@ function touchdown() {
   if (B.sc.td >= 2) addHL('twotd');
 }
 
-function sportCardStart(d) { B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
+function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); if (REC) REC.seq = B.sc.seq; } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
-  if (C.dmg >= 15) potg('hit', C.dmg, card);
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');
   const lastKill = B.over === 'win' || !alive().length;
   switch (B.sport) {
@@ -3474,8 +3484,8 @@ function sportCardEnd(card, d, tgt) {
     }
     case 'jousting': if (C.joust && dmgCard) { if (top >= SKT(card).lance) { B.sc.lances++; scoreUs(1, 'lance'); fx({ k: 'banner', t: 'Lance shattered', sub: 'A point in the lists', small: 1 }); } if (lastKill) addHL('unhorsed'); } break;
     case 'golf': if (top >= SKT(card).drive && B.sc.free < B.turn) { fx({ k: 'drive' }); B.sc.free++; fx({ k: 'banner', t: 'Long drive', sub: 'This turn does not count as a stroke', small: 1 }); } break;
-    case 'boxing': B.sc.rd[0] += Math.round(C.dmg * SKT(card).box); break;
-    case 'curling': if (card.sk && d.type !== 'atk') B.sc.curlP = (B.sc.curlP || 0) + 1; break;
+    case 'boxing': if (!C.boxed) boxPoints(card, C); break; // (a knockout's points went in at the final whistle)
+    case 'curling': if (card.sk && d.type !== 'atk') B.sc.curlP = (B.sc.curlP || 0) + 1; if (C.blk > (B.sc.curlB || 0)) { B.sc.curlB = C.blk; B.sc.curlBy = B.sc.last; } break;
     case 'soccer': {
       const n = B.sc.passes || 0;
       if (d.type !== 'atk' || !dmgCard || n < SOCCER.passes) { B.sc.passes = n + 1; break; }
@@ -3490,7 +3500,11 @@ function sportCardEnd(card, d, tgt) {
       break;
     }
   }
+  // a hit of 15+ can be the play of the game too; a card that scored and hit hard keeps its score's name, weighed as the bigger
+  if (C.dmg >= 15) { const pk = B.sc.pk && B.sc.last && B.sc.pk.seq === B.sc.last.seq ? B.sc.pk : null; if (pk) potg(pk.k, pk.n, null, POTG_W.hit * C.dmg); else potg('hit', C.dmg); }
 }
+// boxing: a card's points on the judges' cards, in this round, and the round's best punch
+function boxPoints(card, C) { const pts = Math.round(C.dmg * SKT(card).box); B.sc.rd[0] += pts; if (pts > ((B.sc.rdBest && B.sc.rdBest.pts) || 0)) B.sc.rdBest = { pts, by: B.sc.last }; return pts; }
 function sportOp(op, ctx) {
   switch (op[0]) {
     case 'runners': { if (B.sport !== 'baseball') break; const r = B.sc.bases.filter(Boolean).length; fx({ k: 'bases', before: B.sc.bases.slice(), n: 4, batter: false }); B.sc.bases = [0, 0, 0]; runHome(r); break; }
@@ -3519,9 +3533,9 @@ function sportTurnEnd() {
   if (B.turn === 1 && B.sc.us < B.sc.them) B.sc.trailedT1 = 1;
   // basketball: a turn with no basket is a shot-clock violation
   if (B.sport === 'basketball' && B.cardsThisTurn > 0 && !B.sc.basket && alive().length) { scoreThem(2); fx({ k: 'banner', t: 'Shot clock violation', sub: 'No basket this turn: 2 points to them', small: 1 }); log('Shot clock violation: 2 points to them.', 'bad'); }
-  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone'); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
+  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone', B.sc.curlBy || POTG_NONE); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
   if (B.sport === 'football' && B.yards >= 60) {
-    scoreUs(3, 'field goal'); B.yards = 20;
+    scoreUs(3, 'field goal', B.sc.fgBy); B.yards = 20; B.sc.fgBy = null;
     fx({ k: 'banner', t: 'Field goal', sub: '5 damage to every enemy', small: 1 }); log('Field goal: 5 damage to every enemy.', 'good');
     splash(5); checkWin();
   }
@@ -3537,10 +3551,10 @@ function sportTurnStart() {
     B.sc.eh = 0; B.sc.et = 0;
   }
   if (B.sport === 'boxing' && B.turn > 1) {
-    const [u, t] = B.sc.rd; fx({ k: 'bell', win: u > t }); if (u > t) { B.sc.rounds[0]++; scoreUs(0); } else if (t > u) { B.sc.rounds[1]++; scoreThem(0); }
+    const [u, t] = B.sc.rd; fx({ k: 'bell', win: u > t }); if (u > t) { B.sc.rounds[0]++; scoreUs(0); potg('round', u - t, B.sc.rdBest && B.sc.rdBest.by); } else if (t > u) { B.sc.rounds[1]++; scoreThem(0); }
     if (u - t >= 15) { for (const e of alive()) addSt(e, 'weak', 1); fx({ k: 'banner', t: 'They’re rocked', sub: 'You took the round by 15+: every enemy is Weak', small: 1 }); }
     else if (t - u >= 15 && debuffP('weak', 1)) { fx({ k: 'banner', t: 'You’re rocked', sub: 'They took the round by 15+: you are Weak', small: 1 }); }
-    B.sc.rd = [0, 0];
+    B.sc.rd = [0, 0]; B.sc.rdBest = null;
   }
 }
 function sportFinal() {
@@ -3549,9 +3563,21 @@ function sportFinal() {
   if (scored()) win = S.us > S.them;
   if (B.sport === 'hockey' && S.them === 0 && S.goals > 0) addHL('shutout');
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
-  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (strokes <= parFor() - 2) addHL('eagle'); }
+  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
-  if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) S.rounds[0]++; else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
+  if (B.sport === 'boxing') {
+    // a knockout (issue #133): the last of them goes down to a card you play. The whistle blows in the middle of that
+    // card, so its points go in now (sportCardEnd would add them after), and the round and the game are yours whatever
+    // the judges' cards say. A fight that ends any other way (they run, poison on their turn, a trophy, your pet) goes
+    // to the cards.
+    const C = B.inCard && B.cd && B.curCard ? B.cd : null;
+    if (C) { boxPoints(B.curCard, C); C.boxed = 1; S.ko = 1; }
+    const [u, t] = S.rd;
+    if (S.ko) { S.rounds[0]++; potg('ko', Math.max(1, u), S.last); log('Knockout! The round and the game are yours.', 'good'); }
+    else if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++;
+    win = !!S.ko || S.rounds[0] > S.rounds[1];
+    if (S.ko && B.turn <= 2 && B.type !== 'normal') addHL('ko');
+  }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
   S.win = win;
   if (win) log(`You won the ${SPORTS[B.sport].n.toLowerCase()} game too.`, 'good');
@@ -3609,14 +3635,114 @@ function estDamage(card, tgt) {
 }
 
 // the play of the game: the biggest scoring moment, credited to the card (and player) that made it
-const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25 };
-const POTG_TXT = { touchdown: 'a touchdown', 'field goal': 'a field goal', goal: 'a goal', lance: 'a shattered lance', stone: 'a stone in the house', strike: 'a strike' };
-function potg(what, n, card) {
+// (a knockout weighs its round's points for you, the punch's included: in boxing it is nearly always the biggest moment)
+const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25, round: .5, hole: 4, ko: 1 };
+const POTG_TXT = { touchdown: 'a touchdown', 'field goal': 'a field goal', goal: 'a goal', lance: 'a shattered lance', stone: 'a stone in the house', strike: 'a strike', ko: 'a knockout' };
+// the card being played, as plain data (B is snapshotted for mid-fight saves): kept as B.sc.last from the card's start
+function playSrc() {
+  const c = B.curCard; if (!c) return null;
+  const t = B.lastTgt != null ? B.enemies.find(e => e.uid === B.lastTgt) : null;
+  return { id: c.id, up: c.up ? 1 : 0, uid: c.uid, who: ownerOf(c), tgt: t ? t.uid : null, tn: t ? t.n : null, turn: B.turn, seq: B.sc.seq || 0 };
+}
+function potgTxt(what, n) {
+  switch (what) {
+    case 'run': return n >= 4 ? 'a grand slam' : n > 1 ? `${n} runs home` : 'a run home';
+    case 'basket': return n >= 3 ? 'a three from downtown' : 'a basket';
+    case 'hit': return `a ${n}-damage hit`;
+    case 'round': return n >= 15 ? 'a round won, and they’re rocked' : n >= 8 ? 'a round won clearly' : 'a close round won'; // (by the round's margin: 15+ rocks them)
+    case 'hole': return n >= 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a hole at par'; // (free strokes can count a hole below one stroke: two or more under par is an eagle)
+  }
+  return POTG_TXT[what] || what;
+}
+// a moment no card made (a stone swept in with no Block card this turn): credited to no card, with its own recording
+const POTG_NONE = { none: 1 };
+// what: the kind of moment; n: how big (runs, points, damage, a round's margin, strokes under par for a hole);
+// by: who made it (playSrc), when the moment comes after the card (a field goal, a stone, a round), else the card in play
+// or the last one played; least: a weight it is at least (a scoring card that also hit hard)
+function potg(what, n, by, least) {
   if (!B || !B.sc || !what) return;
-  card = card || B.curCard; if (!card) return;
-  const v = (POTG_W[what] || 1) * n; if (B.sc.potg && B.sc.potg.v >= v) return;
-  const txt = what === 'run' ? (n >= 4 ? 'a grand slam' : n > 1 ? `${n} runs home` : 'a run home') : what === 'basket' ? (n >= 3 ? 'a three from downtown' : 'a basket') : what === 'hit' ? `a ${n}-damage hit` : POTG_TXT[what] || what;
-  B.sc.potg = { v, card: def(card).n, who: ownerOf(card), what: txt, sport: B.sport };
+  by = by || B.sc.last; if (!by) return;
+  if (by.none) by = { id: null, up: 0, uid: null, who: null, tgt: null, tn: null, turn: B.turn, seq: 'm' + B.turn, none: 1 };
+  const v = Math.max(least || 0, (POTG_W[what] || 1) * (what === 'hole' ? n + 1 : n));
+  // this card's own best moment, for a hard hit by the same card to keep its name
+  if (by.seq && (!B.sc.pk || B.sc.pk.seq !== by.seq || B.sc.pk.v < v)) B.sc.pk = { seq: by.seq, k: what, n, v };
+  if (B.sc.potg && B.sc.potg.v >= v) return;
+  B.sc.potg = { v, k: what, n, card: by.id ? cardDef(by).n : null, what: potgTxt(what, n) + (by.none && what === 'stone' ? ', swept in' : ''), sport: B.sport, id: by.id, up: by.up, uid: by.uid, who: by.who, tgt: by.tgt, tn: by.tn, turn: by.turn, seq: by.seq };
+  if (by.none) recMoment(by.seq, what, n);
+}
+/* The play of the game, recorded (issue #126). As each card is played, playCard keeps what the field looked like just
+   before it (recBegin: the card, its target, each enemy, the player, the score and the sport's field state), the fx
+   events the card makes (fx() copies them while REC is open) and, when the card is done (recEnd), the field after it.
+   The recording is kept in B.rec, by the card's seq (B.sc.seq, sportCardStart), only while that card is the play of
+   the game or may still be credited with one later (a field goal, a stone, a boxing round, or a moment after the last
+   card: B.sc.fgBy, curlBy, rdBest, last), so in practice at most three (the play of the game's, the last card's and
+   one sport's source); every other recording is dropped. A moment no card made (a stone swept in) gets a recording of
+   its own, with no card and no events (recMoment). finishFight copies the play of the game's
+   into RUN.panel.replay, so it outlasts a reload, and ui/fight/replay-view.js plays it back. B.rec is plain JSON, for
+   mid-fight saves, and its events sit under `ev`, never under a key named fx (snapBattle empties every fx key). Each
+   recording is held under REC_CAP: minor events (pop-up numbers, status pops, speech) go first, then hits, then
+   anything but the card's play event and the last event, always from the middle. Enemies that join during the card
+   (a split, a boss's call) are in the field after it, so the replay draws them. LAB records nothing. */
+const REC_CAP = { ev: 60, bytes: 8000 };
+let REC = null;
+function recBegin(card, tgt) {
+  REC = null;
+  if (LAB || !B || !B.sc || !card) return;
+  const d = def(card);
+  REC = { seq: 0, ev: [], pre: Object.assign({ card: { id: card.id, up: card.up ? 1 : 0, uid: card.uid, kind: d.kind, type: d.type, who: ownerOf(card) }, tgt: tgt ? tgt.uid : null }, recState()) };
+}
+// the field as the replay draws it (ui/fight/replay-view.js): taken before the card (pre) and after it (post)
+function recState() {
+  const S = B.sc, st = o => Object.assign({}, o.st || {});
+  return { turn: B.turn, sport: B.sport, type: B.type, energy: B.energy, yards: B.yards, nStart: B.nStart || 0, strike: B.strike || 0,
+    me: { hp: RUN ? RUN.hp : 0, max: RUN ? RUN.maxhp : 0, block: B.P.block, st: st(B.P) },
+    pet: B.pet ? { kind: B.pet.kind, spooked: !!B.pet.spooked } : null, foePet: B.foePet ? { kind: B.foePet.kind } : null,
+    enemies: B.enemies.map(e => ({ uid: e.uid, id: e.id, kind: e.kind, hp: e.hp, max: e.max, block: e.block, dead: !!e.dead, fled: !!e.fled, st: st(e),
+      team: e.team || null, num: e.num || 0, shade: e.shade || 0, disguised: e.disguised || 0, sp: e.sp || null, intent: e.intent || null, hist: (e.hist || []).slice(-1), phase: e.phase || 0, pocket: (e.pocket || []).length })),
+    hits: B.sport === 'baseball' && B.hits ? Object.assign({}, B.hits) : undefined, // (baseball's hit pips)
+    engulfed: (B.engulfed || []).length, // (cards the cube holds: the replay draws only how many)
+    sc: { us: S.us, them: S.them, bases: (S.bases || []).slice(), outs: S.outs, goals: S.goals, pts: S.pts, td: S.td, lances: S.lances, stones: S.stones,
+      free: S.free, rounds: (S.rounds || []).slice(), rd: (S.rd || []).slice(), passes: S.passes || 0, tier: S.tier || 0, basket: !!S.basket } };
+}
+function recEnd() {
+  const R = REC; REC = null;
+  if (!R || !R.seq || !B || !B.sc) return; // (a card that never started, e.g. its toll ended the fight, has no seq)
+  const rec = recTrim({ seq: R.seq, pre: R.pre, post: recState(), ev: JSON.parse(JSON.stringify(R.ev)) });
+  B.rec = B.rec || {}; B.rec[R.seq] = rec;
+  recPrune();
+}
+// what can still be (or is) the play of the game
+function recPrune() {
+  if (!B || !B.rec || !B.sc) return;
+  const S = B.sc, keep = [S.potg, S.last, S.fgBy, S.curlBy, S.rdBest && S.rdBest.by].filter(Boolean).map(x => String(x.seq));
+  for (const k of Object.keys(B.rec)) if (!keep.includes(k)) delete B.rec[k];
+}
+// a moment no card made (POTG_NONE, engine/sports.js): the field as it is, no card and no events; the replay shows its score
+function recMoment(seq, k, n) {
+  if (LAB || !B || !B.sc) return;
+  const S = recState();
+  if (k === 'stone') { S.sc.us -= n; S.sc.stones--; } // (taken as it is scored: the field just before, as a card's is)
+  B.rec = B.rec || {}; B.rec[seq] = { seq, pre: S, post: JSON.parse(JSON.stringify(S)), ev: [], cut: 0 };
+  recPrune();
+}
+const recOfPotg = () => (B && B.sc && B.sc.potg && B.rec && B.rec[B.sc.potg.seq]) || null;
+// hold a recording under REC_CAP, dropping the least of it first; `cut` counts what was dropped
+function recTrim(rec) {
+  const n0 = rec.ev.length, size = e => JSON.stringify(e).length + 1;
+  let sizes = rec.ev.map(size), total = JSON.stringify(Object.assign({}, rec, { ev: [], cut: 0 })).length + sizes.reduce((a, b) => a + b, 0);
+  const fits = () => rec.ev.length <= REC_CAP.ev && total <= REC_CAP.bytes;
+  const drop = i => { total -= sizes[i]; rec.ev.splice(i, 1); sizes.splice(i, 1); };
+  for (const kinds of [['num', 'pst', 'say', 'addcard', 'sky', 'pet', 'vfx'], ['hit', 'say2', 'lunge']]) { // (never the play event)
+    while (!fits()) {
+      const at = rec.ev.map((e, i) => kinds.includes(e.k) ? i : -1).filter(i => i >= 0); if (!at.length) break;
+      drop(at[Math.floor(at.length / 2)]);
+    }
+  }
+  // then anything but the play event and the last, from the middle
+  while (!fits()) { const at = rec.ev.map((e, i) => e.k !== 'play' && i < rec.ev.length - 1 ? i : -1).filter(i => i >= 0); if (!at.length) break; drop(at[Math.floor(at.length / 2)]); }
+  if (!fits()) for (const S of [rec.pre, rec.post]) { for (const e of S.enemies) e.st = {}; S.me.st = {}; }
+  rec.cut = n0 - rec.ev.length;
+  return rec;
 }
 /* p4c: boss rules — phases and the extra moves the bosses use */
 function bossPhaseCheck(e) {
@@ -4375,7 +4501,7 @@ function logGame(fell) {
     opp: (B.enemies[0] && B.enemies[0].team && B.enemies[0].team.short) || 'OPP', fell: !!fell, won: !fell && !!S.win, ps: JSON.parse(JSON.stringify(B.ps || {})) };
   const mvp = mvpOf(g.ps); if (mvp) g.mvp = mvp;
   if (B.sport === 'golf') { g.strokes = B.turn - S.free; g.par = parFor(); }
-  if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; }
+  if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; if (S.ko) g.ko = 1; }
   if (B.sport === 'bowling') g.strike = !!B.strike;
   if (B.enemies.some(e => e.id === 'baron')) g.q = 1;
   (RUN.games = RUN.games || []).push(g);
@@ -4383,9 +4509,9 @@ function logGame(fell) {
 const gameRecord = games => { const w = (games || []).filter(g => g.won).length; return `${w}–${(games || []).length - w}`; };
 function gameScore(g, me) {
   me = me || (RUN ? CLUBS[RUN.club].short : 'YOU');
-  if (g.sport === 'golf') return `${g.strokes} stroke${g.strokes === 1 ? '' : 's'}, par ${g.par}`;
+  if (g.sport === 'golf') { const n = Math.max(0, g.strokes); return `${n} stroke${n === 1 ? '' : 's'}, par ${g.par}`; } // (free strokes can take the count below 0: shown as 0)
   if (g.sport === 'bowling') return g.strike ? 'Strike' : `Cleared in frame ${g.turns}`;
-  if (g.sport === 'boxing') return `Cards ${g.us}–${g.them}${g.hl.includes('ko') ? ', KO' : ''}`;
+  if (g.sport === 'boxing') return `Cards ${g.us}–${g.them}${g.ko || g.hl.includes('ko') ? ', KO' : ''}`;
   return `${me} ${g.us}, ${g.opp} ${g.them}`;
 }
 function afterCombat() {
@@ -4552,7 +4678,7 @@ function recordRun(result) {
   RUN.over = result; RUN.floorsCleared = RUN.act * (FLOORS + 1) + RUN.floor;
   if (LAB) return;
   const rec = loadRecords();
-  rec.runs.unshift({ when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result, act: RUN.act, floor: RUN.floor, score: runScore(RUN), killer: result === 'lose' && B ? B.enemies.filter(e => !e.dead).map(e => e.n).join(', ') : '', relics: RUN.relics.slice(), deck: RUN.deck.length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0, games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp })) });
+  rec.runs.unshift({ when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result, act: RUN.act, floor: RUN.floor, score: runScore(RUN), killer: result === 'lose' && B ? B.enemies.filter(e => !e.dead).map(e => e.n).join(', ') : '', relics: RUN.relics.slice(), deck: RUN.deck.length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0, games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp, ko: g.ko ? 1 : undefined })) });
   rec.runs = rec.runs.slice(0, 50);
   try { localStorage.setItem(pkey('sd-records'), JSON.stringify(rec)); } catch (e) { }
   clearRun();
@@ -6384,6 +6510,121 @@ function skyPanel() {
   const row = (ico, e, when) => `<div class="skyrow">${ico}<p><b>${esc(e.n)}</b> <small>${when}</small><br>${esc(e.desc)} <span style="color:var(--torch)">${esc(fits(e))}</span></p></div>`;
   return `<section><h4>Tonight’s sky</h4><div>${row(moonSVG(s.moon, 30), MOON[s.moon], `changes in ${s.moonIn}`)}${row(starsSVG(STARS[s.stars[0]], 30), STARS[s.stars[0]], `rotates in ${s.starsIn}`)}${row(starsSVG(STARS[s.stars[1]], 30), STARS[s.stars[1]], '')}</div><p class="hint" style="margin:0;font-size:13px">One tick per fight turn and per room. Moon every ${MOON_EVERY} ticks, stars every ${STARS_EVERY}.</p></section>`;
 }
+/* The replay of the play of the game (issue #126, phase 3). After a won fight's final whistle, finishFight saves the
+   reward panel with the play of the game's recording (engine/replay.js) and, if replays are on (SET.replay, on unless
+   set false), plays it before it opens the panel: the field as it stood before the card (the score, the enemies, the
+   card over your player), then the card's own events through the fight's drawing (consumeFx, drawFight, the field
+   and the VFX) against a B-shaped state built from the recording, never the live B. A moment scored after its card (a
+   field goal, a stone, a boxing round, a golf hole) is shown from the play of the game's record. A caption names the
+   play, under the field; a click, Space or Esc skips it. It lasts 3.6 to 5 seconds by sport. The panel waits (RUN.panel.rpWait), so a
+   reload during the replay plays it again before the panel (resumeRun). If the game moves on without it (another
+   panel, view or run), it stops quietly. LAB never replays. The Realm's card matches replay the same way (their wins
+   reach finishFight through wSdFinishFight, and w8-boot.js's wStart plays a waiting one after a reload); a loss never does.
+   The frame loop (app/boot.js) calls drawReplay while RPLAY is set; the live B, the A animation state it set aside and
+   the UI fields drawFight reads are put back after every frame and at the end. */
+let RPLAY = null;
+const RP_PRE = .9;                                    // the field before the play, the card over your player
+const RP_LEN = { baseball: 4, football: 4, golf: 3.8, soccer: 3.8 }, RP_AFTER = 1;   // seconds; a moment after the card adds RP_AFTER
+const RP_BARE = 3;                                    // a moment no card made (a stone swept in): the field, then the moment
+// a moment that came after its card: how the replay shows it (banner, sound, and what it does to the score)
+const RP_LATE = {
+  'field goal': g => ({ t: 'Field goal', ev: [{ k: 'score', side: 0, n: g.n, what: 'field goal' }], set: S => { S.sc.us += g.n; S.yards = 20; } }),
+  stone: g => ({ t: 'In the house', ev: [{ k: 'score', side: 0, n: g.n, what: 'stone' }], set: S => { S.sc.us += g.n; S.sc.stones++; } }),
+  round: g => ({ t: 'Round won', sub: g.n >= 15 ? 'They’re rocked' : '', ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
+  ko: g => ({ t: 'Knockout', sub: '', ev: [{ k: 'bell', win: true }], set: () => {} }), // (the round was already counted mid-card: the field after the card has it)
+  hole: g => ({ t: g.what.replace(/^an? /, '').replace(/^./, m => m.toUpperCase()), sub: 'The hole is yours', ev: [{ k: 'drive' }], set: () => {} }),
+};
+const replayOn = P => !LAB && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
+// the replay stops, quietly, if the game moves on without it (another panel, another view, another profile's run)
+const rpLive = R => !!(R && RUN && RUN.panel === R.panel && UI.view === 'fight');
+// a B-shaped state to draw, from one side of the recording (plain data, never the live B)
+function rpState(s) {
+  const c = JSON.parse(JSON.stringify(s));
+  return { type: c.type || 'normal', sport: c.sport, turn: c.turn, nStart: c.nStart, yards: c.yards, strike: c.strike, energy: c.energy, quarter: 0,
+    phase: 'done', over: 'win', hand: [], draw: [], discard: [], exhaust: [], fx: [], hits: c.hits || {}, pet: c.pet, foePet: c.foePet, engulfed: new Array(c.engulfed || 0).fill(0),
+    P: { block: c.me.block, st: c.me.st || {} },
+    sc: Object.assign({ hl: [], bases: [0, 0, 0], rounds: [0, 0], rd: [0, 0], done: true }, c.sc),
+    enemies: c.enemies.map(e => Object.assign({ intent: null, hist: [], st: {}, plan: null }, e, { team: e.team || undefined, pocket: new Array(e.pocket || 0).fill(0) })) };
+}
+function playReplay(P, done) {
+  if (RPLAY) rpFinish(true);
+  const rec = P.replay, g = P.potg, late = g.seq === rec.seq && RP_LATE[g.k] ? RP_LATE[g.k](g) : null;
+  const keep = {}; for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl') keep[k] = A[k];
+  Object.assign(A, { ent: {}, pops: [], spops: [], vfx: [], runs: [], banner: null, dice: null, scoreFlash: null, crowd: null, lamp: null, shake: 0, momX: null, momT: null });
+  RPLAY = { panel: P, rec, g, late, t0: A.t, len: !rec.pre.card ? RP_BARE : Math.min(5, (RP_LEN[rec.pre.sport] || 3.6) + (late ? RP_AFTER : 0)), b: rpState(rec.pre), step: 0, keep, done, busy: UI.busy };
+  UI.busy = true;
+  if (UI.view !== 'fight') showView('fight');
+  const v = $('v-fight'); if (v) v.classList.add('replaying');
+  rpCaption(true);
+  // on a short screen (a phone, after a reload, starts at the top) the caption can be below the fold: scroll this page,
+  // no more than needed, to bring it into view
+  const cap = $('rpcap'), cr = cap && cap.getBoundingClientRect();
+  if (cr && (cr.bottom > innerHeight || cr.top < 0)) window.scrollBy(0, cr.bottom > innerHeight ? cr.bottom - innerHeight + 4 : cr.top - 4);
+  window.addEventListener('keydown', rpKey, true); window.addEventListener('click', rpClick, true);
+  sfx.whistle();
+}
+// the pause menu, a coach's note and a window keep their own keys and clicks during a replay (it stands still while
+// paused: the frame loop's clock stops)
+const rpAside = ev => UI.paused || !$('modal').hidden || !!(ev.target && ev.target.closest && ev.target.closest('#pause, #coach, #modal'));
+function rpKey(ev) {
+  if (!RPLAY) return;
+  if (!rpLive(RPLAY)) return rpFinish(true);
+  if (rpAside(ev)) return;
+  if (ev.key === ' ' || ev.key === 'Escape' || ev.key === 'Esc' || ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
+}
+// (the Pause button opens the pause menu rather than skipping)
+function rpClick(ev) { if (!RPLAY) return; if (!rpLive(RPLAY)) return rpFinish(true); if (rpAside(ev) || (ev.target && ev.target.closest && ev.target.closest('#bPause'))) return; ev.preventDefault(); ev.stopImmediatePropagation(); rpFinish(); }
+function rpFinish(quiet) {
+  const R = RPLAY; if (!R) return; RPLAY = null;
+  window.removeEventListener('keydown', rpKey, true); window.removeEventListener('click', rpClick, true);
+  for (const k of Object.keys(A)) if (k !== 't' && k !== 'swirl' && !(k in R.keep)) delete A[k]; // (what the replay added goes)
+  Object.assign(A, R.keep);
+  const v = $('v-fight'); if (v) v.classList.remove('replaying');
+  rpCaption(false);
+  UI.busy = R.busy;
+  if (!quiet && R.done) R.done();
+}
+// the caption over the field: crisp at any width, so it is the page's, not the canvas's
+function rpCaption(on) {
+  let el = $('rpcap');
+  if (!on) { if (el) el.hidden = true; return; }
+  // (under the field, in the dock's place while the dock is hidden, so it covers no player or HP bar)
+  const dock = document.querySelector('#v-fight .dock'); if (!dock) return;
+  if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); dock.appendChild(el); }
+  const g = RPLAY.g, who = g.who && g.who !== 'line' ? memberName(g.who) + '’s ' : '';
+  // (a moment no card made, a stone swept in, is named on its own)
+  el.innerHTML = `<small>Play of the game</small>${g.card ? `<b>${esc(who + g.card)}</b><span>${esc(g.what)}</span>` : `<b>${esc(g.what.replace(/^./, m => m.toUpperCase()))}</b>`}<em><i class="key">Click, Space or Esc to skip</i><i class="tap">Tap to skip</i></em>`;
+  el.hidden = false;
+}
+// one frame: advance the replay's own clock, then draw its state through the fight's drawing
+function drawReplay(c, dt) {
+  const R = RPLAY; if (!R) return;
+  if (!rpLive(R)) { rpFinish(true); return; }
+  const k = A.t - R.t0;
+  if (R.step === 0 && k >= RP_PRE) { R.step = 1; R.b = rpState(R.rec.post); R.b.fx = JSON.parse(JSON.stringify(R.rec.ev)); } // (the field jumps to after the card as its events play, as in the fight)
+  if (R.step === 1 && R.late && k >= R.len - RP_AFTER - .2) { R.step = 2; R.late.set(R.b); R.b.fx.push({ k: 'banner', t: R.late.t, sub: R.late.sub == null ? R.g.what : R.late.sub || undefined, small: 1 }, ...R.late.ev); }
+  if (k >= R.len) { rpFinish(); return; }
+  const live = B, ui = { preview: UI.preview, sel: UI.sel, why: UI.why, hit: UI.hit, kbTarget: UI.kbTarget, hover: UI.hover };
+  B = R.b; UI.preview = null; UI.sel = -1; UI.why = null; UI.kbTarget = null; UI.hover = null;
+  try { consumeFx(); drawFight(c, dt); rpOverlay(c, k); }
+  finally { B = live; Object.assign(UI, ui); }
+}
+// the card over your player before the play, and the replay's tag in the corner
+function rpOverlay(c, k) {
+  const R = RPLAY, card = R.rec.pre.card || null, i = !card ? 0 : Math.max(0, RUN.party.findIndex(p => p.kind === card.who)), pos = PARTY_POS[i] || PARTY_POS[0];
+  if (card && k < RP_PRE + .35) {
+    const up = Math.min(1, k / .3), go = Math.max(0, (k - RP_PRE) / .35), d = cardDef(card);
+    const x = pos.x + go * 260, y = pos.y - 170 - (1 - up) * 30 - go * 40, w = 190, h = 46;
+    c.save(); c.globalAlpha = Math.min(up, 1 - go);
+    rr(c, x - w / 2, y - h / 2, w, h, 6); c.fillStyle = '#efe4cc'; c.fill(); c.lineWidth = 4; c.strokeStyle = { atk: '#c94a3a', skl: '#3a6ab8', pow: '#9b5ab8', play: '#d9a33a' }[d.type] || '#8a7a66'; c.stroke();
+    let fs = 24; c.font = F_DSP(fs); while (c.measureText(d.n).width > w - 16 && fs > 14) { fs--; c.font = F_DSP(fs); }
+    txt(c, d.n, x, y + fs * .35, F_DSP(fs), '#21160f', 'center');
+    c.restore();
+  }
+  c.save(); rr(c, 14, 14, 112, 30, 4); c.fillStyle = 'rgba(14,9,7,.82)'; c.fill();
+  if (Math.sin(A.t * 6) > -.3) { c.fillStyle = '#ff4a3a'; c.beginPath(); c.arc(32, 29, 6, 0, Math.PI * 2); c.fill(); }
+  txt(c, 'REPLAY', 46, 37, F_HUD(22), '#efe4cc'); c.restore();
+}
 /* p8: screens and flow — title, draft, map nodes, rewards, shop, locker room, events, the end; pages; boot */
 function showScreen(s) {
   for (const k of ['title', 'draft', 'run', 'end']) $('scr-' + k).hidden = k !== s;
@@ -6471,7 +6712,8 @@ function resumeRun(r) {
   RUN.path = RUN.path || [];
   if (RUN.battle) restoreBattle(RUN.battle);
   else if (RUN.pending) beginFight(RUN.pending);
-  else if (RUN.panel) renderPanel();
+  else if (RUN.panel && RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward);
+  else if (RUN.panel) { delete RUN.panel.rpWait; renderPanel(); }
   else { showView('map'); renderMap(); }
 }
 function enterNode(k) {
@@ -6504,9 +6746,12 @@ function finishFight() {
   afterCombat();
   const rw = combatRewards();
   RUN.pending = null;
-  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
+  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, replay: recOfPotg(), goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
+  // the replay of the play of the game first, if it's on (ui/fight/replay-view.js); the panel waits for it, saved, so a reload plays it again
+  if (replayOn(RUN.panel)) { RUN.panel.rpWait = 1; saveRun(); playReplay(RUN.panel, openReward); return; }
   saveRun(); renderPanel(); sfx.crowd(1);
 }
+function openReward() { if (RUN && RUN.panel) delete RUN.panel.rpWait; saveRun(); renderPanel(); sfx.crowd(1); }
 function backToMap() { RUN.panel = null; saveRun(); showView('map'); renderMap(); }
 function advanceAct() {
   RUN.act++;
@@ -6552,8 +6797,8 @@ function renderReward() {
   const P = RUN.panel, rw = P.rw, el = $('v-panel');
   const head = P.type === 'boss' ? 'The boss falls' : P.type === 'rival' ? 'Rivalry won' : P.type === 'elite' ? 'Elite beaten' : 'Victory';
   const sp = rw.sports, T = B && B.enemies[0] ? B.enemies[0].team.short : 'PIT';
-  el.innerHTML = `<div class="panel"><h2>${head}</h2>${rw.golf ? `<p class="result">${esc(rw.golf)}.</p>` : ''}${P.stakes ? `<div class="potg stakes${P.stakes.won ? '' : ' lost'}">${svgI(ICO.gem)}<div><small>High stakes: ${esc(STAKES[P.stakes.id].n)}</small><b>${esc(P.stakes.what)}</b></div></div>` : ''}${(P.goals || []).map(g => typeof g === 'string' ? '' : `<div class="potg goalhit">${svgI(ICO.gem)}<div><small>Season goal, tier ${TIER_NAME[g.tier]} complete${g.tier < 2 ? ': next tier unlocked' : ''}</small><b>${esc(GOALS[g.id].n(RUN.act, g.need))}</b><span>${esc(g.pay)}${g.t === 'practice' || g.t === 'card' ? ': below' : ''}</span></div></div>`).join('')}${P.potg ? `<div class="potg">${sportSVG(P.potg.sport, 34)}<div><small>Play of the game</small><b>${P.potg.who && P.potg.who !== 'line' ? esc(memberName(P.potg.who)) + '’s ' : ''}${esc(P.potg.card)}</b><span>${esc(P.potg.what)}</span></div></div>` : ''}${rw.trait ? `<p class="result">Scouting report was right: ${esc(ELITE_TRAITS[rw.trait].n)}. Bonus: ${esc(ELITE_TRAITS[rw.trait].pay.toLowerCase())}</p>` : ''}${P.strike ? '<p class="result">Strike! Every pin down in one turn: you healed 10.</p>' : ''}
-    ${sp ? `<div class="scorecard"><h4 style="margin:0">Sports win: you won the ${SPORT_NAME[sp.sport].toLowerCase()} game too</h4>${SPORT_UNIT[sp.sport] ? `<div class="big">${CLUBS[RUN.club].short} ${sp.us}, ${esc(T)} ${sp.them}</div>` : ''}${sp.hl.length ? `<div class="hls">${sp.hl.map(h => `<span>${esc(HL_NAME[h])}</span>`).join('')}</div>` : ''}<span class="hint">${(() => { const g = (RUN.games || [])[RUN.games.length - 1]; return g && g.mvp ? `Player of the game: ${esc(memberName(g.mvp))} (${g.ps[g.mvp].d} damage${g.ps[g.mvp].p ? `, ${g.ps[g.mvp].p} points` : ''}). ` : ''; })()}Season record now ${gameRecord(RUN.games)}. +${sp.style} style points, ${15 + 10 * sp.hl.length} bonus gold in the purse below${rw.reel ? ', and a pick from the highlight reel' : ''}.</span></div>` : B && B.sc && SPORT_UNIT[B.sport] && !P.rw.sports ? `<p class="hint">Fight won, game lost: ${CLUBS[RUN.club].short} ${B.sc.us}, ${esc(T)} ${B.sc.them}. Outscore them next time for a sports win.</p>` : ''}
+  el.innerHTML = `<div class="panel"><h2>${head}</h2>${rw.golf ? `<p class="result">${esc(rw.golf)}.</p>` : ''}${P.stakes ? `<div class="potg stakes${P.stakes.won ? '' : ' lost'}">${svgI(ICO.gem)}<div><small>High stakes: ${esc(STAKES[P.stakes.id].n)}</small><b>${esc(P.stakes.what)}</b></div></div>` : ''}${(P.goals || []).map(g => typeof g === 'string' ? '' : `<div class="potg goalhit">${svgI(ICO.gem)}<div><small>Season goal, tier ${TIER_NAME[g.tier]} complete${g.tier < 2 ? ': next tier unlocked' : ''}</small><b>${esc(GOALS[g.id].n(RUN.act, g.need))}</b><span>${esc(g.pay)}${g.t === 'practice' || g.t === 'card' ? ': below' : ''}</span></div></div>`).join('')}${P.potg ? `<div class="potg">${sportSVG(P.potg.sport, 34)}<div><small>Play of the game</small>${P.potg.card ? `<b>${P.potg.who && P.potg.who !== 'line' ? esc(memberName(P.potg.who)) + '’s ' : ''}${esc(P.potg.card)}</b><span>${esc(P.potg.what)}</span>` : `<b>${esc(P.potg.what.replace(/^./, m => m.toUpperCase()))}</b>`}</div></div>` : ''}${rw.trait ? `<p class="result">Scouting report was right: ${esc(ELITE_TRAITS[rw.trait].n)}. Bonus: ${esc(ELITE_TRAITS[rw.trait].pay.toLowerCase())}</p>` : ''}${P.strike ? '<p class="result">Strike! Every pin down in one turn: you healed 10.</p>' : ''}
+    ${sp ? `<div class="scorecard"><h4 style="margin:0">Sports win: you won the ${SPORT_NAME[sp.sport].toLowerCase()} game too</h4>${SPORT_UNIT[sp.sport] ? `<div class="big">${CLUBS[RUN.club].short} ${sp.us}, ${esc(T)} ${sp.them}</div>` : sp.sport === 'boxing' ? (g => g ? `<div class="big">${g.ko ? `Knockout in round ${g.turns}` : `Won on the cards, ${g.us}–${g.them}`}</div>` : '')((RUN.games || [])[RUN.games.length - 1]) : ''}${sp.hl.length ? `<div class="hls">${sp.hl.map(h => `<span>${esc(HL_NAME[h])}</span>`).join('')}</div>` : ''}<span class="hint">${(() => { const g = (RUN.games || [])[RUN.games.length - 1]; return g && g.mvp ? `Player of the game: ${esc(memberName(g.mvp))} (${g.ps[g.mvp].d} damage${g.ps[g.mvp].p ? `, ${g.ps[g.mvp].p} points` : ''}). ` : ''; })()}Season record now ${gameRecord(RUN.games)}. +${sp.style} style points, ${15 + 10 * sp.hl.length} bonus gold in the purse below${rw.reel ? ', and a pick from the highlight reel' : ''}.</span></div>` : B && B.sc && SPORT_UNIT[B.sport] && !P.rw.sports ? `<p class="hint">Fight won, game lost: ${CLUBS[RUN.club].short} ${B.sc.us}, ${esc(T)} ${B.sc.them}. Outscore them next time for a sports win.</p>` : B && B.sc && B.sport === 'boxing' && !P.rw.sports ? `<p class="hint">Fight won, game lost on the cards, ${B.sc.rounds[0]}–${B.sc.rounds[1]}. Knock the last of them out with a card and the game is yours.</p>` : ''}
     <div class="rewards" id="rwList"></div><div id="rwReel"></div><div id="rwCards"></div><div class="row"><button class="btn" id="bCont">${P.type === 'boss' ? (RUN.act >= 2 ? 'Lift the Cup' : 'Descend deeper') : 'Back to the map'}</button></div></div>`;
   const L = $('rwList');
   const item = (ico, label, sub, on, dis, box = L) => { const b = document.createElement('button'); b.className = 'reward'; b.innerHTML = `${ico}<span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>`; if (dis) b.disabled = true; b.onclick = on; box.appendChild(b); return b; };
@@ -6704,7 +6949,7 @@ function renderHelp() {
   <section><h3>Building for the game</h3><p class="hint">Every fight room on the map shows its sport, and each act has a home sport it plays most (baseball, then hockey, then football), so you can route toward the games your deck is good at. Cards tagged with a sport play best in it.</p>
   <p class="hint"><b>Practice (★)</b> is a second upgrade track, separate from film study. A practiced card keeps its fight stats but plays the game better. Practice a card at the locker room, in a practice session at the pro shop, or from the highlight reel after a sports win. What practice does depends on the sport:</p>
   <div class="sportlist">${Object.entries(PRACTICE).map(([s, t]) => `<div><strong>${SPORT_NAME[s]}</strong><p>${esc(t)}</p></div>`).join('')}</div></section>
-  <section><h3>Season goals and fans</h3><p class="hint">Each act sets two season goals, shown on the map with your progress: win a number of games, win in three different sports, win your home sport, make highlights, or shut a team out. Each goal is a ladder of three tiers: finish one and it climbs to a harder target with a bigger payout (a rare card, practice, max HP, gold or fans), paid the moment you reach it. <b>Fans</b> come from every sports win (more with highlights) and are spent at the pro shop’s fan stand on practice sessions, max HP, or a mascot trophy. At the end of each fight the reward screen names the <b>play of the game</b>.</p></section>
+  <section><h3>Season goals and fans</h3><p class="hint">Each act sets two season goals, shown on the map with your progress: win a number of games, win in three different sports, win your home sport, make highlights, or shut a team out. Each goal is a ladder of three tiers: finish one and it climbs to a harder target with a bigger payout (a rare card, practice, max HP, gold or fans), paid the moment you reach it. <b>Fans</b> come from every sports win (more with highlights) and are spent at the pro shop’s fan stand on practice sessions, max HP, or a mascot trophy. At the end of each fight the reward screen names the <b>play of the game</b>: your biggest moment and the card that made it. Every sport has one: a round you win or a knockout in boxing, a hole at or under par in golf. After a win it plays again on the field first, with its card and its score; a click, Space or Esc skips it, and Settings turns it off (Replay the play of the game).</p></section>
   <section><h3>Trouble</h3><p class="hint"><b>Sport perks.</b> Some enemies are better at the game than the fight. A gold tag over an enemy names its perk, and its tooltip explains it. Perks are rare in brawls and common among elites, rivals and bosses:</p>
   <div class="sportlist">${Object.values(SPORT_PERKS).map(P => `<div><strong>${esc(P.n)}</strong><p>${esc(P.desc)}</p></div>`).join('')}</div>
   <p class="hint"><b>High stakes.</b> Some fight rooms carry a red badge on the map: losing the game there (even if you win the fight) costs you something. More of them turn up in later acts. Hover the room to see which:</p>
@@ -6764,7 +7009,7 @@ function renderRecords() {
   $('pg-rec').querySelectorAll('[data-career]').forEach(b => b.onclick = () => showCareer(b.dataset.career));
   $('pg-rec').querySelectorAll('[data-season]').forEach(b => b.onclick = () => { const r = rec.runs[+b.dataset.season]; MVP_NAMES = Object.fromEntries(r.party.map(p => [p[1], p[0]])); showSeason(r.games.map(unpackGame), CLUBS[r.club].short, `${CLUBS[r.club].name}, ${new Date(r.when).toLocaleDateString()}`); });
 }
-const unpackGame = g => ({ act: g.a, sport: g.s, type: g.t, us: g.u, them: g.h, opp: g.o, won: !!g.w, fell: !!g.f, hl: g.l || [], strokes: g.st, par: g.p, strike: !!g.k, turns: g.n, foes: g.x || [], q: g.q, ps: g.ps || {}, mvp: g.m });
+const unpackGame = g => ({ act: g.a, sport: g.s, type: g.t, us: g.u, them: g.h, opp: g.o, won: !!g.w, fell: !!g.f, hl: g.l || [], strokes: g.st, par: g.p, strike: !!g.k, turns: g.n, foes: g.x || [], q: g.q, ps: g.ps || {}, mvp: g.m, ko: g.ko ? 1 : undefined });
 /* ---------- boot ---------- */
 let last = performance.now();
 const tcv = $('tcv'), tctx = tcv.getContext('2d');
@@ -6778,7 +7023,8 @@ function frame(now) {
   const dt = UI.paused ? 0 : Math.min(.05, (now - last) / 1000); last = now; G.time += dt; A.t += dt;
   try {
     if (UI.screen === 'title' && !$('pg-play').hidden) { const d = Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * tcv.clientWidth / SW)); if (Math.abs((tcv._d || 0) - d) > .05) { tcv.width = Math.round(SW * d); tcv.height = Math.round(SH * d); tcv._d = d; } tctx.setTransform(d, 0, 0, d, 0, 0); drawTitle(tctx); }
-    if (UI.view === 'fight' && B && !$('pg-play').hidden) { if (!cv._d) fitStage(); consumeFx(); cleanCtx(ctx); ctx.setTransform(cv._d || 1, 0, 0, cv._d || 1, 0, 0); drawFight(ctx, dt); }
+    if (RPLAY && !$('pg-play').hidden) { if (!cv._d) fitStage(); cleanCtx(ctx); ctx.setTransform(cv._d || 1, 0, 0, cv._d || 1, 0, 0); drawReplay(ctx, dt); }
+    else if (UI.view === 'fight' && B && !$('pg-play').hidden) { if (!cv._d) fitStage(); consumeFx(); cleanCtx(ctx); ctx.setTransform(cv._d || 1, 0, 0, cv._d || 1, 0, 0); drawFight(ctx, dt); }
   } catch (e) { console.error(e); if (!frame.err) { frame.err = 1; window.__sdErrs.push(String(e && e.stack || e)); } frame.dirty = 1; }
   requestAnimationFrame(frame);
 }
@@ -6960,7 +7206,7 @@ function renderChest() {
 }
 /* p9: settings, and the music. Every place has a theme; in a fight, when either side is close to elimination,
    the theme kicks into its exciting version: faster, with a driving arpeggio and full drums. */
-const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1 }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1, replay: true }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
 SND.on = SET.sfx;
 function saveSettings() { try { localStorage.setItem('sd-settings', JSON.stringify(SET)); localStorage.setItem('sd-sound', SET.sfx ? 'on' : 'off'); } catch (e) { } }
 let SFX_BUS = null, MUS_BUS = null;
@@ -7079,6 +7325,7 @@ function showSettings() {
         <label class="rng"><span>Difficulty for new runs</span><select id="sDiff">${DIFFS.map((D, k) => `<option value="${k}" ${SET.diff === k ? 'selected' : ''}>${D.n}</option>`).join('')}</select></label>
         <p class="hint" style="margin:-6px 12px 0;font-size:14px">${esc(DIFFS[SET.diff].desc)} You can also change it on the draft screen. A run keeps the difficulty it started on.</p>
         <label class="tog"><input type="checkbox" id="sTips" ${SET.tips ? 'checked' : ''}><span><b>Coach’s notes</b><small>One-time tips the first time each part of the game comes up. <button class="ghost" id="sTipsReset" style="font-size:15px;padding:2px 8px">Show them all again</button></small></span></label>
+        <label class="tog"><input type="checkbox" id="sReplay" ${SET.replay !== false ? 'checked' : ''}><span><b>Replay the play of the game</b><small>After a win, the best moment of the game plays again on the field before the reward screen. A click, Space or Esc skips it.</small></span></label>
         <label class="rng"><span>Effects volume</span><input type="range" id="sSvol" min="0" max="1" step=".05" value="${SET.svol}" ${SET.sfx ? '' : 'disabled'}></label>
       </div>
       <p class="hint">${SET.music ? (T ? `Now playing: <b>${esc(T.name)}</b>${MUS.mode === 'hype' ? ' (exciting)' : MUS.mode === 'calm' ? ' (calm)' : ''}.` : 'Music starts after your next click or key press.') : 'Music is off.'} Settings are saved in this browser.</p>`;
@@ -7086,6 +7333,7 @@ function showSettings() {
     $('sSfx').onchange = e => { SET.sfx = e.target.checked; SND.on = SET.sfx; saveSettings(); if (SET.sfx) sfx.coin(); draw(); syncSetBtn(); };
     $('sDiff').onchange = e => { SET.diff = +e.target.value; DR.diff = null; saveSettings(); draw(); };
     $('sTips').onchange = e => { SET.tips = e.target.checked; saveSettings(); };
+    $('sReplay').onchange = e => { SET.replay = e.target.checked; saveSettings(); };
     $('sTipsReset').onclick = e => { e.preventDefault(); TIPS_SEEN.length = 0; try { localStorage.removeItem(pkey('sd-tips')); } catch (x) { } SET.tips = true; saveSettings(); draw(); };
     $('sMvol').oninput = e => { SET.mvol = +e.target.value; saveSettings(); if (SND.ctx && MUS_BUS && MUS.timer) MUS_BUS.gain.setTargetAtTime(SET.mvol * .9 * MODE_VOL[MUS.mode || 'fight'], SND.ctx.currentTime, .1); };
     $('sSvol').oninput = e => { SET.svol = +e.target.value; saveSettings(); if (SFX_BUS) SFX_BUS.gain.value = SET.svol; };
@@ -10002,7 +10250,7 @@ renderHelp = function () {
     <p class="hint">Walk with the arrow keys or <kbd>WASD</kbd>, or click where you want to go. Click a person or a thing and you walk up to it and talk to them, use it or look at it. Walk into people to talk to them too, and click a CAPITALISED word (or type one) to ask about it. <kbd>Space</kbd> uses what you face, <kbd>L</kbd> looks at it, and <kbd>C</kbd> opens your team. Time passes as you walk. The top bar shows the day, your team's HP, gold, fans and energy, and how long until the Crown.</p></div>
     <div id="wHelpMatch"><h4>Matches</h4>
     <p class="hint">Every match is played exactly like a Sudden Death fight. Wild teams jump you in long grass, woods and fens, more often at night, and the night road is not safe either. Before each match a card shows who you face, the sport, and how hard it is. You can run from a wild team: it costs time and a little HP, and at night they may cut you off. Any other match has <b>Not yet</b>, and it waits for you.</p>
-    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Cards also come from strongboxes, card shops and people you help.</p>
+    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Before the reward, a won card match plays its play of the game again on the field (a click, Space or Esc skips it; Settings turns it off). Cards also come from strongboxes, card shops and people you help.</p>
     <p class="hint"><b>Lose a match</b> and you black out: you wake at your last inn (Graftonbury's, if you have not slept anywhere yet) with at least half your HP, a tenth of your gold gone, and a quarter of your fans. <b>Hardcore</b> is a choice you make when you start a journey: lose one match, and the journey is over.</p></div></section>`);
 };
 
@@ -11094,7 +11342,8 @@ function wStart(save, opts) {
   // its kickoff, or the reward panel
   if (RUN.battle) { wSave(); restoreBattle(RUN.battle); wNameLead(); return; }
   if (RUN.pending && RUN.pending.world) { wSave(); beginFight(RUN.pending); wNameLead(); return; }
-  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); renderPanel(); return; }
+  // (a reward panel still waiting for its replay plays it first: ui/fight/replay-view.js)
+  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); if (RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward); else { delete RUN.panel.rpWait; renderPanel(); } return; }
   RUN.pending = null; RUN.panel = null;
   wSave();
   showView('world');
@@ -12762,7 +13011,7 @@ function wRecordCrown() {
   const rec = loadRecords();
   const e = { when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result: 'win',
     act: RUN.act, floor: RUN.floor || 0, score: runScore(RUN), killer: '', relics: RUN.relics.slice(), deck: wAllCards().length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0,
-    games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp })),
+    games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp, ko: g.ko ? 1 : undefined })),
     realm: wRecordTag('crown') };
   rec.runs.unshift(e); rec.runs = rec.runs.slice(0, 50);
   try { localStorage.setItem(pkey('sd-records'), JSON.stringify(rec)); } catch (x) { }
