@@ -2205,7 +2205,9 @@ function startCombat(ids, type, sport, trait) {
   sportInit();
   ids.forEach(id => spawn(id));
   B.nStart = ids.length;
-  if (type === 'rival') for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = 'Rival ' + e.n.replace(/^The /, ''); }
+  // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
+  if (type === 'rival') { const rc = rivalClub(); for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = (rc ? rivalWord(rc) : 'Rival') + ' ' + e.n.replace(/^The /, ''); }
+    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rc.motto}"`, 'sys'); }
   if (ids.some(id => ENEMIES[id].ai.quarters)) { B.sport = QUARTER_SPORT[0]; }
   assignOwners();
   B.draw = shuffle(RUN.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up, own: c.own, sk: c.sk })));
@@ -2222,7 +2224,7 @@ function startCombat(ids, type, sport, trait) {
 }
 function spawn(id, at) {
   const D = ENEMIES[id], hp = Math.round(ri(D.hp[0], D.hp[1]) * (D.boss ? TUNE.bossHp[RUN.act] : TUNE.hp[RUN.act]) * (D.elite ? TUNE.eliteHp[RUN.act] : 1) * diffOf(RUN).hp);
-  const team = D.team || ACTS[RUN.act].team;
+  const team = D.team || (B.type === 'rival' && rivalTeam()) || ACTS[RUN.act].team;
   const e = { uid: uid(), id, n: D.n, kind: D.kind, hp, max: hp, block: 0, st: {}, intent: null, hist: [], num: ri(2, 99), team, dead: false, fled: false, stolen: 0, born: B.turn, step: 0, flash: 0, disguised: id === 'mascot' };
   if (D.elite && RUN.act) e.st.str = RUN.act + 1; // elites deeper down come in stronger
   if (at != null) B.enemies.splice(at, 0, e); else B.enemies.push(e);
@@ -3614,6 +3616,7 @@ function newRun(clubId, picks, roster, relic, seed) {
   RUN = { v: 1, club: clubId, party, extra: [], hp: START_HP, maxhp: START_HP, gold: 99, relics: [relic || club.relic], tonics: [null, null], deck: [], act: 0, map: null, pos: null, floor: 0,
     stats: { fights: 0, elites: 0, bosses: 0, cards: 0, dmg: 0, turns: 0, gold: 0, sportsWins: 0, highlights: 0 }, style: 0, luck: 0, removeCost: 75, practiceCost: 50, tonicOdds: 40, pending: null, started: Date.now(), seen: {} };
   if (seed != null) RUN.seed = seed >>> 0; // a seeded run (see R in core/util.js); the Realm and older saves have none
+  giveRival(RUN);
   for (let i = 0; i < 4; i++) RUN.deck.push(mkCard('check'));
   for (let i = 0; i < 4; i++) RUN.deck.push(mkCard('hold'));
   for (const p of party) RUN.deck.push(mkCard(SIG[p.kind]));
@@ -3622,6 +3625,19 @@ function newRun(clubId, picks, roster, relic, seed) {
   return RUN;
 }
 const runKinds = () => [...new Set(RUN.party.map(p => p.kind).concat(RUN.extra))];
+/* the run's rival club (issue #127): one of the eight, never your own, met at each act's rival room. It is drawn from
+   the seed, so a daily gives everyone the same rival, by a hash that takes nothing from the run's streams (an unseeded
+   run hashes its start time instead). An older save gets one when it is resumed. The Realm has no acts and keeps its
+   own rivals: it reassigns giveRival and rivalClub to give and read none (realm/w5-bridge.js), and a rival fight with
+   no rival club is the rival room it always was. */
+function giveRival(r) {
+  if (!r.rival) { const ids = CLUB_IDS.filter(c => c !== r.club); r.rival = { club: ids[seedHash(r.seed != null ? r.seed : (r.started || 0) >>> 0, 'rival') % ids.length], games: [] }; }
+  return r.rival;
+}
+function rivalClub() { return (RUN && RUN.rival && CLUBS[RUN.rival.club]) || null; }
+const rivalWord = c => c.name.split(' ')[0]; // 'Ironmaw', from 'Ironmaw Marauders'
+// the rival's colours for a rival room's enemies (plain data, as everything in B is); null when the run has no rival
+function rivalTeam() { const c = rivalClub(); return c ? { name: c.name, short: c.short, color: c.color, light: c.light, dark: c.dark } : null; }
 function clubTeam() { const c = CLUBS[RUN.club]; return { color: c.color, light: c.light, short: c.short, dark: c.dark }; }
 const memberOf = kind => RUN.party.find(p => p.kind === kind);
 
@@ -4511,6 +4527,7 @@ function renderRunBar() {
     <div class="stat hp"><small>HP</small><b>${RUN.hp}/${RUN.maxhp}</b></div>
     <div class="stat gold"><small>Gold</small><b>${RUN.gold}</b></div>
     <div class="stat" title="Fans: earned by sports wins, spent at the pro shop’s fan stand"><small>Fans</small><b style="color:#d2a6ff">${RUN.fans || 0}</b></div>
+    ${rivalClub() ? `<div class="stat rival" data-tip="${esc(`<span class="t">Rival: ${rivalClub().name}</span>You meet them in each act's rival room. ${rivalClub().motto}`)}" tabindex="0"><small>Rival</small><b style="color:${rivalClub().color}">${rivalClub().short}</b></div>` : ''}
     <div class="stat"><small>Act</small><b>${RUN.act + 1}</b><small>Floor</small><b>${RUN.floor + (RUN.pos ? 1 : 0)}</b></div>
     <div class="relics" style="--cc:${club.color}">${RUN.relics.map(id => `<button class="relic${RELICS[id].boss ? ' boss' : ''}${RELICS[id].club ? ' club' : ''}" data-tip="${relicTip(id)}" aria-label="${esc(RELICS[id].n)}">${relicI(id)}</button>`).join('')}</div>
     <div class="tonics">${RUN.tonics.map((id, i) => id ? `<button class="tonic full" data-tonic="${i}" data-tip="${tonicTip(id)}${esc(inFight ? '<br><b>Click to drink.</b>' : '')}" aria-label="${esc(TONICS[id].n)}" ${inFight ? '' : 'disabled'}>${flaskI(TONICS[id].col)}</button>` : `<button class="tonic" disabled aria-label="Empty tonic slot">${flaskI('', 1)}</button>`).join('')}</div>
@@ -4595,7 +4612,7 @@ function renderMap() {
       nodes += `<g class="mnode${isCan ? ' can' : ''}" data-node="boss" ${isCan ? 'tabindex="0" role="button"' : ''} aria-label="Boss: ${esc(BD.n)}"><circle class="ring" cx="${p.x}" cy="${p.y}" r="50" fill="none" stroke="#ffb347" stroke-width="2"/><clipPath id="bclip"><circle cx="${p.x}" cy="${p.y}" r="44"/></clipPath><image href="${portraitURL(BD.kind, BD.team, '', 120)}" x="${p.x - 44}" y="${p.y - 44}" width="88" height="88" clip-path="url(#bclip)"/><circle cx="${p.x}" cy="${p.y}" r="44" fill="none" stroke="#e0533a" stroke-width="3"/><text x="${p.x + 60}" y="${p.y - 4}" fill="#efe4cc" font-family="Grenze Gotisch, Georgia, serif" font-weight="700" font-size="24">${esc(BD.n.split(',')[0])}</text><text x="${p.x + 60}" y="${p.y + 18}" fill="#b8a68c" font-family="Alegreya Sans, sans-serif" font-size="15">${esc((BD.n.split(', ')[1] || '').replace(/^the /, 'The '))}</text></g>`;
       continue;
     }
-    nodes += `<g class="mnode${isCan ? ' can' : ''}" data-node="${n.k}" ${isCan ? 'tabindex="0" role="button"' : ''} aria-label="${NODE_NAME[n.t]}${n.sport ? `, ${SPORT_NAME[n.sport]}` : ''}${n.stakes ? `, high stakes: ${STAKES[n.stakes].n}` : ''}${n.trait ? `, ${ELITE_TRAITS[n.trait].n}` : ''}${isCan ? ', available' : done ? ', visited' : ''}" ${!done && (n.trait || n.sport || n.stakes) ? `data-tip="${esc((n.sport ? `<span class=\"t\">${SPORT_NAME[n.sport]}</span>${SPORTS[n.sport].desc}` : '') + (n.trait ? '<br><br>' + traitTip(n.trait) : '') + (n.stakes ? `<br><br><b style="color:#ff8a7a">High stakes: ${STAKES[n.stakes].n}.</b> ${STAKES[n.stakes].desc}` : ''))}"` : ''}>
+    nodes += `<g class="mnode${isCan ? ' can' : ''}" data-node="${n.k}" ${isCan ? 'tabindex="0" role="button"' : ''} aria-label="${NODE_NAME[n.t]}${n.t === 'rival' && rivalClub() ? ` against the ${esc(rivalClub().name)}` : ''}${n.sport ? `, ${SPORT_NAME[n.sport]}` : ''}${n.stakes ? `, high stakes: ${STAKES[n.stakes].n}` : ''}${n.trait ? `, ${ELITE_TRAITS[n.trait].n}` : ''}${isCan ? ', available' : done ? ', visited' : ''}" ${!done && (n.trait || n.sport || n.stakes) ? `data-tip="${esc((n.t === 'rival' && rivalClub() ? `<b style="color:${rivalClub().color}">Rivalry game: the ${esc(rivalClub().name)}</b><br><br>` : '') + (n.sport ? `<span class=\"t\">${SPORT_NAME[n.sport]}</span>${SPORTS[n.sport].desc}` : '') + (n.trait ? '<br><br>' + traitTip(n.trait) : '') + (n.stakes ? `<br><br><b style="color:#ff8a7a">High stakes: ${STAKES[n.stakes].n}.</b> ${STAKES[n.stakes].desc}` : ''))}"` : ''}>
       <circle class="ring" cx="${p.x}" cy="${p.y}" r="21" fill="${done ? '#3a2c22' : '#1c1511'}" stroke="${cur ? '#ffb347' : isCan ? '#ffb347' : done ? '#7f6d5a' : '#4a3a2e'}" stroke-width="${cur ? 3 : 2}" ${isCan ? '' : ''}/>
       <svg x="${p.x - 13}" y="${p.y - 13}" width="26" height="26" viewBox="0 0 24 24" opacity="${done || isCan || !RUN.pos ? 1 : .55}">${NODE_ICO[n.t]}</svg>
       ${n.sport && !done ? `<g aria-hidden="true" transform="translate(${p.x - 26} ${p.y + 6})"><circle cx="9" cy="9" r="10" fill="#1c1511" stroke="#5a4636"/><svg x="1" y="1" width="16" height="16" viewBox="0 0 24 24">${SPORT_GLYPH[n.sport]}</svg></g>` : ''}
@@ -4607,7 +4624,7 @@ function renderMap() {
     <div><div class="maphead"><h2 class="pgh">Act ${['I', 'II', 'III'][RUN.act]}: ${esc(A.n)}</h2><p class="lede">${esc(A.sub)}. Pick where your line goes next. You can only move up the paths; hover a room to see everywhere it leads.</p></div>
     <div class="mapscroll" id="mapScroll"><svg viewBox="0 0 680 ${H}" role="group" aria-label="Dungeon map">${edges}${nodes}</svg></div></div>
     <div class="side">
-      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: 'Usually one per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
+      <section><h4>The map</h4><div class="legend">${['fight', 'elite', 'rival', 'event', 'rest', 'shop', 'chest'].map(t => `<div>${svgI(NODE_ICO[t])}<span><b style="color:var(--bone)">${NODE_NAME[t]}</b>. ${{ fight: 'A brawl; the badge shows which sport.', elite: 'A tougher foe. Drops a trophy.', rival: rivalClub() ? `Usually one per act: your rival this run, the <b style="color:${rivalClub().color}">${esc(rivalClub().name)}</b>, fielding a souped-up elite in their colours. Bigger purse and a Hall of Fame card on offer. You can route around it.` : 'Usually one per act: a souped-up elite. Bigger purse and a Hall of Fame card on offer. You can route around it.', event: 'Something strange. Usually a d20 is involved.', rest: 'Heal up or study film to upgrade a card.', shop: 'Cards, trophies, tonics, and card removal.', chest: 'A trophy and some gold.' }[t]}</span></div>`).join('')}</div></section>
       ${goalsPanel()}
       <section><h4>The schedule</h4><p class="hint" style="margin:0 0 8px;font-size:14px">Home sport this act: <b style="color:var(--bone)">${SPORT_NAME[ACT_HOME[RUN.act]]}</b>. Every fight room shows the game it will be.</p><div class="sched">${scheduleCounts().map(([s, n]) => `<span>${sportSVG(s, 20)} ${SPORT_NAME[s]} <b>${n}</b></span>`).join('')}</div></section>
       ${skyPanel()}
@@ -4935,7 +4952,7 @@ function drawFight(c, dt) {
       if (B.sport === 'baseball') for (let k = 0; k < 3; k++) circ(c, bx + bw + 8 + k * 9, by + 6, 3.4, (B.hits[e.uid] || 0) > k ? '#ffe17a' : 'rgba(255,255,255,.18)');
       drawStatusPills(c, e.st, x, by + 16);
       if (B.phase !== 'done') drawIntent(c, e, x, y - hgt - 18 + (e.kind === 'orb' ? -10 : 0));
-      if (a.say && now - a.say.t < 1.5) { const k = now - a.say.t; c.save(); c.globalAlpha = Math.min(1, (1.5 - k) * 3); c.font = F_TXT(15); const w = c.measureText(a.say.text).width + 16; rr(c, x - w / 2, y - hgt - 62 - k * 8, w, 22, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill(); txt(c, a.say.text, x, y - hgt - 46 - k * 8, F_TXT(15), '#21160f', 'center'); c.restore(); }
+      if (a.say && now >= a.say.t && now - a.say.t < a.say.life) { const k = now - a.say.t; c.save(); c.globalAlpha = Math.min(1, (a.say.life - k) * 3); c.font = F_TXT(15); const w = c.measureText(a.say.text).width + 16; rr(c, x - w / 2, y - hgt - 62 - k * 8, w, 22, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill(); txt(c, a.say.text, x, y - hgt - 46 - k * 8, F_TXT(15), '#21160f', 'center'); c.restore(); }
     } });
   });
   draws.sort((a, b) => a.y - b.y).forEach(d => d.f());
@@ -4998,7 +5015,7 @@ function consumeFx() {
       case 'phase': { const a = entA(f.e); a.phaseT = A.t; A.shake = 1.2; A.vfx.push({ k: 'flash', t0: A.t, life: .5, col: '#ffffff' }); A.vfx.push({ k: 'shock', x: a.x || 720, y: a.y || 400, t0: A.t, life: .9, col: '#ff6a3d', r: 260 }); A.banner = { t: f.t, sub: f.sub, t0: A.t + .25, life: 2.2 }; sfx.horn(); setTimeout(() => sfx.crunch(), 120); break; }
       case 'hitP': { if (f.amt > 0) { A.shake = Math.min(1, .3 + f.amt / 30); for (const p of RUN.party) entA('p:' + p.kind).hit = A.t; sfx.hurt(); } else sfx.block(); break; }
       case 'num': { const p = f.p ? partyPt() : ep(f.e); A.pops.push({ x: p.x + (f.p ? (Math.random() - .5) * 60 : 0), y: p.y + (f.small ? 20 : 0), t: f.t, col: f.col, t0: A.t + delay * .5, life: 1.2, size: f.small ? 20 : 26 }); break; }
-      case 'say': { const a = entA(f.e); a.say = { text: f.t, t: A.t }; break; }
+      case 'say': { const a = entA(f.e); a.say = { text: f.t, t: A.t + (f.d || 0), life: f.life || 1.5 }; break; } // (d: seconds to wait, life: seconds shown)
       case 'banner': A.banner = { t: f.t, sub: f.sub, t0: A.t + delay, life: f.small ? 1.3 : 1.9, small: f.small }; if (/Touchdown|Strike!|on fire/i.test(f.t)) sfx.crowd(); else sfx.whistle(); break;
       case 'pst': { const p = partyPt(); const s = ST[f.st]; if (s && s.n) A.pops.push({ x: p.x, y: p.y + 30, t: `${s.n} ${f.n > 0 ? '+' : ''}${f.n}`, col: s.col, t0: A.t + delay, life: 1.2, size: 20 }); break; }
       case 'addcard': { const p = partyPt(); A.pops.push({ x: p.x, y: p.y + 50, t: `+${f.n} ${CARDS[f.id].n}`, col: '#b8a68c', t0: A.t + delay, life: 1.4, size: 20 }); break; }
@@ -6041,6 +6058,7 @@ function renderDraft() {
 function resumeRun(r) {
   RUN = r; UID = Math.max(UID, ...RUN.deck.map(c => c.uid)) + 1;
   RUN.path = RUN.path || [];
+  giveRival(RUN); // a run saved before the rival club (issue #127) gets one now
   if (RUN.battle) restoreBattle(RUN.battle);
   else if (RUN.pending) beginFight(RUN.pending);
   else if (RUN.panel && RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward);
@@ -6067,7 +6085,9 @@ function beginFight(enc) {
   A.vfx = [];
   if (enc.type === 'boss') for (const e of B.enemies) if (isBoss(e)) { const a = entA(e.uid); a.enter = A.t + .9; a.landed = 0; }
   const boss = enc.type === 'boss' ? ENEMIES[enc.ids.find(id => ENEMIES[id].boss) || enc.ids[0]] : null;
-  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${rivalClub() ? rivalClub().name : B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  // the rival's captain speaks once the banner is down
+  if (enc.type === 'rival' && rivalClub()) B.fx.push({ k: 'say', e: B.enemies[0].uid, t: rivalClub().motto, d: 1.9, life: 3 });
   consumeFx(); renderFightHUD();
   sfx.horn();
 }
@@ -6270,7 +6290,7 @@ function renderHelp() {
     <section><h3>A fight</h3><p class="hint">You and the enemies take turns. On your turn you get 3 <b>Stamina</b> and draw 5 cards. Each card costs Stamina to play (the number in its corner). Attacks hit an enemy, Skills mostly protect you, Powers stay in play for the rest of the fight. When you are done, end your turn and every enemy carries out the intent shown over its head.</p>
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
-    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20.</p>
+    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the other seven, named on the run bar: the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer.</p>
     <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>

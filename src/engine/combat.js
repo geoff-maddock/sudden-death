@@ -33,7 +33,9 @@ function startCombat(ids, type, sport, trait) {
   sportInit();
   ids.forEach(id => spawn(id));
   B.nStart = ids.length;
-  if (type === 'rival') for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = 'Rival ' + e.n.replace(/^The /, ''); }
+  // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
+  if (type === 'rival') { const rc = rivalClub(); for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = (rc ? rivalWord(rc) : 'Rival') + ' ' + e.n.replace(/^The /, ''); }
+    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rc.motto}"`, 'sys'); }
   if (ids.some(id => ENEMIES[id].ai.quarters)) { B.sport = QUARTER_SPORT[0]; }
   assignOwners();
   B.draw = shuffle(RUN.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up, own: c.own, sk: c.sk })));
@@ -50,7 +52,7 @@ function startCombat(ids, type, sport, trait) {
 }
 function spawn(id, at) {
   const D = ENEMIES[id], hp = Math.round(ri(D.hp[0], D.hp[1]) * (D.boss ? TUNE.bossHp[RUN.act] : TUNE.hp[RUN.act]) * (D.elite ? TUNE.eliteHp[RUN.act] : 1) * diffOf(RUN).hp);
-  const team = D.team || ACTS[RUN.act].team;
+  const team = D.team || (B.type === 'rival' && rivalTeam()) || ACTS[RUN.act].team;
   const e = { uid: uid(), id, n: D.n, kind: D.kind, hp, max: hp, block: 0, st: {}, intent: null, hist: [], num: ri(2, 99), team, dead: false, fled: false, stolen: 0, born: B.turn, step: 0, flash: 0, disguised: id === 'mascot' };
   if (D.elite && RUN.act) e.st.str = RUN.act + 1; // elites deeper down come in stronger
   if (at != null) B.enemies.splice(at, 0, e); else B.enemies.push(e);

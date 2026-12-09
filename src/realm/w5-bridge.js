@@ -18,6 +18,8 @@
      openPause                    a Concede button, and the realm's place instead of act and floor
      showEnd                      the Hardcore ending: no "draft a new line", back to the title instead
      renderHelp                   a short "The realm" section
+     giveRival, rivalClub         Sudden Death's rival club (issue #127) is for its acts: the realm gives none and reads
+                                  none, and keeps its own rivals (head to head, grudges)
    Also here: the encounter hook (wild matches and alphas) and wGainCard, the one way cards reach the deck from the
    world (chests, topics, and in phase 3, players). */
 
@@ -205,6 +207,11 @@ function wEngineFacts(W, r, sport) {
     // ids: who played, when the engine says (W.played: the bench that never came on doesn't count); else its squad
     type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.played || W.ids || []).filter(x => typeof x === 'number') };
 }
+
+/* ---------- Sudden Death's rival club: not in the realm ---------- */
+const wSdGiveRival = giveRival, wSdRivalClub = rivalClub;
+giveRival = function () { return null; };
+rivalClub = function () { return null; };
 
 /* ---------- the end of a match ---------- */
 const wSdFinishFight = finishFight;
