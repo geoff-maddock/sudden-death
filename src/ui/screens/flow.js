@@ -34,6 +34,8 @@ function beginFight(enc) {
   // a rival club's game: its banner goes last, so the sport perk's or the sky's doesn't cover it (the perk is named in
   // it, and both are in the log), and the captain says what happened last time once it is down (run/rival.js)
   if (rb) { B.fx.push({ k: 'banner', t: rb.t + (B.sp && SPORT_PERKS[B.sp] ? ` · ${SPORT_PERKS[B.sp].n}` : ''), sub: rb.sub }, { k: 'say', e: B.enemies[0].uid, t: rivalLine() + (B.rvWhy ? ' ' + B.rvWhy : ''), d: 1.9, life: 6 }); }
+  // the Series Pennant's score on the board: said last, so no other opening banner covers it (core/hooks.js sets it)
+  if (!rb && B.sc && B.sc.pennant) B.fx.push({ k: 'banner', t: `Series Pennant: you start ${B.sc.pennant} up`, sub: `A trophy for sweeping your rival: ${B.sc.us}–${B.sc.them} before the first card${B.sp && SPORT_PERKS[B.sp] ? ` · ${B.enemies.find(e => e.sp) ? B.enemies.find(e => e.sp).n.split(',')[0] + ': ' : ''}${SPORT_PERKS[B.sp].n}` : ''}.` });
   consumeFx(); renderFightHUD();
   sfx.horn();
 }

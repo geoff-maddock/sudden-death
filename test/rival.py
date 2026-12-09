@@ -164,6 +164,15 @@ async def phase3(pg):
     pn = await pg.evaluate("""(() => { const at = sp => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; if (RELICS.pennant) RUN.relics.push('pennant'); beginFight({ ids: ['lb'], type: 'normal', sport: sp }); return B.sc.us; };
       const o = { hockey: at('hockey'), football: at('football'), basketball: at('basketball'), golf: at('golf') }; newRun('ironmaw', [0, 1, 2]); o.pool = relicPool().includes('pennant'); o.shop = makeShop().relics.some(r => r.id === 'pennant'); return o; })()""")
     check(pn == {'hockey': 1, 'football': 3, 'basketball': 2, 'golf': 0, 'pool': False, 'shop': False}, 'the Series Pennant opens a game a score ahead (none in golf), and is never offered', pn)
+    # (review 3) and it is said: the opening banner, last so nothing covers it, with a perk named when there is one
+    pb = await pg.evaluate("""(() => { const at = (sp, odds) => { PERK_ODDS.normal = [odds, odds, odds]; newRun('ironmaw', [0, 1, 2]); RUN.path = []; if (RELICS.pennant) RUN.relics.push('pennant');
+        beginFight({ ids: ['lb'], type: 'normal', sport: sp }); return { t: A.banner && A.banner.t, sub: A.banner && A.banner.sub, sp: B.sp || null, us: B.sc.us, them: B.sc.them }; };
+      const o = { hockey: at('hockey', 0), football: at('football', 0), perk: at('hockey', 1), golf: at('golf', 0) }; PERK_ODDS.normal = [.12, .2, .26]; return o; })()""")
+    check(pb['hockey']['t'] == 'Series Pennant: you start 1 up' and pb['hockey']['sub'] == 'A trophy for sweeping your rival: 1–0 before the first card.'
+          and pb['football']['t'] == 'Series Pennant: you start 3 up', 'the Series Pennant says so at the start: "you start 1 up" (3 in football)', pb)
+    check(pb['perk']['t'] == 'Series Pennant: you start 1 up' and pb['perk']['sp'] and (': ' + (await pg.evaluate("SPORT_PERKS[%s] ? SPORT_PERKS[%s].n : ''" % (json.dumps(pb['perk']['sp']), json.dumps(pb['perk']['sp']))))) in pb['perk']['sub'],
+          'with a sport perk drawn too, the pennant banner still shows and names the perk', pb['perk'])
+    check(not (pb['golf']['t'] or '').startswith('Series Pennant'), 'in golf (no score kept) the pennant says nothing', pb['golf'])
     # ---------- they adjust: the perk that answers the last game, and the words ----------
     ADJ = """((m, sport, key) => { PERK_ODDS.rival = [1, 1, 1]; B = null;
       if (key) newDailyRun(key); else newRun('ironmaw', [0, 1, 2], undefined, undefined, 8080); RUN.path = []; RUN.rival.games = m ? [m] : []; RUN.act = 1; RUN.map = genMap(1); RUN.pos = null;
@@ -179,11 +188,24 @@ async def phase3(pg):
         (W(3, 2, 'baseball'), 'basketball', 'headstart', 'You won a close one last time. Today we start a score ahead.'),
         (W(0, 0, 'golf', strokes=3, par=4), 'hockey', 'stopper', 'You beat us last time. So we brought a stopper.'),
         (W(2, 0, 'soccer'), 'boxing', 'stopper', 'We never got on the board last time. So we brought a stopper.'),
+        # (review 3) curling scores from Block and never reads Stopper's bars: the answer there is one that works in it
+        (W(5, 1), 'curling', 'headstart', 'You ran up the score last time. Today we start a score ahead.'),
+        (W(1, 0, 'boxing', ko=1, rd=1), 'curling', 'headstart', 'You knocked us out last time. Today we start a score ahead.'),
+        (W(2, 0, 'soccer'), 'curling', 'ace', 'We never got on the board last time. Today every score of ours counts double.'),
+        (W(3, 2, 'baseball'), 'curling', 'headstart', 'You won a close one last time. Today we start a score ahead.'),
     ]
     for m, sport, want, why in cases:
         r = await pg.evaluate(ADJ + "(%s, %s, null)" % (json.dumps(m), json.dumps(sport)))
         check(r['sp'] == want and r['why'] == why and why in (r['say'] or '') and r['log'] == 1 and r['banner'].endswith(' · ' + (await pg.evaluate("SPORT_PERKS.%s.n" % want))),
               f'after a {m["sport"]} {"knockout" if m.get("ko") else str(m["us"]) + "-" + str(m["them"])} win, a {sport} rematch brings {want}, and the captain says why', r)
+    # (review 3) in bowling no perk does anything: they keep the perk they drew, and the captain says no answer
+    for m in [W(5, 1), W(2, 0, 'soccer'), W(3, 2, 'baseball'), W(1, 0, 'boxing', ko=1, rd=1)]:
+        on = await pg.evaluate(ADJ + "(%s, 'bowling', null)" % json.dumps(m))
+        await pg.evaluate("if (typeof RIVAL_SERIES !== 'undefined') RIVAL_SERIES.adjust = false; 0")  # (the same room with no adjustment: the perk drawn)
+        drawn = await pg.evaluate(ADJ + "(%s, 'bowling', null)" % json.dumps(m))
+        await pg.evaluate("if (typeof RIVAL_SERIES !== 'undefined') RIVAL_SERIES.adjust = true; 0")
+        check(on['why'] is None and on['sp'] == drawn['sp'] and not any(w in (on['say'] or '') for w in ['stopper', 'score ahead', 'counts double']),
+              f'a bowling rematch after a {m["sport"]} win: no answer, the drawn perk kept ({on["sp"]}), and no words for one', [on, drawn['sp']])
     r = await pg.evaluate(ADJ + "(%s, 'hockey', null)" % json.dumps(dict(W(0, 2), won=0)))
     check(r['why'] is None and r['sp'], 'after their win they bring whatever perk they draw, with no answer said', r)
     r = await pg.evaluate(ADJ + "(null, 'hockey', null)")
