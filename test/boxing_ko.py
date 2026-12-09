@@ -9,7 +9,7 @@
 # enemy turn's steps). Asserts; exits nonzero on failure.
 import asyncio, json, sys, os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-from paths import GAME_URL
+from paths import GAME_URL, REALM_URL
 from playwright.async_api import async_playwright
 
 FAILS = []
@@ -74,6 +74,11 @@ async def main():
         # 4. the Knockout highlight: a knockout in the first two rounds of an elite fight, as before
         r = await pg.evaluate("(() => { T(5, { type: 'elite' }); P('kob_heat'); return KO(); })()")
         check(r['win'] is True and r['hl'] == ['ko'] and r['score'] == 'Cards 1–0, KO', 'a first-turn knockout in an elite fight is the Knockout highlight', r)
+        r = await pg.evaluate("(() => { T(5, { type: 'elite' }); B.turn = 3; P('kob_heat'); return KO(); })()")
+        check(r['win'] is True and r['hl'] == [], 'a knockout in round 3 is no highlight (the first two rounds only)', r)
+        r = await pg.evaluate("SPORTS.boxing.desc")
+        check('first two rounds of an elite, rival or boss fight' in r and 'three rounds' not in r and 'whatever the judges say' in r,
+              "the boxing rule says what the code does: the highlight is a knockout in the first two rounds of an elite, rival or boss fight; the judges' cards aren't called cards", r)
 
         # 5. the knockout card's recording is kept for the replay, and the reward panel says it was a knockout
         r = await pg.evaluate("""(() => { T(5); P('kob_heat'); const g = B.sc.potg, rc = recOfPotg();
@@ -91,6 +96,16 @@ async def main():
 
         sd = await pg.evaluate('window.__sdErrs')
         check(not errs and not sd, 'no page errors', {'page': errs[:5], 'game': sd})
+
+        # 6. the Realm's Crown record keeps the knockout too (Records shows a knockout from behind as one, not "Cards 2-3")
+        rg = await b.new_page(); rg.on('pageerror', lambda e: errs.append(str(e)))
+        await rg.goto(REALM_URL); await rg.wait_for_function("typeof wStart === 'function' && !!document.getElementById('bNew')")
+        await rg.evaluate("TIPS_SEEN.push(...Object.keys(TIPS)); localStorage.clear()")
+        await rg.click('#bNew'); await rg.wait_for_selector('#wGo'); await rg.click('#wGo')
+        await rg.wait_for_function("UI.view === 'world' && !!WG")
+        r = await rg.evaluate("""(() => { RUN.games = RUN.games || []; RUN.games.push({ act: 0, sport: 'boxing', type: 'normal', us: 2, them: 3, opp: 'X', won: true, ko: true, turns: 3, hl: [] });
+          const e = wRecordCrown(); const g = e && e.games[e.games.length - 1]; return { ko: g && g.ko, txt: g ? gameScore(unpackGame(g)) : '' }; })()""")
+        check(r['ko'] == 1 and 'KO' in r['txt'], "the Realm's Crown record keeps the knockout, and Records shows it ('Cards 2–3, KO')", r)
         await b.close()
     print('errors:', FAILS)
     sys.exit(1 if FAILS else 0)
