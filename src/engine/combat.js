@@ -20,7 +20,7 @@ const sv = (o, k) => (o.st[k] || 0);
 const addSt = (o, k, n) => { o.st[k] = (o.st[k] || 0) + n; if (o.st[k] <= 0 && k !== 'str' && k !== 'dex') delete o.st[k]; };
 const alive = () => B.enemies.filter(e => !e.dead && !e.fled);
 const isBoss = e => !!ENEMIES[e.id].boss;
-function fx(ev) { if (!LAB) B.fx.push(ev); }
+function fx(ev) { if (!LAB) { B.fx.push(ev); if (REC) REC.ev.push(ev); } } // (REC: the card being recorded, engine/replay.js)
 function log(t, cls) { B.log.push({ t, cls, turn: B.turn }); if (B.log.length > 200) B.log.shift(); }
 
 /* ---------- start of a fight ---------- */
@@ -354,6 +354,7 @@ function playCard(i, ti, opt = {}) {
   const d = def(card);
   let tgt = ti != null ? B.enemies[ti] : null;
   if (needsTarget(card)) { if (!tgt || tgt.dead || tgt.fled) tgt = alive()[0]; if (!tgt) return false; }
+  recBegin(card, tgt); // the field just before the card, for the play of the game (engine/replay.js)
   B.energy -= cardCost(card);
   B.hand.splice(i, 1);
   // (the card's target, by its id: B stays plain data)
@@ -361,7 +362,7 @@ function playCard(i, ti, opt = {}) {
   // extra costs, paid up front
   if (d.disc) { let j = B.hand.findIndex(c => c.uid === opt.disc); if (j < 0) j = B.hand.reduce((bj, c, k) => cardValue(c) < cardValue(B.hand[bj]) ? k : bj, 0); const dc = B.hand.splice(j, 1)[0]; if (dc) { B.discard.push(dc); log(`You discard ${def(dc).n}.`); } }
   if (d.toll) loseHP(d.toll, d.n);
-  if (B.over) return true;
+  if (B.over) { recEnd(); return true; }
   if (d.goldc) { RUN.gold -= d.goldc; fx({ k: 'num', p: 1, t: `−${d.goldc} gold`, col: '#ffd166' }); }
   if (d.fatigue) { for (let k = 0; k < d.fatigue; k++) B.discard.push(mkCard('fatigue')); fx({ k: 'addcard', id: 'fatigue', n: d.fatigue }); }
   if (d.exert) addSt(B.P, 'exert', d.exert);
@@ -405,6 +406,7 @@ function playCard(i, ti, opt = {}) {
   else if (d.ex) B.exhaust.push(card); else B.discard.push(card);
   checkWin();
   if (B.over === 'win') sportFinal();
+  recEnd();
   return true;
 }
 function rollD20(dc, label) {

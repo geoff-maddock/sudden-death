@@ -84,7 +84,7 @@ function logGame(fell) {
 const gameRecord = games => { const w = (games || []).filter(g => g.won).length; return `${w}–${(games || []).length - w}`; };
 function gameScore(g, me) {
   me = me || (RUN ? CLUBS[RUN.club].short : 'YOU');
-  if (g.sport === 'golf') return `${g.strokes} stroke${g.strokes === 1 ? '' : 's'}, par ${g.par}`;
+  if (g.sport === 'golf') { const n = Math.max(0, g.strokes); return `${n} stroke${n === 1 ? '' : 's'}, par ${g.par}`; } // (free strokes can take the count below 0: shown as 0)
   if (g.sport === 'bowling') return g.strike ? 'Strike' : `Cleared in frame ${g.turns}`;
   if (g.sport === 'boxing') return `Cards ${g.us}–${g.them}${g.hl.includes('ko') ? ', KO' : ''}`;
   return `${me} ${g.us}, ${g.opp} ${g.them}`;

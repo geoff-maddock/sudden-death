@@ -26,7 +26,8 @@ Several files still open with their old part name in a comment (`/* p5: ... */`)
 | `data/cards-archetypes.js` | The archetype cards for golf, bowling, jousting, curling and boxing. |
 | `data/sport-fits.js` | `sportFits`: which sports a card is good at, for the glyphs on its face. |
 | `engine/combat.js` | **The combat engine**: difficulty (`DIFFS`, `TUNE`), turns, drawing, playing a card, damage (`atkDmg`, `hurtEnemy`), enemy intents. |
-| `engine/sports.js` | The sports layer: scoring for each sport, momentum, highlights, the final whistle. |
+| `engine/sports.js` | The sports layer: scoring for each sport, momentum, highlights, the final whistle. The play of the game (`potg`, issue #126): the biggest moment by weight (`POTG_W`), kept as plain data in `B.sc.potg` (the kind and size, the card's name, id and upgrade, the player, the target and the turn). A moment that comes after its card (a field goal, a stone, a boxing round) is credited to the card that made it, kept as `B.sc.fgBy`, `curlBy` and `rdBest`; otherwise to the card in play or the last one played (`B.sc.last`). A stone with no Block card that turn is credited to no card (`POTG_NONE`), with a recording of its own (`recMoment`). |
+| `engine/replay.js` | The play of the game, recorded (issue #126). `playCard` opens a recording (`recBegin`: the card, its target, each enemy's HP, Block and statuses, the player, the score and the sport's field state, just before the card) and `fx()` copies the card's events into it until `recEnd`. Kept in `B.rec` by the card's seq only while that card is, or may still be credited with, the play of the game (in practice at most three: the play of the game's, the last card's and one sport's source); capped by `REC_CAP` (`recTrim`); its events sit under `ev`, never `fx` (`snapBattle` empties every `fx` key). `finishFight` copies the play of the game's into `RUN.panel.replay` (`recOfPotg`). LAB records nothing. |
 | `engine/boss-ops.js` | Boss-only effect ops (steal a card, strip Block, sacrifice an escort...). |
 | `engine/stats.js` | Player stats: card ownership, crediting damage/Block/kills/points, careers. |
 | `engine/sky.js` | The sky: moon phases and constellations and what they do. |
@@ -57,6 +58,7 @@ Several files still open with their old part name in a comment (`/* p5: ... */`)
 | `render/vfx.js` | The visual effects layer (`spawnVfx`, `drawVfx`). |
 | `ui/fight/field.js` | Sport visuals on the field, the crowd, the momentum bar, the damage breakdown. |
 | `ui/fight/sky-view.js` | Drawing the sky: skylights, moon and star icons, the map's sky panel. |
+| `ui/fight/replay-view.js` | The replay of the play of the game (issue #126). `finishFight` saves the reward panel with its recording and, when `replayOn` (`SET.replay` not false, never in LAB), calls `playReplay` before `openReward` shows the panel; the panel waits (`RUN.panel.rpWait`), so `resumeRun` plays it again after a reload. The frame loop (`app/boot.js`) calls `drawReplay` while `RPLAY` is set: it swaps a B-shaped state built from the recording (`rpState`, before then after the card) in for one frame, feeds the card's events to `consumeFx` and draws with `drawFight`, then puts the live B and the UI fields back. A moment scored after its card is shown from the record (`RP_LATE`). The caption is a page element under the field, in the dock's place while the dock is hidden, so it covers no player or HP bar; a click, Space or Esc skips (`rpKey`, `rpClick`, capturing, so Esc doesn't pause), except while paused or in the pause menu, a coach's note or a window (`rpAside`; the Pause button pauses). Settings turns it off ("Replay the play of the game", `SET.replay`, on by default). The Realm's card matches replay the same way: a win reaches `finishFight` through `wSdFinishFight`, a loss blacks out first and never replays, and `wStart` (`w8-boot.js`) plays a waiting replay after a reload. |
 | `ui/screens/title.js` | Switching screens and views, and the title screen. |
 | `ui/screens/draft.js` | The draft. |
 | `ui/screens/flow.js` | Run flow: resume, entering a node, beginning and finishing a fight, the next act. |
@@ -154,7 +156,7 @@ Bot numbers measure relative balance, not how hard the game feels to a person. C
 | `w6-party.js` | The party is the team: roster, lineup, cards owned by players, XP and levels, recruiting, taverns, careers, the new-journey draft. |
 | `w7-ui.js` | The world view: HUD, log, talk panel, shop and inn panels, input, drawing each frame. |
 | `w7b-camp.js` | The camp (Team button, `C`): lineup, levels, cards by player. |
-| `w8-boot.js` | Title screen, new journey, save and resume, the frame loop's world branch. |
+| `w8-boot.js` | Title screen, new journey, save and resume (a reward panel still waiting for its replay plays it first), the frame loop's world branch. |
 | `w9-road.js` | Tiers and levels, wild teams by region, night ambushes, energy for wins, road events. |
 | `w9b-town.js` | Meals and cooking, the enchanter, card shops. |
 | `w10-dungeon.js` | Dungeon rooms of famous teams, alphas as Sudden Death bosses, gates, magic gear. |

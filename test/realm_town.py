@@ -32,7 +32,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   }
   return B && B.over;
 };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t0 = Date.now(), t = () => RPLAY && Date.now() - t0 < 15000 ? setTimeout(t, 30) : res(RPLAY ? 'replay stuck' : UI.view); t(); }); };
 // a match with no other kickoff effects in the way: no trophies, a sport with no first-turn tricks
 window.__kick = function () { RUN.relics = []; RUN.luck = 0; startMatch({ ids: ['cheer'], type: 'normal', tier: 1, sport: 'baseball', trait: null, lv: 0, ambush: false, card: false, world: { kind: 'wild', region: 'plains' } }); };
 '''
