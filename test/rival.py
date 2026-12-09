@@ -51,19 +51,20 @@ GAME = """// (stand-ins only where the build has none of the words: a build from
 for (const [k, f] of [['rivalLine', () => null], ['rivalLast', () => null], ['rivalBanner', () => ({ t: '', sub: '' })], ['rivalSeries', () => null]]) if (typeof window[k] !== 'function') window[k] = f;
 window.RG = (act, sport, us, them) => {
   RUN.act = act; RUN.map = genMap(act); RUN.pos = null; RUN.panel = null; B = null;
-  const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); n.sport = sport; enterNode(n.k);
-  const pre = { banner: A.banner && { t: A.banner.t, sub: A.banner.sub }, say: A.ent[B.enemies[0].uid].say && A.ent[B.enemies[0].uid].say.text, log: B.log.map(l => l.t).find(t => /captain of the/.test(t)), perk: B.sp ? ' · ' + SPORT_PERKS[B.sp].n : '' };
+  const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); n.sport = sport; delete n.stakes; enterNode(n.k);
+  const pre = { banner: A.banner && { t: A.banner.t, sub: A.banner.sub }, say: A.ent[B.enemies[0].uid].say && A.ent[B.enemies[0].uid].say.text, log: B.log.map(l => l.t).find(t => /captain of the/.test(t)), perk: B.sp ? ' · ' + SPORT_PERKS[B.sp].n : '', why: B.rvWhy || null };
   B.sp = null; B.enemies.forEach(e => { delete e.sp; e.hp = e.max = 40; e.block = 0; e.st = { stun: 1 }; });
   B.sc.us = us; B.sc.them = them; B.energy = 9; B.hand = [];
   const small = mkCard('check'), big = mkCard('min_gore'); B.hand.push(small); playCard(0, 0);
   if (sport !== 'boxing') { B.sc.us = us; B.sc.them = them; }
   B.enemies.forEach((e, i) => { if (i) { e.hp = 0; e.dead = true; } });
   B.hand.push(big); B.energy = 9; B.P.st.str = 80; playCard(B.hand.length - 1, 0); delete B.P.st.str;
-  const over = B.over; consumeFx(); finishFight();
+  const over = B.over, gold0 = RUN.gold; consumeFx(); finishFight();
   const g = RUN.games[RUN.games.length - 1];
   return { pre, over, g: { us: g.us, them: g.them, won: g.won, mvp: g.mvp, ko: g.ko, turns: g.turns, rv: g.rv, sport: g.sport, act: g.act }, big: big.id,
     mem: (RUN.rival.games || []).slice(-1)[0] || null, n: (RUN.rival.games || []).length, panel: (document.querySelector('#v-panel .series') || {}).textContent || null,
-    names: RUN.party.map(p => p.n), line: rivalLine() };
+    names: RUN.party.map(p => p.n), line: rivalLine(), gold: RUN.gold - gold0, pennants: RUN.relics.filter(x => x === 'pennant').length, prize: RUN.rival.prize || null,
+    prizeLine: (document.querySelector('#v-panel .seriesprize') || {}).textContent || null };
 };"""
 
 async def phase2(pg, CLUB_IDS):
@@ -85,7 +86,7 @@ async def phase2(pg, CLUB_IDS):
     # ---------- game 2: a soccer loss on the scoreboard (the fight won) ----------
     b = await pg.evaluate("RG(1, 'soccer', 0, 2)")
     check(b['pre']['banner'] and b['pre']['banner']['t'] == f"Rematch: {C['name']}" + b['pre']['perk'] and b['pre']['banner']['sub'] == f"Series 1–0 against {W}. Last time you won {g['us']}–{g['them']} at baseball.", 'game 2: the banner is a rematch, with the series and the last game', b['pre']['banner'])
-    check(b['pre']['say'] == line1 and b['pre']['log'] == f'{C["cap"]}, captain of the {C["name"]}: "{line1}"', 'game 2: the captain says what happened last time', b['pre'])
+    check(b['pre']['say'] == line1 + (' ' + b['pre']['why'] if b['pre']['why'] else '') and b['pre']['log'] == f'{C["cap"]}, captain of the {C["name"]}: "{line1}"', 'game 2: the captain says what happened last time', b['pre'])
     g2, m2 = b['g'], b['mem'] or {}
     check(b['over'] == 'win' and not g2['won'] and m2.get('won') == 0 and m2.get('us') == 0 and m2.get('them') == 2 and m2.get('sport') == 'soccer' and m2.get('act') == 1 and b['n'] == 2, 'game 2: the fight won but the game lost 0–2, and recorded as a loss', [g2, m2])
     check(b['panel'] == f'Series 1–1 against {W}.', 'game 2: the panel counts it against you', b['panel'])
@@ -103,7 +104,7 @@ async def phase2(pg, CLUB_IDS):
     check(r['head'] == f'Series 1–1 against {W}' and r['rows'][-2:] == ['Rivalry, series 1–0', 'Rivalry, series 1–1'], 'the season log shows the series, and each rivalry game the count after it', [r['head'], r['rows']])
     # ---------- game 3: a boxing knockout in round 1 ----------
     c = await pg.evaluate("RG(2, 'boxing', 0, 0)")
-    check((c['pre']['banner'] or {}).get('sub') == f"Series 1–1 against {W}. Last time they won 2–0 at soccer." and c['pre']['say'] == line2, 'game 3: the banner and the captain speak to the soccer loss', c['pre'])
+    check((c['pre']['banner'] or {}).get('sub') == f"Series 1–1 against {W}. Last time they won 2–0 at soccer." and c['pre']['say'] == line2 + (' ' + c['pre']['why'] if c['pre']['why'] else '') and not c['pre']['why'], 'game 3: the banner and the captain speak to the soccer loss', c['pre'])
     g3, m3 = c['g'], c['mem'] or {}
     check(g3['ko'] and m3.get('ko') == 1 and m3.get('rd') == 1 and m3.get('won') == 1 and m3.get('sport') == 'boxing' and m3.get('mvp') == HORN and (m3.get('card') or {}).get('id') == 'min_gore' and c['n'] == 3, 'game 3: a first-round knockout, recorded as one', [g3, m3])
     check(c['panel'] == f'Series won 2–1 against {W}.', 'game 3: the panel says the series is won, 2–1', c['panel'])
@@ -134,6 +135,63 @@ async def phase2(pg, CLUB_IDS):
     o = await pg.evaluate("""(() => { newRun('frostfang', [0, 1, 2], undefined, undefined, 2024); RUN.path = []; delete RUN.rival.games; const l = rivalLine(); const b = rivalBanner();
       B = null; const r = RG(0, 'hockey', 0, 0); return { l, b: b.t, n: (RUN.rival.games || []).length, pre: r.pre.say }; })()""")
     check((o['l'] or '').startswith('First meeting') and (o['b'] or '').startswith('Rivalry game') and o['n'] == 1, 'a rival with no games list still speaks (a first meeting) and records its first game', o)
+
+# phase 3: the series prize, paid once on the third game, and the rival's adjustment
+async def phase3(pg):
+    await pg.evaluate("SET.replay = false;" + GAME + "; 0")
+    G = await pg.evaluate("typeof RIVAL_SERIES !== 'undefined' ? RIVAL_SERIES.gold : 60")
+    for res, want in [('WWW', 'sweep'), ('WLW', 'win'), ('LWL', 'lost'), ('LLL', 'lost')]:
+        await pg.evaluate("localStorage.clear(); B = null; newRun('cragspire', [0, 1, 2], undefined, undefined, 4040); RUN.path = []; 0")
+        out = []
+        for a, r in enumerate(res):
+            out.append(await pg.evaluate("RG(%d, 'soccer', %s)" % (a, '2, 0' if r == 'W' else '0, 2')))
+        last = out[-1]
+        check([o['g']['won'] for o in out] == [r == 'W' for r in res] and last['prize'] == want, f'series {res}: settled as "{want}" on the third game', [[o['g']['won'] for o in out], last['prize']])
+        paid = [(o['gold'], o['pennants']) for o in out]
+        if want == 'sweep':
+            check(paid == [(0, 0), (0, 0), (0, 1)] and 'Series Pennant is yours' in (last['prizeLine'] or ''), 'a sweep pays the Series Pennant once, on the third panel, and says so', [paid, last['prizeLine']])
+        elif want == 'win':
+            check(paid == [(0, 0), (0, 0), (G, 0)] and f'Series won 2–1: {G} gold' in (last['prizeLine'] or ''), f'2-1 pays {G} gold once, on the third panel, and says so', [paid, last['prizeLine']])
+        else:
+            check(all(x == (0, 0) for x in paid) and last['prizeLine'] is None, f'{res.count("W")}-{res.count("L")} pays nothing', [paid, last['prizeLine']])
+        if want != 'lost':
+            g0 = await pg.evaluate("({ gold: RUN.gold, p: RUN.relics.filter(x => x === 'pennant').length })")
+            await pg.goto(GAME_URL); await pg.wait_for_function("typeof beginFight === 'function'")
+            await pg.evaluate("TIPS_SEEN.push(...Object.keys(TIPS)); SET.replay = false;" + GAME + "; 0")
+            g1 = await pg.evaluate("(() => { resumeRun(loadRun()); if (typeof rivalPrize === 'function') rivalPrize(RUN.rival.games[2]); return { gold: RUN.gold, p: RUN.relics.filter(x => x === 'pennant').length, panel: (document.querySelector('#v-panel .seriesprize') || {}).textContent || null }; })()")
+            check(g1['gold'] == g0['gold'] and g1['p'] == g0['p'] and g1['panel'], f'a reload on the third panel ({want}) shows the prize and pays nothing more', [g0, g1])
+    # the pennant: a score ahead where the sport keeps score, nothing in golf; never offered as a trophy
+    pn = await pg.evaluate("""(() => { const at = sp => { newRun('ironmaw', [0, 1, 2]); RUN.path = []; if (RELICS.pennant) RUN.relics.push('pennant'); beginFight({ ids: ['lb'], type: 'normal', sport: sp }); return B.sc.us; };
+      const o = { hockey: at('hockey'), football: at('football'), basketball: at('basketball'), golf: at('golf') }; newRun('ironmaw', [0, 1, 2]); o.pool = relicPool().includes('pennant'); o.shop = makeShop().relics.some(r => r.id === 'pennant'); return o; })()""")
+    check(pn == {'hockey': 1, 'football': 3, 'basketball': 2, 'golf': 0, 'pool': False, 'shop': False}, 'the Series Pennant opens a game a score ahead (none in golf), and is never offered', pn)
+    # ---------- they adjust: the perk that answers the last game, and the words ----------
+    ADJ = """((m, sport, key) => { PERK_ODDS.rival = [1, 1, 1]; B = null;
+      if (key) newDailyRun(key); else newRun('ironmaw', [0, 1, 2], undefined, undefined, 8080); RUN.path = []; RUN.rival.games = m ? [m] : []; RUN.act = 1; RUN.map = genMap(1); RUN.pos = null;
+      const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); n.sport = sport; enterNode(n.k);
+      const e = B.enemies.find(e => e.sp), say = A.ent[B.enemies[0].uid].say;
+      return { sp: B.sp, why: B.rvWhy || null, who: e && e.n, say: say && say.text, log: B.log.map(l => l.t).filter(t => B.rvWhy && t.includes(B.rvWhy)).length, banner: A.banner.t, club: RUN.rival.club }; })"""
+    W = lambda us, them, sp='hockey', **k: dict({'act': 0, 'sport': sp, 'us': us, 'them': them, 'won': 1}, **k)
+    cases = [
+        (W(1, 0, 'boxing', ko=1, rd=1), 'hockey', 'stopper', 'You knocked us out last time. So we brought a stopper.'),
+        (W(5, 1), 'hockey', 'stopper', 'You ran up the score last time. So we brought a stopper.'),
+        (W(14, 3, 'football'), 'soccer', 'stopper', 'You ran up the score last time. So we brought a stopper.'),
+        (W(2, 0, 'soccer'), 'hockey', 'ace', 'We never got on the board last time. Today every score of ours counts double.'),
+        (W(3, 2, 'baseball'), 'basketball', 'headstart', 'You won a close one last time. Today we start a score ahead.'),
+        (W(0, 0, 'golf', strokes=3, par=4), 'hockey', 'stopper', 'You beat us last time. So we brought a stopper.'),
+        (W(2, 0, 'soccer'), 'boxing', 'stopper', 'We never got on the board last time. So we brought a stopper.'),
+    ]
+    for m, sport, want, why in cases:
+        r = await pg.evaluate(ADJ + "(%s, %s, null)" % (json.dumps(m), json.dumps(sport)))
+        check(r['sp'] == want and r['why'] == why and why in (r['say'] or '') and r['log'] == 1 and r['banner'].endswith(' · ' + (await pg.evaluate("SPORT_PERKS.%s.n" % want))),
+              f'after a {m["sport"]} {"knockout" if m.get("ko") else str(m["us"]) + "-" + str(m["them"])} win, a {sport} rematch brings {want}, and the captain says why', r)
+    r = await pg.evaluate(ADJ + "(%s, 'hockey', null)" % json.dumps(dict(W(0, 2), won=0)))
+    check(r['why'] is None and r['sp'], 'after their win they bring whatever perk they draw, with no answer said', r)
+    r = await pg.evaluate(ADJ + "(null, 'hockey', null)")
+    check(r['why'] is None, 'at a first meeting there is nothing to answer', r)
+    d1 = await pg.evaluate(ADJ + "(%s, 'basketball', '2026-05-05')" % json.dumps(W(3, 2, 'baseball')))
+    d2 = await pg.evaluate(ADJ + "(%s, 'basketball', '2026-05-05')" % json.dumps(W(3, 2, 'baseball')))
+    check(d1 == d2 and d1['sp'] == 'headstart', 'a daily gives everyone the same rival and the same answer to the same last game', [d1, d2])
+    await pg.evaluate("PERK_ODDS.rival = [.6, .7, .8]")
 
 # the bots (test/lab.js) record each rivalry game they win, as a player's run does
 async def lab_records(b):
@@ -260,6 +318,7 @@ async def main():
         check(set(r3['teams']) == {r3['act']} and r3['summon'] == r3['act'], '(review 1) and a summon in that fight wears the fight\'s own colours, not the new rival club\'s', r3)
         check(all(n.startswith('Rival ') for n in o3['names']) and r3.get('club') in CLUB_IDS, 'that game kept the old look, and the run has a rival club from the next act\'s room on', [o3['names'], r3['club']])
         await phase2(pg, CLUB_IDS)
+        await phase3(pg)
         check(not errs, 'no page errors in Sudden Death', errs[:5])
         await pg.close()
         await lab_records(b)
@@ -291,10 +350,11 @@ async def main():
         await pg.click('#bCont')
         await pg.wait_for_function("UI.view === 'world' && !RUN.pending")
         end = await pg.evaluate('''(() => { const n = window.__rivReads; delete RUN.rival; saveRun(); const raw = localStorage.getItem(pkey('sd-realm')) || '', sv = JSON.parse(raw || '{}');
-          return { reads: n, set: window.__rivSet === undefined ? null : 1, has: 'rival' in RUN, saved: !!(sv.RUN && 'rival' in sv.RUN), savedLen: raw.length, rv: (RUN.games || []).some(g => 'rv' in g), series: typeof rivalSeries === 'function' ? rivalSeries(RUN.games) : null }; })()''')
+          return { reads: n, set: window.__rivSet === undefined ? null : 1, has: 'rival' in RUN, saved: !!(sv.RUN && 'rival' in sv.RUN), savedLen: raw.length, rv: (RUN.games || []).some(g => 'rv' in g), series: typeof rivalSeries === 'function' ? rivalSeries(RUN.games) : null, pennant: relicPool().includes('pennant') || RUN.relics.includes('pennant') }; })()''')
         check(over == 'win' and end['reads'] == 0 and end['set'] is None, 'through the whole Realm rival match and back to the world, RUN.rival is never read or set', [over, end])
         check(not end['has'] and not end['saved'] and end['savedLen'] > 0, 'and the Realm save has no Sudden Death rival club', end)
         check(not end['rv'] and end['series'] is None, 'and its games carry no rival club, so no series', end)
+        check(not end['pennant'], 'and the Series Pennant is never offered in the Realm', end)
         check(not rerrs, 'no page errors in the Realm', rerrs[:5])
         await b.close()
     print('FAILS:', len(FAILS))

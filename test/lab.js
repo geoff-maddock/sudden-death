@@ -60,7 +60,12 @@ window.LABRUN = function (opts = {}) {
         case 'fight': return 2; case 'event': return 2.2; case 'chest': return 5; case 'boss': return 0;
         case 'shop': return RUN.gold >= 120 ? 4 : .8;
         case 'rest': return hpf < .55 ? 7 : 1.5;
-        case 'elite': case 'rival': { const bonus = n.t === 'rival' ? 1 : 0, risk = n.trait ? ELITE_TRAITS[n.trait].risk : 1.5; return route === 'safe' ? -6 : route === 'greedy' ? 6 + bonus : (hpf > .65 ? 4.5 + bonus : hpf > .45 ? .5 : -6) - (risk - 1.5) * (hpf > .8 ? .5 : 2); }
+        case 'elite': case 'rival': {
+          if (n.t === 'rival' && route === 'norival') return -6; // (a balanced route that never takes the rival room: test/policy.py)
+          // a rival room is worth a little more than an elite, and more again with the series prize in reach (two games
+          // played, one won: run/rival.js), as a player would see it
+          const G = (RUN.rival && RUN.rival.games) || [], reach = typeof RIVAL_SERIES !== 'undefined' && RIVAL_SERIES.prize && G.length === 2 && G.some(m => m.won);
+          const bonus = n.t === 'rival' ? 1 + (reach ? 1 : 0) : 0, risk = n.trait ? ELITE_TRAITS[n.trait].risk : 1.5; return route === 'safe' ? -6 : route === 'greedy' ? 6 + bonus : (hpf > .65 ? 4.5 + bonus : hpf > .45 ? .5 : -6) - (risk - 1.5) * (hpf > .8 ? .5 : 2); }
       } return 0; };
       const memo = {}; const best = k => { if (k === 'boss') return 0; if (memo[k] != null) return memo[k]; const nd = RUN.map.nodes[k]; return (memo[k] = val(nd) + Math.max(...nd.next.map(best))); };
       const n = opts2.slice().sort((a, b) => (b.k === 'boss' ? 99 : best(b.k)) - (a.k === 'boss' ? 99 : best(a.k)) + (R() - .5) * .2)[0];

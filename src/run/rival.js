@@ -6,7 +6,13 @@
    - Before the next one, rivalLine is the captain's line (the fight log and a speech bubble) and rivalBanner the
      opening banner, both from the last record only, with its true names and numbers.
    - The series is the rivalry games' sports results, yours against theirs (a draw is not a win for you).
+   - Phase 3: the third record settles the series (rivalPrize, once: RUN.rival.prize): a sweep pays the Series Pennant
+     (a trophy of its own, core/hooks.js), 2-1 pays RIVAL_SERIES.gold, 1-2 and 0-3 nothing. The record keeps what was
+     paid (m.prize, m.gold) for the reward panel. And they adjust: when a rematch's lineup draws a sport perk (the same
+     odds and the same draw from the fight's stream as any rival room), rivalAnswer picks the perk that answers how you
+     beat them last time, with the reason said (B.rvWhy). RIVAL_SERIES.prize and .adjust turn each off for the bots.
    Plain data only; the Realm reads none of it (rivalClub is null there, and its games carry no g.rv). */
+const RIVAL_SERIES = { gold: 60, prize: true, adjust: true };
 const RIVAL_AT = { baseball: 'on the diamond', football: 'on the gridiron', hockey: 'on the ice', basketball: 'on the court', soccer: 'on the pitch', golf: 'on the links', bowling: 'on the lanes', curling: 'on the sheet', jousting: 'in the lists', boxing: 'in the ring' };
 function rivalRecord(g) {
   const R = RUN.rival; if (!R || !CLUBS[R.club] || !g || g.type !== 'rival' || g.fell) return null;
@@ -18,7 +24,36 @@ function rivalRecord(g) {
   const h = B && B.sc && B.sc.harm; if (h && CARDS[h.id]) m.card = { id: h.id, up: h.up ? 1 : 0, dmg: h.dmg };
   g.rv = R.club;
   (R.games = R.games || []).push(m);
+  rivalPrize(m);
   return m;
+}
+// the series settled on its third game, once
+function rivalPrize(m) {
+  const R = RUN.rival; if (R.prize || R.games.length !== 3 || !RIVAL_SERIES.prize) return;
+  const w = R.games.filter(x => x.won).length;
+  if (w === 3) { R.prize = 'sweep'; m.prize = 'pennant'; gainRelic('pennant'); }
+  else if (w === 2) { R.prize = 'win'; m.prize = 'gold'; m.gold = gainGold(RIVAL_SERIES.gold); }
+  else R.prize = 'lost';
+}
+// what the series paid, for the reward panel: a line, or null
+function rivalPrizeText(m) {
+  if (!m || !m.prize) return null;
+  return m.prize === 'pennant' ? `A clean sweep: the ${RELICS.pennant.n} is yours. ${RELICS.pennant.desc}` : `Series won 2–1: ${m.gold} gold in your purse.`;
+}
+// they adjust: the perk that answers how you beat them last time, and why, or null (no rematch, or they won it)
+const RIVAL_ANSWER = { stopper: 'So we brought a stopper.', ace: 'Today every score of ours counts double.', headstart: 'Today we start a score ahead.' };
+function rivalAnswer(sport) {
+  if (!RIVAL_SERIES.adjust || !rivalClub()) return null;
+  const G = RUN.rival.games || [], m = G[G.length - 1]; if (!m || !m.won) return null;
+  const u = SPORT_UNIT[m.sport], margin = m.us - m.them;
+  let id, why;
+  if (m.ko) { id = 'stopper'; why = 'You knocked us out last time.'; }
+  else if (u && margin >= 3 * u) { id = 'stopper'; why = 'You ran up the score last time.'; }
+  else if (u && m.them === 0) { id = 'ace'; why = 'We never got on the board last time.'; }
+  else if (u) { id = 'headstart'; why = 'You won a close one last time.'; }
+  else { id = 'stopper'; why = 'You beat us last time.'; }
+  if (id !== 'stopper' && !SPORT_UNIT[sport]) id = 'stopper'; // (a score ahead, or a score counted twice, needs a game that keeps score)
+  return { id, why: `${why} ${RIVAL_ANSWER[id]}` };
 }
 const rivalCardName = c => CARDS[c.id].n + (c.up ? '+' : '');
 // the series so far, from a season's games: { club, w, l }, or null with no rivalry game in it
@@ -65,5 +100,6 @@ function rivalBanner() {
   const c = rivalClub(); if (!c) return null;
   const G = RUN.rival.games || [], m = G[G.length - 1];
   if (!m) return { t: `Rivalry game: ${c.name}`, sub: 'First meeting. Three rivalry games make the series.' };
-  return { t: `Rematch: ${c.name}`, sub: `${rivalSeriesText(rivalSeries(RUN.games))}. Last time ${rivalLast(m)}.` };
+  const s = rivalSeries(RUN.games);
+  return { t: `Rematch: ${c.name}`, sub: `${s ? rivalSeriesText(s) + '. ' : ''}Last time ${rivalLast(m)}.` };
 }

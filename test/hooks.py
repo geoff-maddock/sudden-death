@@ -43,6 +43,7 @@ async def main():
           chk('towel', () => { B.energy = 9; for (let i = 0; i < 4; i++) B.hand.unshift(mkCard('hold')); for (let i = 0; i < 4; i++) playCard(0); return B.energy === 9 - 4 + 1; });
           chk('jersey', () => { RUN.hp = 3; loseHP(10, 'test'); return RUN.hp === 15 && !B.over; });
           chk('icepack', () => { RUN.hp = 40; fire('fightWon'); return RUN.hp === 44; });
+          chk('pennant', () => { const golf = B.sc.us; startCombat(['skelss','lb'], 'normal', 'hockey'); return golf === 0 && B.sc.us === 1; }); // (issue #127: the rival series' sweep)
           chk('ring', () => { RUN.hp = 40; fire('turnEndHeal'); return RUN.hp === 41; });
           chk('rallycap', () => { RUN.hp = 10; B.P.block = 0; fire('turnEnd'); return B.P.block === 6; });
           chk('foam', () => { B.energy = 9; const t = B.enemies[1]; for (let i = 0; i < 3; i++) B.hand.unshift(mkCard('check')); const before = B.enemies[0].hp + B.enemies[0].block; for (let i = 0; i < 3; i++) playCard(0, t.uid); return B.enemies[0].hp + B.enemies[0].block <= before - 5; });
