@@ -26,7 +26,7 @@ Several files still open with their old part name in a comment (`/* p5: ... */`)
 | `data/cards-archetypes.js` | The archetype cards for golf, bowling, jousting, curling and boxing. |
 | `data/sport-fits.js` | `sportFits`: which sports a card is good at, for the glyphs on its face. |
 | `engine/combat.js` | **The combat engine**: difficulty (`DIFFS`, `TUNE`), turns, drawing, playing a card, damage (`atkDmg`, `hurtEnemy`), enemy intents. |
-| `engine/sports.js` | The sports layer: scoring for each sport, momentum, highlights, the final whistle. |
+| `engine/sports.js` | The sports layer: scoring for each sport, momentum, highlights, the final whistle. The play of the game (`potg`, issue #126): the biggest moment by weight (`POTG_W`), kept as plain data in `B.sc.potg` (the kind and size, the card's name, id and upgrade, the player, the target and the turn). A moment that comes after its card (a field goal, a stone, a boxing round) is credited to the card that made it, kept as `B.sc.fgBy`, `curlBy` and `rdBest`; otherwise to the card in play or the last one played (`B.sc.last`). |
 | `engine/boss-ops.js` | Boss-only effect ops (steal a card, strip Block, sacrifice an escort...). |
 | `engine/stats.js` | Player stats: card ownership, crediting damage/Block/kills/points, careers. |
 | `engine/sky.js` | The sky: moon phases and constellations and what they do. |

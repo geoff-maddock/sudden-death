@@ -2,6 +2,10 @@
 
 Milestones from development, newest first. The game was built in claude.ai and published as an artifact after each step; this is the record of what landed when.
 
+## Instant replay (issue #126)
+- **Every sport has a play of the game.** Field goals and curling stones (scored at the end of your turn) can be the play of the game now, credited to the card that got the ball in range or gave the most Block. A boxing round you win counts (by its margin, credited to its best punch), and so does a golf hole at or under par (a birdie, an eagle). A card that scores and hits hard keeps its score's name ("a goal", not "a 21-damage hit").
+- **The play of the game keeps more:** the card's id and upgrade, the player, the target and the turn, as well as the name. A check (`test/potg.py`) plays each sport's best moment and asserts it becomes the play of the game.
+
 ## Leftovers (issue #131)
 - **The Star offers three different rare cards** (or each card once, if the pool has fewer).
 - **A keeper's own offer stays in reach during a story step on the same word.** While the Fixed Game's baseball game is on, the Ballpark keeper's DIAMOND opens the story's card with their usual answer and a Diamond Cup button beneath it; Ma Gristle's BOUT does the same with her single bout during the Lost Charter. The answer is the one they would give without the story.
