@@ -1,6 +1,6 @@
 /* p9: settings, and the music. Every place has a theme; in a fight, when either side is close to elimination,
    the theme kicks into its exciting version: faster, with a driving arpeggio and full drums. */
-const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1 }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1, replay: true }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
 SND.on = SET.sfx;
 function saveSettings() { try { localStorage.setItem('sd-settings', JSON.stringify(SET)); localStorage.setItem('sd-sound', SET.sfx ? 'on' : 'off'); } catch (e) { } }
 let SFX_BUS = null, MUS_BUS = null;

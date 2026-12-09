@@ -4,9 +4,10 @@
    card over your player), then the card's own events through the fight's drawing (consumeFx, drawFight, the field
    and the VFX) against a B-shaped state built from the recording, never the live B. A moment scored after its card (a
    field goal, a stone, a boxing round, a golf hole) is shown from the play of the game's record. A caption names the
-   play; a click, Space or Esc skips it. It lasts 3.6 to 5 seconds by sport. The panel waits (RUN.panel.rpWait), so a
+   play, under the field; a click, Space or Esc skips it. It lasts 3.6 to 5 seconds by sport. The panel waits (RUN.panel.rpWait), so a
    reload during the replay plays it again before the panel (resumeRun). If the game moves on without it (another
-   panel, view or run), it stops quietly. LAB never replays; the Realm's card matches don't replay yet (phase 4).
+   panel, view or run), it stops quietly. LAB never replays. The Realm's card matches replay the same way (their wins
+   reach finishFight through wSdFinishFight, and w8-boot.js's wStart plays a waiting one after a reload); a loss never does.
    The frame loop (app/boot.js) calls drawReplay while RPLAY is set; the live B, the A animation state it set aside and
    the UI fields drawFight reads are put back after every frame and at the end. */
 let RPLAY = null;
@@ -19,8 +20,7 @@ const RP_LATE = {
   round: g => ({ t: 'Round won', sub: g.n >= 15 ? 'They’re rocked' : '', ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
   hole: g => ({ t: g.what.replace(/^an? /, '').replace(/^./, m => m.toUpperCase()), sub: 'The hole is yours', ev: [{ k: 'drive' }], set: () => {} }),
 };
-// (not yet in the Realm's card matches: phase 4 brings it there, with its checks)
-const replayOn = P => !LAB && !window.__SD_REALM && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
+const replayOn = P => !LAB && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
 // the replay stops, quietly, if the game moves on without it (another panel, another view, another profile's run)
 const rpLive = R => !!(R && RUN && RUN.panel === R.panel && UI.view === 'fight');
 // a B-shaped state to draw, from one side of the recording (plain data, never the live B)
@@ -64,8 +64,9 @@ function rpFinish(quiet) {
 function rpCaption(on) {
   let el = $('rpcap');
   if (!on) { if (el) el.hidden = true; return; }
-  const stage = $('cv') && $('cv').parentElement; if (!stage) return;
-  if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); stage.appendChild(el); }
+  // (under the field, in the dock's place while the dock is hidden, so it covers no player or HP bar)
+  const dock = document.querySelector('#v-fight .dock'); if (!dock) return;
+  if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); dock.appendChild(el); }
   const g = RPLAY.g, who = g.who && g.who !== 'line' ? memberName(g.who) + '’s ' : '';
   // (a moment no card made, a stone swept in, is named on its own)
   el.innerHTML = `<small>Play of the game</small>${g.card ? `<b>${esc(who + g.card)}</b><span>${esc(g.what)}</span>` : `<b>${esc(g.what.replace(/^./, m => m.toUpperCase()))}</b>`}<em><i class="key">Click, Space or Esc to skip</i><i class="tap">Tap to skip</i></em>`;

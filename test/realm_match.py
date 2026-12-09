@@ -34,7 +34,7 @@ BOT = r'''window.__wbot = function (maxTurns) {
 };
 // lose on purpose: one HP and end every turn until the line falls
 window.__wlose = function () { let g = 0; while (B && !B.over && g++ < 40) { RUN.hp = 1; runSteps(endTurn()); } return B && B.over; };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
 // a walkable, calm world tile in a region
 window.__wspot = function (rg) { const m = MAPS.world; for (let y = 2; y < m.h - 2; y++) for (let x = 2; x < m.w - 2; x++) { if (regionAt(x, y) !== rg) continue; const c = wTileAt(m, x, y), td = DB.tiles[c]; if (td && td.walk && !td.enter && td.enc) return [x, y]; } return null; };
 '''

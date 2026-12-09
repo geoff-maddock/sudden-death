@@ -167,14 +167,14 @@ kbd{font-family:var(--hud);font-size:17px;background:var(--stone2);border:1px so
 .card .fits svg{width:13px;height:13px}
 .potg{display:flex;gap:14px;align-items:center;background:linear-gradient(90deg,rgba(255,209,102,.16),transparent);border-left:4px solid #ffd166;border-radius:6px;padding:10px 14px;margin:8px 0;animation:lootin .5s ease both}
 .potg>svg{width:34px;height:34px;flex:none}
-#v-fight.replaying .dock{visibility:hidden}
-.rpcap{position:absolute;left:0;right:0;bottom:0;padding:8px 16px 10px;background:linear-gradient(0deg,rgba(14,9,7,.92),rgba(14,9,7,.7) 70%,transparent);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;pointer-events:none}
+#v-fight.replaying .dock{visibility:hidden;position:relative}
+.rpcap{position:absolute;left:0;right:0;top:0;visibility:visible;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:10px 16px;background:linear-gradient(90deg,rgba(255,209,102,.16),rgba(14,9,7,.6));border-left:4px solid #ffd166;border-radius:6px}
 .rpcap small{flex-basis:100%;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
 .rpcap b{font-family:var(--display);font-size:clamp(18px,3vw,26px);color:#efe4cc}
 .rpcap span{color:#e9dcc0;font-size:clamp(14px,2vw,18px)}
 .rpcap em{margin-left:auto;font-style:normal;font-size:13px;color:#b8a68c}
-.rpcap em i{font-style:normal}.rpcap em .tap{display:none}
-@media (max-width:600px){.rpcap{padding:3px 8px 4px;gap:0 8px}.rpcap small{flex-basis:auto;font-size:11px}.rpcap b{font-size:15px}.rpcap span{font-size:13px}.rpcap em{font-size:11px}.rpcap em .key{display:none}.rpcap em .tap{display:inline}}
+.rpcap em i{font-style:normal}.rpcap em .tap{display:none}.rpcap[hidden]{display:none}
+@media (max-width:600px){.rpcap{padding:6px 10px}.rpcap small{font-size:12px}.rpcap b{font-size:17px}.rpcap span{font-size:14px}.rpcap em{flex-basis:100%;margin-left:0;font-size:12px}.rpcap em .key{display:none}.rpcap em .tap{display:inline}}
 .potg small{display:block;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
 .potg b{display:block;font-family:var(--display);font-size:22px}
 .potg span{color:var(--dim)}
@@ -6500,9 +6500,10 @@ function skyPanel() {
    card over your player), then the card's own events through the fight's drawing (consumeFx, drawFight, the field
    and the VFX) against a B-shaped state built from the recording, never the live B. A moment scored after its card (a
    field goal, a stone, a boxing round, a golf hole) is shown from the play of the game's record. A caption names the
-   play; a click, Space or Esc skips it. It lasts 3.6 to 5 seconds by sport. The panel waits (RUN.panel.rpWait), so a
+   play, under the field; a click, Space or Esc skips it. It lasts 3.6 to 5 seconds by sport. The panel waits (RUN.panel.rpWait), so a
    reload during the replay plays it again before the panel (resumeRun). If the game moves on without it (another
-   panel, view or run), it stops quietly. LAB never replays; the Realm's card matches don't replay yet (phase 4).
+   panel, view or run), it stops quietly. LAB never replays. The Realm's card matches replay the same way (their wins
+   reach finishFight through wSdFinishFight, and w8-boot.js's wStart plays a waiting one after a reload); a loss never does.
    The frame loop (app/boot.js) calls drawReplay while RPLAY is set; the live B, the A animation state it set aside and
    the UI fields drawFight reads are put back after every frame and at the end. */
 let RPLAY = null;
@@ -6515,8 +6516,7 @@ const RP_LATE = {
   round: g => ({ t: 'Round won', sub: g.n >= 15 ? 'They’re rocked' : '', ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
   hole: g => ({ t: g.what.replace(/^an? /, '').replace(/^./, m => m.toUpperCase()), sub: 'The hole is yours', ev: [{ k: 'drive' }], set: () => {} }),
 };
-// (not yet in the Realm's card matches: phase 4 brings it there, with its checks)
-const replayOn = P => !LAB && !window.__SD_REALM && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
+const replayOn = P => !LAB && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
 // the replay stops, quietly, if the game moves on without it (another panel, another view, another profile's run)
 const rpLive = R => !!(R && RUN && RUN.panel === R.panel && UI.view === 'fight');
 // a B-shaped state to draw, from one side of the recording (plain data, never the live B)
@@ -6560,8 +6560,9 @@ function rpFinish(quiet) {
 function rpCaption(on) {
   let el = $('rpcap');
   if (!on) { if (el) el.hidden = true; return; }
-  const stage = $('cv') && $('cv').parentElement; if (!stage) return;
-  if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); stage.appendChild(el); }
+  // (under the field, in the dock's place while the dock is hidden, so it covers no player or HP bar)
+  const dock = document.querySelector('#v-fight .dock'); if (!dock) return;
+  if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); dock.appendChild(el); }
   const g = RPLAY.g, who = g.who && g.who !== 'line' ? memberName(g.who) + '’s ' : '';
   // (a moment no card made, a stone swept in, is named on its own)
   el.innerHTML = `<small>Play of the game</small>${g.card ? `<b>${esc(who + g.card)}</b><span>${esc(g.what)}</span>` : `<b>${esc(g.what.replace(/^./, m => m.toUpperCase()))}</b>`}<em><i class="key">Click, Space or Esc to skip</i><i class="tap">Tap to skip</i></em>`;
@@ -6920,7 +6921,7 @@ function renderHelp() {
   <section><h3>Building for the game</h3><p class="hint">Every fight room on the map shows its sport, and each act has a home sport it plays most (baseball, then hockey, then football), so you can route toward the games your deck is good at. Cards tagged with a sport play best in it.</p>
   <p class="hint"><b>Practice (★)</b> is a second upgrade track, separate from film study. A practiced card keeps its fight stats but plays the game better. Practice a card at the locker room, in a practice session at the pro shop, or from the highlight reel after a sports win. What practice does depends on the sport:</p>
   <div class="sportlist">${Object.entries(PRACTICE).map(([s, t]) => `<div><strong>${SPORT_NAME[s]}</strong><p>${esc(t)}</p></div>`).join('')}</div></section>
-  <section><h3>Season goals and fans</h3><p class="hint">Each act sets two season goals, shown on the map with your progress: win a number of games, win in three different sports, win your home sport, make highlights, or shut a team out. Each goal is a ladder of three tiers: finish one and it climbs to a harder target with a bigger payout (a rare card, practice, max HP, gold or fans), paid the moment you reach it. <b>Fans</b> come from every sports win (more with highlights) and are spent at the pro shop’s fan stand on practice sessions, max HP, or a mascot trophy. At the end of each fight the reward screen names the <b>play of the game</b>: your biggest moment and the card that made it. Every sport has one: a round you win in boxing, a hole at or under par in golf.</p></section>
+  <section><h3>Season goals and fans</h3><p class="hint">Each act sets two season goals, shown on the map with your progress: win a number of games, win in three different sports, win your home sport, make highlights, or shut a team out. Each goal is a ladder of three tiers: finish one and it climbs to a harder target with a bigger payout (a rare card, practice, max HP, gold or fans), paid the moment you reach it. <b>Fans</b> come from every sports win (more with highlights) and are spent at the pro shop’s fan stand on practice sessions, max HP, or a mascot trophy. At the end of each fight the reward screen names the <b>play of the game</b>: your biggest moment and the card that made it. Every sport has one: a round you win in boxing, a hole at or under par in golf. After a win it plays again on the field first, with its card and its score; a click, Space or Esc skips it, and Settings turns it off (Replay the play of the game).</p></section>
   <section><h3>Trouble</h3><p class="hint"><b>Sport perks.</b> Some enemies are better at the game than the fight. A gold tag over an enemy names its perk, and its tooltip explains it. Perks are rare in brawls and common among elites, rivals and bosses:</p>
   <div class="sportlist">${Object.values(SPORT_PERKS).map(P => `<div><strong>${esc(P.n)}</strong><p>${esc(P.desc)}</p></div>`).join('')}</div>
   <p class="hint"><b>High stakes.</b> Some fight rooms carry a red badge on the map: losing the game there (even if you win the fight) costs you something. More of them turn up in later acts. Hover the room to see which:</p>
@@ -7177,7 +7178,7 @@ function renderChest() {
 }
 /* p9: settings, and the music. Every place has a theme; in a fight, when either side is close to elimination,
    the theme kicks into its exciting version: faster, with a driving arpeggio and full drums. */
-const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1 }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
+const SET = Object.assign({ music: true, sfx: true, mvol: .55, svol: .8, diff: 1, replay: true }, (() => { try { return JSON.parse(localStorage.getItem('sd-settings') || '{}'); } catch (e) { return {}; } })());
 SND.on = SET.sfx;
 function saveSettings() { try { localStorage.setItem('sd-settings', JSON.stringify(SET)); localStorage.setItem('sd-sound', SET.sfx ? 'on' : 'off'); } catch (e) { } }
 let SFX_BUS = null, MUS_BUS = null;
@@ -7296,6 +7297,7 @@ function showSettings() {
         <label class="rng"><span>Difficulty for new runs</span><select id="sDiff">${DIFFS.map((D, k) => `<option value="${k}" ${SET.diff === k ? 'selected' : ''}>${D.n}</option>`).join('')}</select></label>
         <p class="hint" style="margin:-6px 12px 0;font-size:14px">${esc(DIFFS[SET.diff].desc)} You can also change it on the draft screen. A run keeps the difficulty it started on.</p>
         <label class="tog"><input type="checkbox" id="sTips" ${SET.tips ? 'checked' : ''}><span><b>Coach’s notes</b><small>One-time tips the first time each part of the game comes up. <button class="ghost" id="sTipsReset" style="font-size:15px;padding:2px 8px">Show them all again</button></small></span></label>
+        <label class="tog"><input type="checkbox" id="sReplay" ${SET.replay !== false ? 'checked' : ''}><span><b>Replay the play of the game</b><small>After a win, the best moment of the game plays again on the field before the reward screen. A click, Space or Esc skips it.</small></span></label>
         <label class="rng"><span>Effects volume</span><input type="range" id="sSvol" min="0" max="1" step=".05" value="${SET.svol}" ${SET.sfx ? '' : 'disabled'}></label>
       </div>
       <p class="hint">${SET.music ? (T ? `Now playing: <b>${esc(T.name)}</b>${MUS.mode === 'hype' ? ' (exciting)' : MUS.mode === 'calm' ? ' (calm)' : ''}.` : 'Music starts after your next click or key press.') : 'Music is off.'} Settings are saved in this browser.</p>`;
@@ -7303,6 +7305,7 @@ function showSettings() {
     $('sSfx').onchange = e => { SET.sfx = e.target.checked; SND.on = SET.sfx; saveSettings(); if (SET.sfx) sfx.coin(); draw(); syncSetBtn(); };
     $('sDiff').onchange = e => { SET.diff = +e.target.value; DR.diff = null; saveSettings(); draw(); };
     $('sTips').onchange = e => { SET.tips = e.target.checked; saveSettings(); };
+    $('sReplay').onchange = e => { SET.replay = e.target.checked; saveSettings(); };
     $('sTipsReset').onclick = e => { e.preventDefault(); TIPS_SEEN.length = 0; try { localStorage.removeItem(pkey('sd-tips')); } catch (x) { } SET.tips = true; saveSettings(); draw(); };
     $('sMvol').oninput = e => { SET.mvol = +e.target.value; saveSettings(); if (SND.ctx && MUS_BUS && MUS.timer) MUS_BUS.gain.setTargetAtTime(SET.mvol * .9 * MODE_VOL[MUS.mode || 'fight'], SND.ctx.currentTime, .1); };
     $('sSvol').oninput = e => { SET.svol = +e.target.value; saveSettings(); if (SFX_BUS) SFX_BUS.gain.value = SET.svol; };
@@ -10219,7 +10222,7 @@ renderHelp = function () {
     <p class="hint">Walk with the arrow keys or <kbd>WASD</kbd>, or click where you want to go. Click a person or a thing and you walk up to it and talk to them, use it or look at it. Walk into people to talk to them too, and click a CAPITALISED word (or type one) to ask about it. <kbd>Space</kbd> uses what you face, <kbd>L</kbd> looks at it, and <kbd>C</kbd> opens your team. Time passes as you walk. The top bar shows the day, your team's HP, gold, fans and energy, and how long until the Crown.</p></div>
     <div id="wHelpMatch"><h4>Matches</h4>
     <p class="hint">Every match is played exactly like a Sudden Death fight. Wild teams jump you in long grass, woods and fens, more often at night, and the night road is not safe either. Before each match a card shows who you face, the sport, and how hard it is. You can run from a wild team: it costs time and a little HP, and at night they may cut you off. Any other match has <b>Not yet</b>, and it waits for you.</p>
-    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Cards also come from strongboxes, card shops and people you help.</p>
+    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Before the reward, a won card match plays its play of the game again on the field (a click, Space or Esc skips it; Settings turns it off). Cards also come from strongboxes, card shops and people you help.</p>
     <p class="hint"><b>Lose a match</b> and you black out: you wake at your last inn (Graftonbury's, if you have not slept anywhere yet) with at least half your HP, a tenth of your gold gone, and a quarter of your fans. <b>Hardcore</b> is a choice you make when you start a journey: lose one match, and the journey is over.</p></div></section>`);
 };
 
@@ -11311,7 +11314,8 @@ function wStart(save, opts) {
   // its kickoff, or the reward panel
   if (RUN.battle) { wSave(); restoreBattle(RUN.battle); wNameLead(); return; }
   if (RUN.pending && RUN.pending.world) { wSave(); beginFight(RUN.pending); wNameLead(); return; }
-  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); renderPanel(); return; }
+  // (a reward panel still waiting for its replay plays it first: ui/fight/replay-view.js)
+  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); if (RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward); else { delete RUN.panel.rpWait; renderPanel(); } return; }
   RUN.pending = null; RUN.panel = null;
   wSave();
   showView('world');

@@ -32,7 +32,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   return B && B.over;
 };
 window.__wlose = function () { let g = 0; while (B && !B.over && g++ < 40) { RUN.hp = 1; runSteps(endTurn()); } return B && B.over; };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
 // a walkable tile in a region: in cover (wild teams roam it, off the road) or on the road
 window.__spot = function (rg, cover) { const m = MAPS.world; for (let y = 2; y < m.h - 2; y++) for (let x = 2; x < m.w - 2; x++) { if (regionAt(x, y) !== rg) continue; const c = wTileAt(m, x, y), td = DB.tiles[c]; if (!td || !td.walk || td.enter) continue; const road = c === '=' || c === 'b'; if (cover ? !road && td.enc > 0 : road) return [x, y]; } return null; };
 window.__camp = function (cover) { const p = __spot('plains', cover); wEnterMap('world', p[0], p[1]); WG.min = 21 * 60; WG.grace = 99; RUN.relics = []; WG.meal = null; WG.charm = null; return p; };

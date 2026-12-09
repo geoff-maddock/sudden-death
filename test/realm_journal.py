@@ -35,7 +35,7 @@ HELP = r'''window.__wbot = function (maxTurns) {
   }
   return B && B.over;
 };
-window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); };
+window.__wend = function () { consumeFx(); renderFightHUD(); finishFight(); return new Promise(res => { const t = () => RPLAY ? setTimeout(t, 30) : res(UI.view); t(); }); };
 window.__town = function (t) { const at = wInnSpot(t); wEnterMap(t, at[0], at[1]); };
 window.__clear = function () { WG.cardOffer = null; WG.wprompts = []; const m = document.getElementById('modal'); m.hidden = true; m.onclick = null; };
 window.__close = function () { const b = document.querySelector('#modalBox [data-close]'); if (b && !document.getElementById('modal').hidden) b.click(); };
