@@ -141,7 +141,7 @@ function drawFight(c, dt) {
       if (B.sport === 'baseball') for (let k = 0; k < 3; k++) circ(c, bx + bw + 8 + k * 9, by + 6, 3.4, (B.hits[e.uid] || 0) > k ? '#ffe17a' : 'rgba(255,255,255,.18)');
       drawStatusPills(c, e.st, x, by + 16);
       if (B.phase !== 'done') drawIntent(c, e, x, y - hgt - 18 + (e.kind === 'orb' ? -10 : 0));
-      if (a.say && now >= a.say.t && now - a.say.t < a.say.life) { const k = now - a.say.t; c.save(); c.globalAlpha = Math.min(1, (a.say.life - k) * 3); c.font = F_TXT(15); const w = c.measureText(a.say.text).width + 16; rr(c, x - w / 2, y - hgt - 62 - k * 8, w, 22, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill(); txt(c, a.say.text, x, y - hgt - 46 - k * 8, F_TXT(15), '#21160f', 'center'); c.restore(); }
+      if (a.say && now >= a.say.t && now - a.say.t < a.say.life) drawSay(c, a.say, x, y - hgt - 62, now - a.say.t);
     } });
   });
   draws.sort((a, b) => a.y - b.y).forEach(d => d.f());
@@ -187,6 +187,17 @@ function drawDice(c) {
   if (!rolling) { c.save(); c.globalAlpha = Math.min(1, (2.1 - k) * 3); txt(c, `${d.label ? d.label + ': ' : ''}${d.r}${d.bonus ? ' + ' + d.bonus : ''} vs ${d.dc}  ${d.crit ? 'CRITICAL' : d.r === 1 ? 'FUMBLE' : d.ok ? 'HIT' : 'MISS'}`, 480, 210, F_HUD(24), d.ok ? '#7fe08a' : '#ff8a7a', 'center'); c.restore(); }
 }
 // turn engine events into animation
+// a speech bubble over an enemy: wrapped to lines of up to 330px (a rival captain's line runs long), kept inside the field
+function drawSay(c, s, x, y0, k) {
+  c.save(); c.globalAlpha = Math.min(1, (s.life - k) * 3); c.font = F_TXT(15);
+  const lines = []; let cur = '';
+  for (const w of s.text.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && c.measureText(t).width > 330) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  const w = Math.max(...lines.map(l => c.measureText(l).width)) + 16, cx = clamp(x, w / 2 + 6, SW - w / 2 - 6), top = y0 - (lines.length - 1) * 18 - Math.min(k, 1.5) * 8;
+  rr(c, cx - w / 2, top, w, 4 + lines.length * 18, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill();
+  lines.forEach((l, i) => txt(c, l, cx, top + 16 + i * 18, F_TXT(15), '#21160f', 'center'));
+  c.restore();
+}
 function consumeFx() {
   if (!B) return;
   let delay = 0;

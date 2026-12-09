@@ -62,6 +62,8 @@ src/run/goals.js
 src/run/achievements.js
 src/run/trouble.js
 src/run/daily.js
+# the rival club's memory, its words and the series (issue #127)
+src/run/rival.js
 
 # interface helpers and the map
 src/ui/icons.js

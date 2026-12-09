@@ -35,7 +35,7 @@ function startCombat(ids, type, sport, trait) {
   B.nStart = ids.length;
   // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
   if (type === 'rival') { const rc = rivalClub(); for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = (rc ? rivalWord(rc) : 'Rival') + ' ' + e.n.replace(/^The /, ''); }
-    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rc.motto}"`, 'sys'); }
+    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rivalLine()}"`, 'sys'); }
   if (ids.some(id => ENEMIES[id].ai.quarters)) { B.sport = QUARTER_SPORT[0]; }
   assignOwners();
   B.draw = shuffle(RUN.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up, own: c.own, sk: c.sk })));

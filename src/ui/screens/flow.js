@@ -29,9 +29,11 @@ function beginFight(enc) {
   A.vfx = [];
   if (enc.type === 'boss') for (const e of B.enemies) if (isBoss(e)) { const a = entA(e.uid); a.enter = A.t + .9; a.landed = 0; }
   const boss = enc.type === 'boss' ? ENEMIES[enc.ids.find(id => ENEMIES[id].boss) || enc.ids[0]] : null;
-  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${rivalClub() ? rivalClub().name : B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
-  // the rival's captain speaks once the banner is down
-  if (enc.type === 'rival' && rivalClub()) B.fx.push({ k: 'say', e: B.enemies[0].uid, t: rivalClub().motto, d: 1.9, life: 3 });
+  const rb = enc.type === 'rival' && rivalClub() ? rivalBanner() : null;
+  if (!rb) B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  // a rival club's game: its banner goes last, so the sport perk's or the sky's doesn't cover it (the perk is named in
+  // it, and both are in the log), and the captain says what happened last time once it is down (run/rival.js)
+  if (rb) { B.fx.push({ k: 'banner', t: rb.t + (B.sp && SPORT_PERKS[B.sp] ? ` · ${SPORT_PERKS[B.sp].n}` : ''), sub: rb.sub }, { k: 'say', e: B.enemies[0].uid, t: rivalLine(), d: 1.9, life: 5 }); }
   consumeFx(); renderFightHUD();
   sfx.horn();
 }
