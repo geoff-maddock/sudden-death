@@ -175,7 +175,9 @@ async def main():
         await pg2.wait_for_function(PANEL, timeout=10000)
         check(await pg2.evaluate("RUN.panel.rpWait === undefined && JSON.parse(localStorage.getItem(pkey('sd-run')) || 'null') !== null"), 'then its reward panel opens', None)
         await pg2.close()
-        await pg.wait_for_function(PANEL, timeout=10000)
+        # (the first tab's replay ran behind the second, where Chromium can pause its frames: bring it back to finish it)
+        await pg.bring_to_front()
+        await pg.wait_for_function(PANEL, timeout=15000)
 
         # Settings: the row is on by default; turning it off saves, and a fresh page keeps it off
         r = await pg.evaluate("(() => { localStorage.removeItem('sd-settings'); return null; })()")
@@ -195,6 +197,7 @@ async def main():
         r = await pg5.evaluate("[SET.replay, !!RPLAY, UI.view, !!RUN.panel.replay]")
         check(r == [False, False, 'panel', True], 'on a fresh page the saved setting holds: a win goes straight to the reward panel', r)
         await pg5.close()
+        await pg.bring_to_front()  # (its later replays need its frames running)
         # How to play explains it next to the play of the game
         h = await pg.evaluate("(() => { renderHelp(); const t = document.getElementById('pg-help').textContent; const i = t.indexOf('play of the game'); return t.slice(i, i + 400); })()")
         check('plays again on the field' in h and 'Replay the play of the game' in h and 'Esc' in h, 'How to play explains the replay next to the play of the game, and the setting', h[:300])
