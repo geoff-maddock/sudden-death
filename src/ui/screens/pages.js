@@ -78,4 +78,4 @@ function renderRecords() {
   $('pg-rec').querySelectorAll('[data-career]').forEach(b => b.onclick = () => showCareer(b.dataset.career));
   $('pg-rec').querySelectorAll('[data-season]').forEach(b => b.onclick = () => { const r = rec.runs[+b.dataset.season]; MVP_NAMES = Object.fromEntries(r.party.map(p => [p[1], p[0]])); showSeason(r.games.map(unpackGame), CLUBS[r.club].short, `${CLUBS[r.club].name}, ${new Date(r.when).toLocaleDateString()}`); });
 }
-const unpackGame = g => ({ act: g.a, sport: g.s, type: g.t, us: g.u, them: g.h, opp: g.o, won: !!g.w, fell: !!g.f, hl: g.l || [], strokes: g.st, par: g.p, strike: !!g.k, turns: g.n, foes: g.x || [], q: g.q, ps: g.ps || {}, mvp: g.m, ko: g.ko ? 1 : undefined });
+const unpackGame = g => ({ act: g.a, sport: g.s, type: g.t, us: g.u, them: g.h, opp: g.o, won: !!g.w, fell: !!g.f, hl: g.l || [], strokes: g.st, par: g.p, strike: !!g.k, turns: g.n, foes: g.x || [], q: g.q, ps: g.ps || {}, mvp: g.m, ko: g.ko ? 1 : undefined, rv: g.rv });

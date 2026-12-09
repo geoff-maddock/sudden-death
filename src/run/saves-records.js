@@ -10,7 +10,7 @@ function recordRun(result) {
   RUN.over = result; RUN.floorsCleared = RUN.act * (FLOORS + 1) + RUN.floor;
   if (LAB) return;
   const rec = loadRecords();
-  rec.runs.unshift({ when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result, act: RUN.act, floor: RUN.floor, score: runScore(RUN), killer: result === 'lose' && B ? B.enemies.filter(e => !e.dead).map(e => e.n).join(', ') : '', relics: RUN.relics.slice(), deck: RUN.deck.length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0, games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp, ko: g.ko ? 1 : undefined })) });
+  rec.runs.unshift({ when: Date.now(), diff: diffOf(RUN) === DIFFS[1] ? undefined : DIFFS.indexOf(diffOf(RUN)), club: RUN.club, party: RUN.party.map(p => [p.n, p.kind]), result, act: RUN.act, floor: RUN.floor, score: runScore(RUN), killer: result === 'lose' && B ? B.enemies.filter(e => !e.dead).map(e => e.n).join(', ') : '', relics: RUN.relics.slice(), deck: RUN.deck.length, sportsWins: RUN.stats.sportsWins || 0, style: RUN.style || 0, games: (RUN.games || []).map(g => ({ a: g.act, s: g.sport, t: g.type, u: g.us, h: g.them, o: g.opp, w: g.won ? 1 : 0, f: g.fell ? 1 : 0, l: g.hl, st: g.strokes, p: g.par, k: g.strike ? 1 : 0, n: g.turns, x: g.foes, q: g.q, ps: g.ps, m: g.mvp, ko: g.ko ? 1 : undefined, rv: g.rv })) });
   rec.runs = rec.runs.slice(0, 50);
   try { localStorage.setItem(pkey('sd-records'), JSON.stringify(rec)); } catch (e) { }
   clearRun();
