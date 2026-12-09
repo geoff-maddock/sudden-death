@@ -105,6 +105,16 @@ async def main():
             sd = await pg.evaluate("window.__sdErrs.length")
             check(len(errs) == n0 and sd == 0, f'{sport}: the replay ends on the reward panel, with no page errors', {'errs': errs[n0:n0 + 3], 'sd': await pg.evaluate("window.__sdErrs.slice(0, 2)")})
 
+        # a moment no card made (a stone swept in): the replay shows its score with the caption only, and the panel names the moment
+        await pg.evaluate("RUN && (RUN.panel = null); T('curling'); P('check'); for (let i = 0; i < 6; i++) B.hand.push(mkCard('check')); E(); WIN();")
+        await pg.wait_for_function("RPLAY && RPLAY.step === 2")
+        r = await pg.evaluate("({ cap: document.getElementById('rpcap').textContent, card: RPLAY.g.card, us: RPLAY.b.sc.us, pre: RPLAY.rec.pre.sc.us, stones: RPLAY.b.sc.stones })")
+        check(r['card'] is None and 'A stone in the house, swept in' in r['cap'] and 'Body Check' not in r['cap'] and r['us'] == r['pre'] + 1 and r['stones'] == 1,
+              'a stone swept in replays its score with the caption only, naming no card', r)
+        await pg.wait_for_function(PANEL, timeout=10000)
+        r = await pg.evaluate("[...document.querySelectorAll('#v-panel .potg')].map(e => e.textContent).find(t => t.includes('Play of the game')) || [...document.querySelectorAll('#v-panel .potg')].map(e => e.textContent).join(' | ')")
+        check(r == 'Play of the gameA stone in the house, swept in', 'the reward panel names the swept-in stone without a card', r)
+
         # enemies that join during the card are drawn: a hit that splits the cube shows its two halves in the replay
         await pg.evaluate("RUN && (RUN.panel = null); T('hockey', ['cube'], 500); B.enemies[0].hp = 260; P('kob_heat', { str: 12 }); WIN();")
         await pg.wait_for_function("RPLAY && RPLAY.step === 1 && A.t - RPLAY.t0 > 1.2")

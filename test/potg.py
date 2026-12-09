@@ -105,7 +105,7 @@ async def main():
           return { g: G(), rd, rounds: B.sc.rounds.slice() }; })()""")
         g = r['g'] or {}
         check(r['rounds'] == [1, 0], 'boxing: the round goes to you', r)
-        check(g.get('k') == 'round' and g.get('what') == 'a round won by %d' % (r['rd'][0] - r['rd'][1]) and g.get('id') == 'kob_heat' and g.get('turn') == 1, 'boxing: the round is the play of the game, credited to its best punch, on its turn', r)
+        check(g.get('k') == 'round' and g.get('n') == r['rd'][0] - r['rd'][1] and g.get('what') == 'a round won, and they’re rocked' and g.get('id') == 'kob_heat' and g.get('turn') == 1, 'boxing: the round is the play of the game, credited to its best punch, on its turn, worded as players see it (a 15+ round rocks them)', r)
         await rec(pg, 'boxing')
         # golf: a hole under par, sunk on the first stroke (par is 2 against one enemy)
         r = await pg.evaluate("(() => { T('golf', ['lb'], 20); const par = parFor(); P('kob_heat', { str: 12 }); return { g: G(), par, over: B.over, win: B.sc.win }; })()")
@@ -113,6 +113,22 @@ async def main():
         check(r['over'] == 'win' and r['win'], 'golf: the hole is won under par', r)
         check(g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('id') == 'kob_heat', 'golf: a birdie is the play of the game', r)
         await rec(pg, 'golf')
+        # golf: free strokes (two Mulligans) can't make a one-stroke hole better than a birdie (the counted strokes are at least 1)
+        r = await pg.evaluate("(() => { T('golf', ['lb'], 20); P('ply_mulligan'); P('ply_mulligan'); const free = B.sc.free; P('kob_heat', { str: 12 }); return { g: G(), free, win: B.sc.win }; })()")
+        g = r['g'] or {}
+        check(r['free'] == 2 and r['win'] and g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('n') == 1, 'golf: with free strokes, a hole in one stroke on par 2 is still a birdie', r)
+        check(await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]") == ['a hole at par', 'a close round won', 'a round won clearly'], 'the words: a hole at par, a close round won, a round won clearly', await pg.evaluate("[potgTxt('hole', 0), potgTxt('round', 4), potgTxt('round', 9)]"))
+        # curling: a stone with no Block card this turn (swept in by the cards left in hand) is credited to no card, not the last one played
+        r = await pg.evaluate("""(() => { T('curling'); P('check'); for (let i = 0; i < 6; i++) B.hand.push(mkCard('check')); E();
+          return { g: G(), stones: B.sc.stones, rec: !!recOfPotg() }; })()""")
+        g = r['g'] or {}
+        check(r['stones'] == 1 and g.get('k') == 'stone' and g.get('card') is None and g.get('id') is None and g.get('what') == 'a stone in the house, swept in' and g.get('turn') == 1,
+              'curling: a stone with no Block card this turn is credited to no card ("swept in")', r)
+        check(r['rec'], 'curling: the swept-in stone has its own recording of the moment, with no card', r)
+        # the other side's scoring is never the play of the game
+        r = await pg.evaluate("""(() => { T('hockey'); B.enemies.forEach(e => { delete e.st.stun; e.intent = Object.keys(ENEMIES[e.id].moves).find(k => ENEMIES[e.id].moves[k].ops.some(o => o[0] === 'a')); });
+          RUN.hp = RUN.maxhp = 400; P('hold'); B.P.block = 0; E(); return { them: B.sc.them, g: G() }; })()""")
+        check(r['them'] > 0 and r['g'] is None, 'enemy scoring is never credited as the play of the game', r)
         # soccer: a goal after passes
         g = await pg.evaluate("(() => { T('soccer'); B.sc.passes = 3; P('kob_heat', { str: 2 }); return G(); })()")
         check((g or {}).get('k') == 'goal' and g.get('what') == 'a goal' and g.get('sport') == 'soccer', 'soccer: a goal is the play of the game', g)

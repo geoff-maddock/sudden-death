@@ -58,14 +58,15 @@ async def main():
           const c = mkCard('kob_heat'); B.hand = [c, mkCard('hold')]; B.P.st.str = 6; playCard(0, 0); playCard(0, 0);
           for (const s of endTurn()) s(); consumeFx(); renderFightHUD(); })()""")
         await pg.wait_for_function("B.turn === 2 && B.phase === 'player' && !UI.busy")
-        s = await pg.evaluate("[snapBattle(), JSON.stringify(B.rec), JSON.stringify(B.sc.potg), !!recOfPotg(), JSON.stringify(RUN.battle.rec), NOFX(B.rec)]")
+        s = await pg.evaluate("[snapBattle(), JSON.stringify(B.rec), JSON.stringify(B.sc), !!recOfPotg(), JSON.stringify(RUN.battle.rec), NOFX(B.rec), ['seq', 'last', 'pk', 'potg'].every(k => B.sc[k] != null)]")
         check(s[0] and s[3] and s[1] == s[4], 'the recording is saved with the fight, whole (snapBattle empties no part of it)', {'saved': s[0], 'has': s[3]})
         check(s[5], 'the fight\'s recordings have no key named fx', None)
+        check(s[6], 'the score carries its play-of-the-game keys (seq, last, pk, potg) into the save', None)
         pg3 = await ctx.new_page(); pg3.on('pageerror', lambda e: errs.append(str(e)))
         await pg3.goto(GAME_URL); await pg3.wait_for_selector('#bResume'); await pg3.click('#bResume')
         await pg3.wait_for_function("UI.view === 'fight' && !!B && B.phase === 'player' && B.turn === 2")
-        s3 = await pg3.evaluate("[JSON.stringify(B.rec), JSON.stringify(B.sc.potg), !!recOfPotg()]")
-        check(s3[0] == s[1] and s3[1] == s[2] and s3[2], 'a fresh page resumes the fight with the same recording and play of the game', {'potg': [s[2], s3[1]]})
+        s3 = await pg3.evaluate("[JSON.stringify(B.rec), JSON.stringify(B.sc), !!recOfPotg()]")
+        check(s3[0] == s[1] and s3[1] == s[2] and s3[2], 'a fresh page resumes the fight with the same recordings and the same score, every play-of-the-game key with it', {'sc': [s[2][:300], s3[1][:300]]})
         await pg3.close()
 
         # a long combo: one card, 40 hits on each of three enemies, stays under the cap and keeps its play and last events
@@ -77,11 +78,16 @@ async def main():
         check(r['n'] > r['cap']['ev'] and r['g'] and r['size'] and r['size'] <= r['cap']['bytes'] and r['len'] <= r['cap']['ev'] and r['cut'] > 0,
               f"a long combo ({r['n']} events) is recorded under the cap ({r['len']} events, {r['size']} bytes of {r['cap']['bytes']})", r)
         check(bool(r['first']) and r['first'].get('card') == 't_combo' and r['last'] == r['lastFx'], "the trimmed recording keeps the card's play event and its last event", r)
-        # only what can still be the play of the game is kept: ten more cards leave at most five recordings
-        r = await pg.evaluate("""(() => { for (let i = 0; i < 10; i++) { B.hand = [mkCard(i % 2 ? 'check' : 'hold')]; B.energy = 9; playCard(0, 0); }
-          const keep = [B.sc.potg, B.sc.last, B.sc.fgBy, B.sc.curlBy, B.sc.rdBest && B.sc.rdBest.by].filter(Boolean).map(x => String(x.seq));
-          return { keys: Object.keys(B.rec), keep, potg: !!recOfPotg(), last: !!B.rec[B.sc.last.seq] }; })()""")
-        check(len(r['keys']) <= 5 and all(k in r['keep'] for k in r['keys']) and r['potg'] and r['last'], 'only the recordings that can still be the play of the game are kept (the play of the game, the last card)', r)
+        # only what can still be the play of the game is kept: after ten small cards in hockey (no field goal, stone or
+        # round to credit later), exactly two recordings: the combo's (the play of the game) and the last card's
+        r = await pg.evaluate("""(() => { const top = String(B.sc.seq); let last = null; for (let i = 0; i < 10; i++) { B.hand = [mkCard(i % 2 ? 'check' : 'hold')]; B.energy = 9; playCard(0, 0); last = String(B.sc.seq); }
+          return { keys: Object.keys(B.rec).sort(), want: [top, last].sort(), potg: String(B.sc.potg.seq) === top }; })()""")
+        check(r['keys'] == r['want'] and r['potg'], 'only the recordings that can still be the play of the game are kept: the play of the game and the last card', r)
+        # outside LAB nothing is left open after a card, even one whose toll ends the fight
+        r = await pg.evaluate("""(() => { B.hand = [mkCard('check')]; B.energy = 9; playCard(0, 0); const a = REC === null;
+          if (!CARDS.t_toll) K('t_toll', 'Test Toll', 'any', 'atk', 0, 's', 'one', [['d', 1]], { toll: 999 });
+          const hp = RUN.hp; B.hand = [mkCard('t_toll')]; playCard(0, 0); const b = REC === null, over = B.over; RUN.hp = hp; return [LAB, a, b, over]; })()""")
+        check(r[:3] == [False, True, True] and r[3] == 'lose', 'outside LAB no recording is left open after a card, nor after a card whose toll ends the fight', r)
         # a play event that isn't first (a foul's banner and score come before it) survives trimming, even to four events
         r = await pg.evaluate("""(() => { if (!CARDS.t_foul) K('t_foul', 'Test Foul', 'any', 'atk', 0, 's', 'all', [['d', 1, 20, 'all']], { foul: 1 });
           T('hockey', ['skelss', 'lb'], { hp: 500, stun: 1 }); B.P.st.str = 3; B.hand = [mkCard('t_foul')]; const cap = REC_CAP.ev; REC_CAP.ev = 4;

@@ -3,7 +3,9 @@
    events the card makes (fx() copies them while REC is open) and, when the card is done (recEnd), the field after it.
    The recording is kept in B.rec, by the card's seq (B.sc.seq, sportCardStart), only while that card is the play of
    the game or may still be credited with one later (a field goal, a stone, a boxing round, or a moment after the last
-   card: B.sc.fgBy, curlBy, rdBest, last); every other recording is dropped. finishFight copies the play of the game's
+   card: B.sc.fgBy, curlBy, rdBest, last), so in practice at most three (the play of the game's, the last card's and
+   one sport's source); every other recording is dropped. A moment no card made (a stone swept in) gets a recording of
+   its own, with no card and no events (recMoment). finishFight copies the play of the game's
    into RUN.panel.replay, so it outlasts a reload, and ui/fight/replay-view.js plays it back. B.rec is plain JSON, for
    mid-fight saves, and its events sit under `ev`, never under a key named fx (snapBattle empties every fx key). Each
    recording is held under REC_CAP: minor events (pop-up numbers, status pops, speech) go first, then hits, then
@@ -41,6 +43,14 @@ function recPrune() {
   if (!B || !B.rec || !B.sc) return;
   const S = B.sc, keep = [S.potg, S.last, S.fgBy, S.curlBy, S.rdBest && S.rdBest.by].filter(Boolean).map(x => String(x.seq));
   for (const k of Object.keys(B.rec)) if (!keep.includes(k)) delete B.rec[k];
+}
+// a moment no card made (POTG_NONE, engine/sports.js): the field as it is, no card and no events; the replay shows its score
+function recMoment(seq, k, n) {
+  if (LAB || !B || !B.sc) return;
+  const S = recState();
+  if (k === 'stone') { S.sc.us -= n; S.sc.stones--; } // (taken as it is scored: the field just before, as a card's is)
+  B.rec = B.rec || {}; B.rec[seq] = { seq, pre: S, post: JSON.parse(JSON.stringify(S)), ev: [], cut: 0 };
+  recPrune();
 }
 const recOfPotg = () => (B && B.sc && B.sc.potg && B.rec && B.rec[B.sc.potg.seq]) || null;
 // hold a recording under REC_CAP, dropping the least of it first; `cut` counts what was dropped

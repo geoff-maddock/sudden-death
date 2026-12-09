@@ -188,7 +188,7 @@ function sportTurnEnd() {
   if (B.turn === 1 && B.sc.us < B.sc.them) B.sc.trailedT1 = 1;
   // basketball: a turn with no basket is a shot-clock violation
   if (B.sport === 'basketball' && B.cardsThisTurn > 0 && !B.sc.basket && alive().length) { scoreThem(2); fx({ k: 'banner', t: 'Shot clock violation', sub: 'No basket this turn: 2 points to them', small: 1 }); log('Shot clock violation: 2 points to them.', 'bad'); }
-  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone', B.sc.curlBy); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
+  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone', B.sc.curlBy || POTG_NONE); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
   if (B.sport === 'football' && B.yards >= 60) {
     scoreUs(3, 'field goal', B.sc.fgBy); B.yards = 20; B.sc.fgBy = null;
     fx({ k: 'banner', t: 'Field goal', sub: '5 damage to every enemy', small: 1 }); log('Field goal: 5 damage to every enemy.', 'good');
@@ -218,7 +218,7 @@ function sportFinal() {
   if (scored()) win = S.us > S.them;
   if (B.sport === 'hockey' && S.them === 0 && S.goals > 0) addHL('shutout');
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
-  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
+  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - Math.max(1, strokes)); /* (free strokes can't make a hole better than one stroke) */ if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
   if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
@@ -291,20 +291,24 @@ function potgTxt(what, n) {
     case 'run': return n >= 4 ? 'a grand slam' : n > 1 ? `${n} runs home` : 'a run home';
     case 'basket': return n >= 3 ? 'a three from downtown' : 'a basket';
     case 'hit': return `a ${n}-damage hit`;
-    case 'round': return `a round won by ${n}`;
-    case 'hole': return n >= 3 ? `${n} under par` : n === 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a par';
+    case 'round': return n >= 15 ? 'a round won, and they’re rocked' : n >= 8 ? 'a round won clearly' : 'a close round won'; // (by the round's margin: 15+ rocks them)
+    case 'hole': return n >= 3 ? `${n} under par` : n === 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a hole at par';
   }
   return POTG_TXT[what] || what;
 }
+// a moment no card made (a stone swept in with no Block card this turn): credited to no card, with its own recording
+const POTG_NONE = { none: 1 };
 // what: the kind of moment; n: how big (runs, points, damage, a round's margin, strokes under par for a hole);
 // by: who made it (playSrc), when the moment comes after the card (a field goal, a stone, a round), else the card in play
 // or the last one played; least: a weight it is at least (a scoring card that also hit hard)
 function potg(what, n, by, least) {
   if (!B || !B.sc || !what) return;
   by = by || B.sc.last; if (!by) return;
+  if (by.none) by = { id: null, up: 0, uid: null, who: null, tgt: null, tn: null, turn: B.turn, seq: 'm' + B.turn, none: 1 };
   const v = Math.max(least || 0, (POTG_W[what] || 1) * (what === 'hole' ? n + 1 : n));
   // this card's own best moment, for a hard hit by the same card to keep its name
   if (by.seq && (!B.sc.pk || B.sc.pk.seq !== by.seq || B.sc.pk.v < v)) B.sc.pk = { seq: by.seq, k: what, n, v };
   if (B.sc.potg && B.sc.potg.v >= v) return;
-  B.sc.potg = { v, k: what, n, card: cardDef(by).n, what: potgTxt(what, n), sport: B.sport, id: by.id, up: by.up, uid: by.uid, who: by.who, tgt: by.tgt, tn: by.tn, turn: by.turn, seq: by.seq };
+  B.sc.potg = { v, k: what, n, card: by.id ? cardDef(by).n : null, what: potgTxt(what, n) + (by.none && what === 'stone' ? ', swept in' : ''), sport: B.sport, id: by.id, up: by.up, uid: by.uid, who: by.who, tgt: by.tgt, tn: by.tn, turn: by.turn, seq: by.seq };
+  if (by.none) recMoment(by.seq, what, n);
 }

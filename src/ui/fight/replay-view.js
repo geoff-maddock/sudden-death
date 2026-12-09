@@ -16,7 +16,7 @@ const RP_LEN = { baseball: 4, football: 4, golf: 3.8, soccer: 3.8 }, RP_AFTER = 
 const RP_LATE = {
   'field goal': g => ({ t: 'Field goal', ev: [{ k: 'score', side: 0, n: g.n, what: 'field goal' }], set: S => { S.sc.us += g.n; S.yards = 20; } }),
   stone: g => ({ t: 'In the house', ev: [{ k: 'score', side: 0, n: g.n, what: 'stone' }], set: S => { S.sc.us += g.n; S.sc.stones++; } }),
-  round: g => ({ t: 'Round won', sub: `By ${g.n}`, ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
+  round: g => ({ t: 'Round won', sub: g.n >= 15 ? 'They’re rocked' : '', ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
   hole: g => ({ t: g.what.replace(/^an? /, '').replace(/^./, m => m.toUpperCase()), sub: 'The hole is yours', ev: [{ k: 'drive' }], set: () => {} }),
 };
 // (not yet in the Realm's card matches: phase 4 brings it there, with its checks)
@@ -67,7 +67,8 @@ function rpCaption(on) {
   const stage = $('cv') && $('cv').parentElement; if (!stage) return;
   if (!el) { el = document.createElement('div'); el.id = 'rpcap'; el.className = 'rpcap'; el.setAttribute('role', 'status'); stage.appendChild(el); }
   const g = RPLAY.g, who = g.who && g.who !== 'line' ? memberName(g.who) + '’s ' : '';
-  el.innerHTML = `<small>Play of the game</small><b>${esc(who + g.card)}</b><span>${esc(g.what)}</span><em><i class="key">Click, Space or Esc to skip</i><i class="tap">Tap to skip</i></em>`;
+  // (a moment no card made, a stone swept in, is named on its own)
+  el.innerHTML = `<small>Play of the game</small>${g.card ? `<b>${esc(who + g.card)}</b><span>${esc(g.what)}</span>` : `<b>${esc(g.what.replace(/^./, m => m.toUpperCase()))}</b>`}<em><i class="key">Click, Space or Esc to skip</i><i class="tap">Tap to skip</i></em>`;
   el.hidden = false;
 }
 // one frame: advance the replay's own clock, then draw its state through the fight's drawing
@@ -76,7 +77,7 @@ function drawReplay(c, dt) {
   if (!rpLive(R)) { rpFinish(true); return; }
   const k = A.t - R.t0;
   if (R.step === 0 && k >= RP_PRE) { R.step = 1; R.b = rpState(R.rec.post); R.b.fx = JSON.parse(JSON.stringify(R.rec.ev)); } // (the field jumps to after the card as its events play, as in the fight)
-  if (R.step === 1 && R.late && k >= R.len - RP_AFTER - .2) { R.step = 2; R.late.set(R.b); R.b.fx.push({ k: 'banner', t: R.late.t, sub: R.late.sub || R.g.what, small: 1 }, ...R.late.ev); }
+  if (R.step === 1 && R.late && k >= R.len - RP_AFTER - .2) { R.step = 2; R.late.set(R.b); R.b.fx.push({ k: 'banner', t: R.late.t, sub: R.late.sub == null ? R.g.what : R.late.sub || undefined, small: 1 }, ...R.late.ev); }
   if (k >= R.len) { rpFinish(); return; }
   const live = B, ui = { preview: UI.preview, sel: UI.sel, why: UI.why, hit: UI.hit, kbTarget: UI.kbTarget, hover: UI.hover };
   B = R.b; UI.preview = null; UI.sel = -1; UI.why = null; UI.kbTarget = null; UI.hover = null;
@@ -85,8 +86,8 @@ function drawReplay(c, dt) {
 }
 // the card over your player before the play, and the replay's tag in the corner
 function rpOverlay(c, k) {
-  const R = RPLAY, card = R.rec.pre.card, i = Math.max(0, RUN.party.findIndex(p => p.kind === card.who)), pos = PARTY_POS[i] || PARTY_POS[0];
-  if (k < RP_PRE + .35) {
+  const R = RPLAY, card = R.rec.pre.card || null, i = !card ? 0 : Math.max(0, RUN.party.findIndex(p => p.kind === card.who)), pos = PARTY_POS[i] || PARTY_POS[0];
+  if (card && k < RP_PRE + .35) {
     const up = Math.min(1, k / .3), go = Math.max(0, (k - RP_PRE) / .35), d = cardDef(card);
     const x = pos.x + go * 260, y = pos.y - 170 - (1 - up) * 30 - go * 40, w = 190, h = 46;
     c.save(); c.globalAlpha = Math.min(up, 1 - go);
