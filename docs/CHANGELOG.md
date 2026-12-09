@@ -2,6 +2,11 @@
 
 Milestones from development, newest first. The game was built in claude.ai and published as an artifact after each step; this is the record of what landed when.
 
+## Boxing's knockout (issue #133)
+- **A knockout counts.** The final whistle used to score the last round in the middle of the knockout card, before its points were added, so a first-turn knockout finished 0–0 and lost the boxing game. Now a card that drops the last of them adds its points to the round, takes that round whatever the margin, and wins the game outright, even when you are behind on rounds. A fight that ends any other way (the last of them runs, poison on their turn, a trophy, your pet) goes to the judges' cards as before. The Knockout highlight needs a real knockout too.
+- **The words:** the knockout card is the play of the game ("a knockout", with its own Knockout banner in the replay), the season log says KO, and the reward panel says "Knockout in round N", "Won on the cards", or, after a points loss, "game lost on the cards". How to play's boxing rule says so (`test/boxing_ko.py`).
+- **Balance** (bot, 3 × 200 runs a side): boxing's sports-win rate went from 82% to 97% of won fights; every other sport, the run win rate (18.8% and 19.7%) and the overall sports-win rate (54.6% and 54.8%) are unchanged within noise, and fans from sports wins went from 246 to 252 a run. Seeded fights in every other sport are identical.
+
 ## Instant replay (issue #126)
 - **Every sport has a play of the game.** Field goals and curling stones (scored at the end of your turn) can be the play of the game now, credited to the card that got the ball in range or gave the most Block (a stone with no Block card that turn is "a stone in the house, swept in", credited to no card). A boxing round you win counts ("a close round won", "a round won clearly", or "a round won, and they're rocked", credited to its best punch), and so does a golf hole at or under par (a birdie, or an eagle for two or more under par, as the Eagle highlight counts it). A card that scores and hits hard keeps its score's name ("a goal", not "a 21-damage hit").
 - **The play of the game keeps more:** the card's id and upgrade, the player, the target and the turn, as well as the name. A check (`test/potg.py`) plays each sport's best moment and asserts it becomes the play of the game.

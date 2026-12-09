@@ -19,6 +19,7 @@ const RP_LATE = {
   'field goal': g => ({ t: 'Field goal', ev: [{ k: 'score', side: 0, n: g.n, what: 'field goal' }], set: S => { S.sc.us += g.n; S.yards = 20; } }),
   stone: g => ({ t: 'In the house', ev: [{ k: 'score', side: 0, n: g.n, what: 'stone' }], set: S => { S.sc.us += g.n; S.sc.stones++; } }),
   round: g => ({ t: 'Round won', sub: g.n >= 15 ? 'They’re rocked' : '', ev: [{ k: 'bell', win: true }], set: S => { S.sc.rounds[0]++; } }),
+  ko: g => ({ t: 'Knockout', sub: '', ev: [{ k: 'bell', win: true }], set: () => {} }), // (the round was already counted mid-card: the field after the card has it)
   hole: g => ({ t: g.what.replace(/^an? /, '').replace(/^./, m => m.toUpperCase()), sub: 'The hole is yours', ev: [{ k: 'drive' }], set: () => {} }),
 };
 const replayOn = P => !LAB && SET.replay !== false && !!(P && P.replay && P.potg && P.replay.seq === P.potg.seq && P.replay.pre && P.replay.post);
