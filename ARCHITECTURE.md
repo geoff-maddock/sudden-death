@@ -58,6 +58,7 @@ Several files still open with their old part name in a comment (`/* p5: ... */`)
 | `render/vfx.js` | The visual effects layer (`spawnVfx`, `drawVfx`). |
 | `ui/fight/field.js` | Sport visuals on the field, the crowd, the momentum bar, the damage breakdown. |
 | `ui/fight/sky-view.js` | Drawing the sky: skylights, moon and star icons, the map's sky panel. |
+| `ui/fight/replay-view.js` | The replay of the play of the game (issue #126). `finishFight` saves the reward panel with its recording and, when `replayOn` (`SET.replay` not false, never in LAB), calls `playReplay` before `openReward` shows the panel; the panel waits (`RUN.panel.rpWait`), so `resumeRun` plays it again after a reload. The frame loop (`app/boot.js`) calls `drawReplay` while `RPLAY` is set: it swaps a B-shaped state built from the recording (`rpState`, before then after the card) in for one frame, feeds the card's events to `consumeFx` and draws with `drawFight`, then puts the live B and the UI fields back. A moment scored after its card is shown from the record (`RP_LATE`). The caption is a page element over the stage; a click, Space or Esc skips (`rpKey`, `rpClick`, capturing, so Esc doesn't pause). |
 | `ui/screens/title.js` | Switching screens and views, and the title screen. |
 | `ui/screens/draft.js` | The draft. |
 | `ui/screens/flow.js` | Run flow: resume, entering a node, beginning and finishing a fight, the next act. |

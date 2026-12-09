@@ -4,7 +4,8 @@ function resumeRun(r) {
   RUN.path = RUN.path || [];
   if (RUN.battle) restoreBattle(RUN.battle);
   else if (RUN.pending) beginFight(RUN.pending);
-  else if (RUN.panel) renderPanel();
+  else if (RUN.panel && RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward);
+  else if (RUN.panel) { delete RUN.panel.rpWait; renderPanel(); }
   else { showView('map'); renderMap(); }
 }
 function enterNode(k) {
@@ -38,8 +39,11 @@ function finishFight() {
   const rw = combatRewards();
   RUN.pending = null;
   RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, replay: recOfPotg(), goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
+  // the replay of the play of the game first, if it's on (ui/fight/replay-view.js); the panel waits for it, saved, so a reload plays it again
+  if (replayOn(RUN.panel)) { RUN.panel.rpWait = 1; saveRun(); playReplay(RUN.panel, openReward); return; }
   saveRun(); renderPanel(); sfx.crowd(1);
 }
+function openReward() { if (RUN && RUN.panel) delete RUN.panel.rpWait; saveRun(); renderPanel(); sfx.crowd(1); }
 function backToMap() { RUN.panel = null; saveRun(); showView('map'); renderMap(); }
 function advanceAct() {
   RUN.act++;

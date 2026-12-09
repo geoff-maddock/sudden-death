@@ -81,6 +81,7 @@ src/render/boss-art.js
 src/render/vfx.js
 src/ui/fight/field.js
 src/ui/fight/sky-view.js
+src/ui/fight/replay-view.js
 
 # screens, and boot (boot() runs here, before the files below load)
 src/ui/screens/title.js

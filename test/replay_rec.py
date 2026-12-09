@@ -82,6 +82,18 @@ async def main():
           const keep = [B.sc.potg, B.sc.last, B.sc.fgBy, B.sc.curlBy, B.sc.rdBest && B.sc.rdBest.by].filter(Boolean).map(x => String(x.seq));
           return { keys: Object.keys(B.rec), keep, potg: !!recOfPotg(), last: !!B.rec[B.sc.last.seq] }; })()""")
         check(len(r['keys']) <= 5 and all(k in r['keep'] for k in r['keys']) and r['potg'] and r['last'], 'only the recordings that can still be the play of the game are kept (the play of the game, the last card)', r)
+        # a play event that isn't first (a foul's banner and score come before it) survives trimming, even to four events
+        r = await pg.evaluate("""(() => { if (!CARDS.t_foul) K('t_foul', 'Test Foul', 'any', 'atk', 0, 's', 'all', [['d', 1, 20, 'all']], { foul: 1 });
+          T('hockey', ['skelss', 'lb'], { hp: 500, stun: 1 }); B.P.st.str = 3; B.hand = [mkCard('t_foul')]; const cap = REC_CAP.ev; REC_CAP.ev = 4;
+          try { playCard(0, 0); } finally { REC_CAP.ev = cap; }
+          const rc = B.rec[B.sc.last.seq]; return { ev: rc.ev.map(e => e.k), cut: rc.cut }; })()""")
+        check(len(r['ev']) <= 4 and 'play' in r['ev'] and r['ev'][0] != 'play' and r['cut'] > 0, "a play event that isn't the first event survives trimming", r)
+        # the field as the replay draws it: each enemy's team, number, perk, intent and boss phase, as they are in the fight
+        r = await pg.evaluate("""(() => { beginFight({ ids: ['skelss', 'lb'], type: 'elite', sport: 'hockey' }); A.banner = null; B.energy = 9; B.enemies[1].sp = B.enemies[1].sp || Object.keys(SPORT_PERKS)[0];
+          const live = B.enemies.map(e => ({ uid: e.uid, team: e.team || null, num: e.num || 0, sp: e.sp || null, intent: e.intent || null, phase: e.phase || 0 }));
+          B.hand = [mkCard('check')]; playCard(0, 0); const pre = B.rec[B.sc.last.seq].pre.enemies.map(e => ({ uid: e.uid, team: e.team, num: e.num, sp: e.sp, intent: e.intent, phase: e.phase }));
+          return { live, pre }; })()""")
+        check(r['pre'] == r['live'] and any(e['team'] for e in r['pre']) and any(e['sp'] for e in r['pre']), "the recording keeps what the scene draws of each enemy (team, number, perk, intent, phase)", r)
         check(not errs and not await pg.evaluate('window.__sdErrs'), 'no page errors', errs[:5])
         await ctx.close()
 

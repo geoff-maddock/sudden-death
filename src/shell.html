@@ -167,6 +167,14 @@ kbd{font-family:var(--hud);font-size:17px;background:var(--stone2);border:1px so
 .card .fits svg{width:13px;height:13px}
 .potg{display:flex;gap:14px;align-items:center;background:linear-gradient(90deg,rgba(255,209,102,.16),transparent);border-left:4px solid #ffd166;border-radius:6px;padding:10px 14px;margin:8px 0;animation:lootin .5s ease both}
 .potg>svg{width:34px;height:34px;flex:none}
+#v-fight.replaying .dock{visibility:hidden}
+.rpcap{position:absolute;left:0;right:0;bottom:0;padding:8px 16px 10px;background:linear-gradient(0deg,rgba(14,9,7,.92),rgba(14,9,7,.7) 70%,transparent);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;pointer-events:none}
+.rpcap small{flex-basis:100%;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
+.rpcap b{font-family:var(--display);font-size:clamp(18px,3vw,26px);color:#efe4cc}
+.rpcap span{color:#e9dcc0;font-size:clamp(14px,2vw,18px)}
+.rpcap em{margin-left:auto;font-style:normal;font-size:13px;color:#b8a68c}
+.rpcap em i{font-style:normal}.rpcap em .tap{display:none}
+@media (max-width:600px){.rpcap{padding:3px 8px 4px;gap:0 8px}.rpcap small{flex-basis:auto;font-size:11px}.rpcap b{font-size:15px}.rpcap span{font-size:13px}.rpcap em{font-size:11px}.rpcap em .key{display:none}.rpcap em .tap{display:inline}}
 .potg small{display:block;font-family:var(--hud);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:#ffd166}
 .potg b{display:block;font-family:var(--display);font-size:22px}
 .potg span{color:var(--dim)}
