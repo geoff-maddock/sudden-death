@@ -1,12 +1,13 @@
 name: CI
 # Pull requests only (a merge to main was already checked as its pull request), and not drafts: mark a PR ready for
 # review when you want it checked. Docs-only changes don't run it. A new push to a PR cancels that PR's run in progress.
-# The quick checks run on 4 shards side by side (issue #94): test/shard.py splits CHECKS by each check's time in CI
-# (test/ci-times.txt), so each shard has about the same work, and each shard runs its part on its runner's cores. About
-# 7 minutes a run, against 25 for one job. It uses about twice the runner minutes of one job (each job is counted by the
-# minute, rounded up), which costs nothing while the repo is public. IF THE REPO GOES PRIVATE, go back to one job (set
-# SHARDS to 1 and the matrix to [0]) to stay inside the free allowance. The build, the stale-file checks and the bot
-# sanity run once, in their own job alongside. Run it by hand from the Actions tab (workflow_dispatch) to check main.
+# The quick checks run on 5 shards side by side (issues #94 and #131): test/shard.py splits CHECKS by each check's time
+# in CI (test/ci-times.txt), so each shard has about the same work, and each shard runs its part on its runner's cores.
+# About 9 minutes a run (each shard's checks about 8, plus a minute to set up), against about 40 for one job. It uses
+# about 1.2 times the runner minutes of one job (5 jobs of about 9 minutes, each counted by the minute, rounded up),
+# which costs nothing while the repo is public. IF THE REPO GOES PRIVATE, go back to one job (set SHARDS to 1 and the
+# matrix to [0]) to stay inside the free allowance. The build, the stale-file checks and the bot sanity run once, in
+# their own job alongside. Run it by hand from the Actions tab (workflow_dispatch) to check main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -54,7 +55,7 @@ jobs:
         run: python test/lab.py 30 | tee lab.txt && grep -q "run errors 0" lab.txt && grep -q "stalls 0" lab.txt
 
   checks:
-    name: Quick checks (shard ${{ matrix.shard }} of 4)
+    name: Quick checks (shard ${{ matrix.shard }} of 5)
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     # a stuck run stops here rather than burning minutes until GitHub's six-hour limit
@@ -63,9 +64,9 @@ jobs:
       # every shard runs to the end, so one run shows every failure
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4]
     env:
-      SHARDS: 4
+      SHARDS: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

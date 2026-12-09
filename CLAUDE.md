@@ -81,7 +81,7 @@ Tests need Python Playwright with Chromium (see `requirements-dev.txt`). Screens
 - **Explain numbers.** New damage modifiers inside `atkDmg` use its `add()`/`mul()` helpers so the on-screen breakdown includes them.
 - **Trophies are declarative.** Add behaviour to `TROPHY_FX` (`core/hooks.js`) via `on:` events and `mod:` sums, not `hasRelic()` checks in the engine. If a moment is missing, add one `fire('event')` call.
 - **Engine never touches the DOM.** It emits `fx({k: …})` events, and the scene drains them in `consumeFx()`. `LAB` mode (bots) disables sound, saves, tips, music and achievements.
-- **CI splits the quick checks across 4 shards** (issue #94), balanced by `test/ci-times.txt` through `test/shard.py`. A new check needs no time there (it counts as the median); refresh the file from a CI run's log when the suite changes a lot (`gh run view <id> --log | python3 test/shard.py --from-log > test/ci-times.txt`). The split costs about twice the runner minutes, free while the repo is public: if it goes private, go back to one job (the header of `.github/workflows/ci.yml` says how).
+- **CI splits the quick checks across 5 shards** (issues #94 and #131), balanced by `test/ci-times.txt` through `test/shard.py`, about 9 minutes a shard. A new check needs no time there (it counts as the median); refresh the file from two recent CI runs' logs when the suite changes a lot (`(gh run view <id> --log; gh run view <id2> --log) | python3 test/shard.py --from-log > test/ci-times.txt`), and check the split with `python3 test/shard.py K 5 <the CI check list>`. The split costs about 1.2 times the runner minutes of one job, free while the repo is public: if it goes private, go back to one job (the header of `.github/workflows/ci.yml` says how).
 - **Every new system gets a test** in `test/` and a line in `test/all.sh`. Every check in the quick suite asserts: it prints `ok` or `FAIL` for each thing it looks at and exits non-zero on a failure (a `check(ok, what, detail)` helper and `sys.exit(1 if FAILS else 0)`). A new check does the same: everything it claims is asserted. Numbers printed beside the asserts (a sample's profile, the values a check compared) are context, and a value it can't assert honestly (a timing, how a frame looks) is printed or screenshotted, and its header says so.
 - **Balance changes get measured.** Use 100+ bot runs per side and report before/after. Bot win rates are relative: a careful human wins far more. When adding rewards, make sure `test/lab.js` spends them like a player would, or the numbers will lie (this happened once).
 - **Publishing as a claude.ai artifact:** declare the `db` and `user` capabilities, with the rules in `ui/screens/daily-board.js`'s header, or the daily's shared board stays off (each build is its own artifact with its own board).
@@ -118,7 +118,10 @@ Routing: a balanced route that reads elite traits beats taking every elite, whic
 ## Open ideas, not yet built
 
 - **Online accounts:** use the claude.ai artifact runtime's `user` and `db` capabilities to sync a signed-in player's records, careers and achievements privately across devices, falling back to local profiles everywhere else.
-- **Instant replay** of the best play at the end of a fight.
 - **Simulated league standings** next to your season record.
-- **Rival continuity** across acts (they remember your last game).
-- **Folding momentum and the sky into the sports layer** to reduce the number of separate meta-systems.
+
+Filed as issues, to be built from there:
+
+- **Instant replay** of the best play at the end of a fight: #126.
+- **Rival continuity** across acts (they remember your last game): #127.
+- **Folding momentum and the sky into the sports layer** to reduce the number of separate meta-systems: #128.

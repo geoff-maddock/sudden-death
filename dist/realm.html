@@ -4509,7 +4509,7 @@ function fate() {
   const f = ri(1, 9);
   switch (f) {
     case 1: { const g = gainGold(80); return { text: `The Sun: +${g} gold.` }; }
-    case 2: return { text: 'The Star: choose a rare card.', then: { cards: [0, 1, 2].map(() => ({ id: pick(cardPool('r')).id, up: false })) } };
+    case 2: return { text: 'The Star: choose a rare card.', then: { cards: shuffle(cardPool('r')).slice(0, 3).map(c => ({ id: c.id, up: false })) } }; // three different, or as many as there are
     case 3: { const rid = randomRelic(); if (rid) return { text: 'The Key: a trophy.', then: { relic: rid } };
       const g = gainGold(80); return { text: `The Key: no trophy left to give, so +${g} gold.` }; } // (every trophy held)
     case 4: { RUN.maxhp += 8; RUN.hp += 8; return { text: 'The Throne: +8 max HP.' }; }
@@ -9831,10 +9831,10 @@ function wEngineFacts(W, r, sport) {
   if (!W || !WG || /^u(nadir|legend|guard|nbox)/.test(String(W.kind)) || String(WG.map).startsWith('u:')) return null;
   const ref = W.ref || {}, home = typeof W_GRDS !== 'undefined' ? W_GRDS.find(g => g.sport === sport) : null;
   // the ground: a fixture's own; a cup game's sport's ground, wherever it was started (every cup is at its ground);
-  // or the sport's ground when played in its town or on its own walk-in map (not a story game). Anything else,
-  // the realm daily included, counts where it is played.
+  // or the sport's ground when played in its town or on its own walk-in map (not a story game, nor the realm daily,
+  // which is never a game at a ground: issue #131). Anything else, the realm daily included, counts where it is played.
   const cup = !!W.cup || /cup$/.test(String(W.kind));
-  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && (cup || WG.map === home.city || WG.map === home.id) ? home.id : null, G = gid && wGrd(gid);
+  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && W.kind !== 'rdaily' && (cup || WG.map === home.city || WG.map === home.id) ? home.id : null, G = gid && wGrd(gid);
   const club = W.club && W.club !== 'local' ? W.club : ref.club || null;
   return { region: G ? W_GRD_REG[G.city] : wRegionHere(), sport, night: wDarkness() >= .3, us: +W.us || 0, them: +W.them || 0, won: r === 'win',
     // ids: who played, when the engine says (W.played: the bench that never came on doesn't count); else its squad
@@ -63004,9 +63004,25 @@ function wAdvNeedMet(need) {
   if (need.tide && (typeof wTide !== 'function' || wTide() !== need.tide)) return false;
   return true;
 }
+/* the speaker's own answer on a live story step's word (issue #131): the Ballpark keeper's DIAMOND is the Diamond
+   Cup, Ma Gristle's BOUT her exhibition bout. While the step is live the word starts the story, so its card offers
+   their answer too (wAdvOwnRow, w66); with no step live the word is theirs as before. The answer comes from their
+   whole talk chain with the adventures quiet (wAdvQuiet), so it is what asking the word would say and do without the
+   step: its text and act after every wrap, its gates, once, give and take, and the journal hearing it. Kept in
+   W_ADV_ASIDE for the card the step's act opens next; null when the speaker has no topic of their own there */
+let wAdvQuiet = false, W_ADV_ASIDE = null;
+function wAdvOwnTopic(who, kw) { const ch = DB.chars[who]; return ch && kw ? wFindTopic(ch, kw) : null; }
+function wAdvOwnSay(who, kw) {
+  if (!wAdvOwnTopic(who, kw)) return null;
+  wAdvQuiet = true;
+  try { const r = wSay(who, kw); return r && r.key && r.text != null ? { text: r.text, act: r.act || null, key: r.key } : null; }
+  finally { wAdvQuiet = false; }
+}
+// a count in a step's line, in words ("three innings")
+const wAdvNum = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
 /* returns { text, act?, key } when an adventure answers, or null to let the character answer as usual */
 function wAdvTalk(id, kw) {
-  if (!WG || !kw) return null;
+  if (!WG || !kw || wAdvQuiet) return null;
   const S = wAdvAll();
   for (const D of W_ADV) {
     const A = S.a[D.id] || null;
@@ -63027,8 +63043,11 @@ function wAdvTalk(id, kw) {
     for (const L of wAdvLive(D.id, S)) {
       const s = L.step;
       if (s.k === 'visit' || s.who !== id || !wKwHit(s.kw, kw)) continue;
-      if (s.k === 'match') return { text: s.t || 'A game, then. Here is what it takes.', act: `adv:${D.id}:${L.si}`, key: s.kw };
-      if (s.k === 'choice') return { text: s.t || s.q || 'Think it over.', act: `adv:${D.id}:${L.si}`, key: s.kw };
+      if (s.k === 'match' || s.k === 'choice') {
+        const own = wAdvOwnSay(id, kw);
+        W_ADV_ASIDE = own ? Object.assign({ who: id, ref: `${D.id}:${L.si}` }, own) : null;
+        return { text: s.t || (s.k === 'match' ? 'A game, then. Here is what it takes.' : s.q || 'Think it over.'), act: `adv:${D.id}:${L.si}`, key: s.kw };
+      }
       if (!wAdvNeedMet(s.need)) return { text: s.tNo || 'Not yet.', key: s.kw };
       if (s.take && !wAdvHas(A, s.take)) return { text: s.tNo || 'Not yet.', key: s.kw };
       wAdvDone(D.id, L.si);
@@ -63173,6 +63192,9 @@ function wAdvChoose(id, si, i) {
    boards, and How to play (#wHelpAdventures). The model is in w65.
 
    The journal tab registers through W_JTABS / W_JTAB_FN (w19).
+   A step on a word that is also its speaker's own topic (the Ballpark keeper's DIAMOND, Ma Gristle's BOUT) shows their
+   own answer (as their talk chain gave it when asked, w65's W_ADV_ASIDE) under the story's on its card, with a button
+   for what it does (wAdvOwnRow, issue #131).
    Wraps: wRunAct (wW66RunAct: 'adv:<id>:<step>' opens the match or choice card, 'advrumour' tells a rumour), wRenderCamp
    (wW66RenderCamp: the Bag's Adventures section), wOpenBoard (wW66OpenBoard: a rumour on the board), renderHelp
    (wW66RenderHelp). */
@@ -63187,19 +63209,35 @@ function wAdvFoeText(step) {
   }
   return `${wCap(wBallName(step.club || 'local'))}, at ${W_ADV_CFG.engines[step.engine]} (tier ${step.tier || 1})`;
 }
+/* the speaker's own answer on the step's word, under the story's (issue #131): their line as they said it when asked
+   (W_ADV_ASIDE, w65), and a button for what it does when it does something. Taken once, by the card it was asked for */
+const W_ADV_OWN_GO = { dcup: 'Diamond Cup', bout: 'A single bout' };
+function wAdvOwnTake(id, si, step) {
+  const O = W_ADV_ASIDE; W_ADV_ASIDE = null;
+  return O && O.ref === `${id}:${si}` && O.who === step.who ? O : null;
+}
+function wAdvOwnRow(O) {
+  return O ? `<p class="hint" id="wAdvOwn"><b>Or, as usual:</b> ${esc(O.text)}${O.act ? ` <button class="ghost" id="wAdvOwnGo">${esc(W_ADV_OWN_GO[O.act] || wCap(O.key))}</button>` : ''}</p>` : '';
+}
+function wAdvOwnWire(O, close) {
+  const b = $('wAdvOwnGo'); if (!b || !O) return;
+  b.onclick = () => { close(); wRunAct(O.act, O.who); wDrain(); };
+}
 function wAdvMatchCard(id, si) {
   const D = wAdv(id), step = wAdvStep(id, si); if (!D || !step) return;
   let chose = false;
-  const unmet = wAdvUnmet(step);
+  const unmet = wAdvUnmet(step), own = wAdvOwnTake(id, si, step);
   const close = modal(`<header><h3>${esc(D.title)}</h3></header>
     ${step.t ? `<p>${esc(step.t)}</p>` : ''}
     <p><b>The game:</b> ${esc(wAdvFoeText(step))}.</p>
     <ul class="wadvcond">${wAdvCondText(step).map(c => `<li>${esc(c)}</li>`).join('')}</ul>
     ${step.pinnacle ? `<p class="wbad" id="wAdvWarn">${esc(W_ADV_TEXT.warn)}</p>` : ''}
     ${unmet.length ? `<p class="wbad" id="wAdvWhy">${unmet.map(esc).join(' ')}</p>` : ''}
-    <div class="row"><button class="btn" id="wAdvPlay"${unmet.length ? ' disabled' : ''}>Play</button><button class="ghost" id="wAdvNo">Not yet</button></div>`,
+    <div class="row"><button class="btn" id="wAdvPlay"${unmet.length ? ' disabled' : ''}>Play</button><button class="ghost" id="wAdvNo">Not yet</button></div>
+    ${wAdvOwnRow(own)}`,
     () => { if (!chose) wDrain(); });
   $('wAdvNo').onclick = () => close();
+  wAdvOwnWire(own, () => { chose = true; close(); });
   $('wAdvPlay').onclick = () => {
     chose = true; close();
     const why = wAdvStartMatch(id, si);
@@ -63208,12 +63246,15 @@ function wAdvMatchCard(id, si) {
 }
 function wAdvChoiceCard(id, si) {
   const D = wAdv(id), step = wAdvStep(id, si); if (!D || !step) return;
+  const own = wAdvOwnTake(id, si, step);
   const close = modal(`<header><h3>${esc(D.title)}</h3></header>
     <p>${esc(step.q || step.t || '')}</p>
     ${step.pinnacle ? `<p class="wbad" id="wAdvWarn">${esc(W_ADV_TEXT.warn)}</p>` : ''}
-    <div class="row wadvopts">${step.opts.map((o, i) => `<button class="btn" data-advopt="${i}">${esc(o)}</button>`).join('')}<button class="ghost" id="wAdvNo">Not yet</button></div>`,
+    <div class="row wadvopts">${step.opts.map((o, i) => `<button class="btn" data-advopt="${i}">${esc(o)}</button>`).join('')}<button class="ghost" id="wAdvNo">Not yet</button></div>
+    ${wAdvOwnRow(own)}`,
     () => wDrain());
   $('wAdvNo').onclick = () => close();
+  wAdvOwnWire(own, close);
   $('modalBox').querySelectorAll('[data-advopt]').forEach(b => b.onclick = () => { const i = +b.dataset.advopt; close(); wAdvChoose(id, si, i); wSave(); wDrain(); });
 }
 
@@ -63536,8 +63577,8 @@ W_ADV.push({
     t: 'The last page of the log. Five names, and where each swam for. Gale, for the Saltmere quay. Kestrel Ashby, for Cinderhold. Liss Varo, for the abbey at Rimewatch. Horne, for Mossgate. And Pip Tarrow. Dusty Rowe coached them; ask him about PIP. Ask each of the others about the MARIGOLD.' },
   chapters: [
     { t: 'Four who swam, one who didn\'t', sum: 'Find the crew: Bosun Gale in Saltmere, Kestrel Ashby in Cinderhold, Liss Varo in Rimewatch and Coach Horne in Mossgate (ask each about the MARIGOLD), and ask Dusty Rowe in Graftonbury about PIP.', pay: { gold: 80, fans: 20 }, any: true, steps: [
-      { k: 'talk', who: 'adv_gale', kw: 'marigold', t: 'Marrowbone sent you. Course he did. I will come back for one game with the old crew, if you show me you can play mine first. BASEBALL. Nine innings.', learn: 'Bosun Gale will come back if you beat him at BASEBALL.' },
-      { k: 'match', who: 'adv_gale', kw: 'baseball', after: 0, engine: 'ball', tier: 2, club: 'local', t: 'Gale whistles up a side from the quay. "Nine innings. Play ball."',
+      { k: 'talk', who: 'adv_gale', kw: 'marigold', t: 'Marrowbone sent you. Course he did. I will come back for one game with the old crew, if you show me you can play mine first. BASEBALL. ' + wCap(wAdvNum(W_BALL.innings)) + ' innings.', learn: 'Bosun Gale will come back if you beat him at BASEBALL.' },
+      { k: 'match', who: 'adv_gale', kw: 'baseball', after: 0, engine: 'ball', tier: 2, club: 'local', t: `Gale whistles up a side from the quay. "${wCap(wAdvNum(W_BALL.innings))} innings. Play ball."`,
         win: 'Gale laughs till the light shakes. "All right. One last game."', lose: 'Gale coils his rope. "Again, when your swing is better."' },
       { k: 'talk', who: 'adv_kestrel', kw: 'marigold', t: 'Marrowbone and his log. So the old crew are turning up again. Then so am I, I suppose. I will play the old crew\'s game if you go three BOUTS with my Sunday lot first.', learn: 'Kestrel Ashby will come back if you win a card of three BOUTS.' },
       { k: 'match', who: 'adv_kestrel', kw: 'bouts', after: 2, engine: 'ring', tier: 2, club: 'local', t: 'Kestrel tapes her hands. "Three bouts. Pick your order."',
@@ -63664,7 +63705,7 @@ W_ADV.push({
         learn: 'The club they\'re paying threw the game against you. Somebody is paying them to lose.' }] },
     { t: 'Three clues and a name', sum: 'Marco says to look in three places: the Graftonbury Ballpark (a MARKED ball), the Saltmere docks after dark, and Referee Dunmore, retired, in Rimewatch (his CALLS). Whoever the docks point to, ask them about the LEAGUE.', pay: { gold: 60 }, any: true, steps: [
       { k: 'talk', who: 'gk_ballpark', kw: 'marked', t: 'Marked balls, yes. Scuffed so they dip late. I kept one. Beat my side at baseball, and you can have it: ask for a DIAMOND game.', learn: 'The Graftonbury Ballpark keeper kept a marked ball. Beat the keeper\'s side at baseball for it (a DIAMOND game).' },
-      { k: 'match', who: 'gk_ballpark', kw: 'diamond', after: 0, engine: 'ball', tier: 2, club: 'local', give: { fx_ball: 1 }, t: 'Nine innings. The keeper is pitching.',
+      { k: 'match', who: 'gk_ballpark', kw: 'diamond', after: 0, engine: 'ball', tier: 2, club: 'local', give: { fx_ball: 1 }, t: `${wCap(wAdvNum(W_BALL.innings))} innings. The keeper is pitching.`,
         win: 'The keeper hands you a scuffed ball. "Stamped by the supplier. Look who pays the supplier."', lose: '"Not today. Come back."' },
       { k: 'visit', loc: 'saltmere', need: { night: true }, give: { fx_ledger: 1 }, tNo: 'The docks are busy by day. Whatever is hidden here, you would want to look after dark.',
         t: 'On the dock after dark, a crate in @fixclub colours. Under it, a torn ledger page: payments, a week before each loss. Signed O.V. A dockhand shrugs: "O.V.? The crates come from Graftonbury. Orla Vantage ships a lot of them. Ask her about the LEAGUE."', learn: 'A ledger page from the Saltmere docks: payments to the club they\'re paying, signed O.V. A dockhand says Orla Vantage, a backer in Graftonbury, ships a lot of crates.' },
@@ -63814,7 +63855,10 @@ renderHelp = function () {
    them?, t } } }. Nothing is stored in LAB.
    Matches start with kind 'rdaily' and ref the day's key; W_ON_END.rdaily writes the result.
 
-   Wraps: wRingGo (wW71RingGo: a card at the Ring is the attempt once its pairing is boxed), wMatchLost (wW71MatchLost:
+   For the notice boards the daily counts in the region where it is played, card game or engine, beats the day's club,
+   and is never a game at a ground (issue #131).
+   Wraps: wNoticeFacts (wW71NoticeFacts: a card-game daily's club), wRingGo (wW71RingGo: a card at the Ring is the
+   attempt once its pairing is boxed), wMatchLost (wW71MatchLost:
    a Hardcore loss, which ends the journey without the usual dispatch), wStart (wW71Start: the day's daily in the log),
    wOpenCamp and wRenderCamp (wW71OpenCamp, wW71RenderCamp: the Daily tab), renderHelp (wW71RenderHelp: #wHelpRDaily).
    Replaces renderDaily (Sudden Death's Daily page, ui/screens/daily.js): in the Realm the top bar's Daily is this daily.
@@ -63931,6 +63975,14 @@ W_ON_END.rdaily = function (r, ref, W) {
   // after the engine's own final line, which it logs once this returns
   Promise.resolve().then(() => wLog(line[0], line[1]));
 };
+/* a card-game daily beats the day's club for the notice boards, as an engine daily does (wEngineFacts reads W.club;
+   the card game's ref is the day's key). Both count in the region where they are played (issue #131) */
+const wW71NoticeFacts = wNoticeFacts;
+wNoticeFacts = function (W) {
+  const M = wW71NoticeFacts.apply(this, arguments);
+  if (W && W.kind === 'rdaily' && M && !M.club) M.club = wRdailyOf(W.ref, wRdailyMine()).club;
+  return M;
+};
 /* Hardcore: a lost card match ends the journey without the usual dispatch, so the daily hears of it here */
 const wW71MatchLost = wMatchLost;
 wMatchLost = function (result) {
@@ -64032,7 +64084,7 @@ const wW71RenderHelp = renderHelp;
 renderHelp = function () {
   wW71RenderHelp();
   const h = $('wHelp'); if (!h || $('wHelpRDaily')) return;
-  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpRDaily"><b>The daily.</b> One match a day, the same for everyone who plays that day: the game (the card game, baseball, football or boxing), the club you face and, for the card game, the sport and their side all come from the date. It gets harder through the week: tier 1 on Sunday and Monday, tier 2 from Tuesday to Thursday, tier 3 on Friday and Saturday. Your own team plays it, from the Daily tab on the Team screen or the Daily page in the top bar. You get one attempt: the day is used once the game starts, even on another journey, and a missed day can't be played later. A win pays the usual, plus ${W_RDAILY.gold} gold and ${W_RDAILY.fans} fans a tier. The tab keeps your streak and your past days and, when the game is played on claude.ai, today’s board: everyone’s result, wins first, then by the margin.</p>`);
+  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpRDaily"><b>The daily.</b> One match a day, the same for everyone who plays that day: the game (the card game, baseball, football or boxing), the club you face and, for the card game, the sport and their side all come from the date. It gets harder through the week: tier 1 on Sunday and Monday, tier 2 from Tuesday to Thursday, tier 3 on Friday and Saturday. Your own team plays it, from the Daily tab on the Team screen or the Daily page in the top bar. You get one attempt: the day is used once the game starts, even on another journey, and a missed day can't be played later. A win pays the usual, plus ${W_RDAILY.gold} gold and ${W_RDAILY.fans} fans a tier. For notice-board contracts it counts in the region where you play it, as a win over the day's club. The tab keeps your streak and your past days and, when the game is played on claude.ai, today’s board: everyone’s result, wins first, then by the margin.</p>`);
 };
 /* w72: match gear and the match bag, phase 1 (issue #61): the plumbing. Boxing (the Anvil Ring) and football (Cinder
    Gridiron) get equipment a player wears into a match, and potions kept in the bag for use during one.

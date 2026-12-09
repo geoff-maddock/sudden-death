@@ -1,6 +1,8 @@
 # Free agents (the open draft): pick three players from the draft class and a trophy, and the run starts with those
 # players, that trophy and each player's signature card, and a room's fight starts; then bot runs as free agents play
-# through to a result and go into the record book as free agents. Screenshots: /tmp/free_*.png.
+# through to a result and go into the record book as free agents. (Issue #131) A won bot run ends on the last act
+# with the score the game would record, as a won game does, so the fight screen it leaves behind still draws (it
+# used to end past the last act, and the next frame threw in arenaBG). Screenshots: /tmp/free_*.png.
 # Asserts; exits nonzero on failure.
 import asyncio, json, sys
 import os
@@ -42,7 +44,17 @@ async def main():
         print(r)
         check(all(x['result'] in ('win', 'lose') and x['club'] == 'free' and x['party'] == 3 and x['cls'] for x in r['out']), 'three bot runs as free agents play through to a result', r['out'])
         check(r['rec'] == ['free'] * 3, 'and go into the record book as free agents', r['rec'])
+        # a won bot run (the first seed that wins on Rookie) ends where a won game does, and the screen still draws
+        r = await pg.evaluate("""(() => { for (let s = 1; s <= 60; s++) { const l = LABRUN({ seed: s, free: true, diff: 0 });
+            if (l.result !== 'win') { LAB = false; continue; }
+            const out = { seed: s, act: RUN.act, floor: RUN.floor, last: ACTS.length - 1, floors: FLOORS, score: l.score, view: UI.view, B: !!B };
+            recordRun('win'); out.game = runScore(RUN); LAB = false; return out; } return null; })()""")
+        await pg.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         sd = await pg.evaluate('window.__sdErrs')
+        if check(r is not None, 'a free-agent bot run wins on Rookie within 60 seeds', r):
+            check(r['act'] == r['last'] and r['floor'] == r['floors'], 'a won bot run ends on the last act, at the boss, as a won game does', r)
+            check(r['score'] == r['game'], 'and its score is the one the game records for that win', r)
+            check(r['view'] == 'fight' and r['B'] and sd == [], 'the fight screen it leaves behind draws its next frames without error', {'r': r, 'game': sd})
         check(not errs and sd == [], 'no page errors', {'page': errs[:5], 'game': sd})
         await b.close()
     print('errors:', FAILS)

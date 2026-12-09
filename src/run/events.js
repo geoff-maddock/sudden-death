@@ -92,7 +92,7 @@ function fate() {
   const f = ri(1, 9);
   switch (f) {
     case 1: { const g = gainGold(80); return { text: `The Sun: +${g} gold.` }; }
-    case 2: return { text: 'The Star: choose a rare card.', then: { cards: [0, 1, 2].map(() => ({ id: pick(cardPool('r')).id, up: false })) } };
+    case 2: return { text: 'The Star: choose a rare card.', then: { cards: shuffle(cardPool('r')).slice(0, 3).map(c => ({ id: c.id, up: false })) } }; // three different, or as many as there are
     case 3: { const rid = randomRelic(); if (rid) return { text: 'The Key: a trophy.', then: { relic: rid } };
       const g = gainGold(80); return { text: `The Key: no trophy left to give, so +${g} gold.` }; } // (every trophy held)
     case 4: { RUN.maxhp += 8; RUN.hp += 8; return { text: 'The Throne: +8 max HP.' }; }

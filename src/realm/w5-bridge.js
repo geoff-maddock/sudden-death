@@ -196,10 +196,10 @@ function wEngineFacts(W, r, sport) {
   if (!W || !WG || /^u(nadir|legend|guard|nbox)/.test(String(W.kind)) || String(WG.map).startsWith('u:')) return null;
   const ref = W.ref || {}, home = typeof W_GRDS !== 'undefined' ? W_GRDS.find(g => g.sport === sport) : null;
   // the ground: a fixture's own; a cup game's sport's ground, wherever it was started (every cup is at its ground);
-  // or the sport's ground when played in its town or on its own walk-in map (not a story game). Anything else,
-  // the realm daily included, counts where it is played.
+  // or the sport's ground when played in its town or on its own walk-in map (not a story game, nor the realm daily,
+  // which is never a game at a ground: issue #131). Anything else, the realm daily included, counts where it is played.
   const cup = !!W.cup || /cup$/.test(String(W.kind));
-  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && (cup || WG.map === home.city || WG.map === home.id) ? home.id : null, G = gid && wGrd(gid);
+  const gid = ref.g && wGrd(ref.g) ? ref.g : home && W.kind !== 'adv' && W.kind !== 'rdaily' && (cup || WG.map === home.city || WG.map === home.id) ? home.id : null, G = gid && wGrd(gid);
   const club = W.club && W.club !== 'local' ? W.club : ref.club || null;
   return { region: G ? W_GRD_REG[G.city] : wRegionHere(), sport, night: wDarkness() >= .3, us: +W.us || 0, them: +W.them || 0, won: r === 'win',
     // ids: who played, when the engine says (W.played: the bench that never came on doesn't count); else its squad

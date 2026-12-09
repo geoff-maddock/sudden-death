@@ -14,7 +14,10 @@
    them?, t } } }. Nothing is stored in LAB.
    Matches start with kind 'rdaily' and ref the day's key; W_ON_END.rdaily writes the result.
 
-   Wraps: wRingGo (wW71RingGo: a card at the Ring is the attempt once its pairing is boxed), wMatchLost (wW71MatchLost:
+   For the notice boards the daily counts in the region where it is played, card game or engine, beats the day's club,
+   and is never a game at a ground (issue #131).
+   Wraps: wNoticeFacts (wW71NoticeFacts: a card-game daily's club), wRingGo (wW71RingGo: a card at the Ring is the
+   attempt once its pairing is boxed), wMatchLost (wW71MatchLost:
    a Hardcore loss, which ends the journey without the usual dispatch), wStart (wW71Start: the day's daily in the log),
    wOpenCamp and wRenderCamp (wW71OpenCamp, wW71RenderCamp: the Daily tab), renderHelp (wW71RenderHelp: #wHelpRDaily).
    Replaces renderDaily (Sudden Death's Daily page, ui/screens/daily.js): in the Realm the top bar's Daily is this daily.
@@ -131,6 +134,14 @@ W_ON_END.rdaily = function (r, ref, W) {
   // after the engine's own final line, which it logs once this returns
   Promise.resolve().then(() => wLog(line[0], line[1]));
 };
+/* a card-game daily beats the day's club for the notice boards, as an engine daily does (wEngineFacts reads W.club;
+   the card game's ref is the day's key). Both count in the region where they are played (issue #131) */
+const wW71NoticeFacts = wNoticeFacts;
+wNoticeFacts = function (W) {
+  const M = wW71NoticeFacts.apply(this, arguments);
+  if (W && W.kind === 'rdaily' && M && !M.club) M.club = wRdailyOf(W.ref, wRdailyMine()).club;
+  return M;
+};
 /* Hardcore: a lost card match ends the journey without the usual dispatch, so the daily hears of it here */
 const wW71MatchLost = wMatchLost;
 wMatchLost = function (result) {
@@ -232,5 +243,5 @@ const wW71RenderHelp = renderHelp;
 renderHelp = function () {
   wW71RenderHelp();
   const h = $('wHelp'); if (!h || $('wHelpRDaily')) return;
-  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpRDaily"><b>The daily.</b> One match a day, the same for everyone who plays that day: the game (the card game, baseball, football or boxing), the club you face and, for the card game, the sport and their side all come from the date. It gets harder through the week: tier 1 on Sunday and Monday, tier 2 from Tuesday to Thursday, tier 3 on Friday and Saturday. Your own team plays it, from the Daily tab on the Team screen or the Daily page in the top bar. You get one attempt: the day is used once the game starts, even on another journey, and a missed day can't be played later. A win pays the usual, plus ${W_RDAILY.gold} gold and ${W_RDAILY.fans} fans a tier. The tab keeps your streak and your past days and, when the game is played on claude.ai, today’s board: everyone’s result, wins first, then by the margin.</p>`);
+  h.insertAdjacentHTML('beforeend', `<p class="hint" id="wHelpRDaily"><b>The daily.</b> One match a day, the same for everyone who plays that day: the game (the card game, baseball, football or boxing), the club you face and, for the card game, the sport and their side all come from the date. It gets harder through the week: tier 1 on Sunday and Monday, tier 2 from Tuesday to Thursday, tier 3 on Friday and Saturday. Your own team plays it, from the Daily tab on the Team screen or the Daily page in the top bar. You get one attempt: the day is used once the game starts, even on another journey, and a missed day can't be played later. A win pays the usual, plus ${W_RDAILY.gold} gold and ${W_RDAILY.fans} fans a tier. For notice-board contracts it counts in the region where you play it, as a win over the day's club. The tab keeps your streak and your past days and, when the game is played on claude.ai, today’s board: everyone’s result, wins first, then by the margin.</p>`);
 };
