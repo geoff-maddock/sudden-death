@@ -4,6 +4,7 @@
 # the turn), a strike, a round won (boxing) and a hole under par (golf). A card that scores and hits hard keeps its
 # score's name. The record keeps the card's id and upgrade, the player, the target and the turn as well as the name,
 # a smaller moment later doesn't replace it, and it is plain JSON (B is snapshotted for mid-fight saves).
+# Each play of the game is recorded too (phase 2): the field before its card and the events the card made, under the same seq.
 # Enemies are stunned and given 500 HP, so nothing but the cards moves the score. Asserts; exits nonzero on failure.
 import asyncio, json, sys, os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -28,7 +29,18 @@ window.P = (id, o = {}) => { const c = mkCard(id); if (o.up) c.up = 1; if (o.sk)
   playCard(B.hand.length - 1, o.ti == null ? 0 : o.ti); return c; };
 // end the turn and run the enemy turn flat out, as the lab does
 window.E = () => { for (const s of endTurn()) s(); };
-window.G = () => B.sc.potg ? Object.assign({}, B.sc.potg) : null;"""
+window.G = () => B.sc.potg ? Object.assign({}, B.sc.potg) : null;
+// the play of the game's recording (phase 2, engine/replay.js): the same card and seq, its field before, its events
+window.RC = () => { const g = B.sc.potg, r = recOfPotg(); if (!g || !r) return { ok: false, g: !!g, r: !!r, keys: Object.keys(B.rec || {}) };
+  const play = r.ev.find(e => e.k === 'play');
+  return { ok: r.seq === g.seq && r.pre.card.id === g.id && r.pre.card.uid === g.uid && r.pre.card.up === g.up && r.pre.turn === g.turn && !!play && play.card === g.id,
+    seq: [r.seq, g.seq], card: [r.pre.card.id, g.id], ev: r.ev.map(e => e.k), size: JSON.stringify(r).length, pre: r.pre }; };"""
+
+async def rec(pg, sport):
+    # the play of the game's recording is kept, and it is that card's
+    r = await pg.evaluate("RC()")
+    check(r['ok'], f'{sport}: the play of the game is recorded: the same card and seq, its turn and its play event', {k: r.get(k) for k in ('seq', 'card', 'ev', 'g', 'r', 'keys')})
+    return r
 
 async def main():
     async with async_playwright() as p:
@@ -48,49 +60,63 @@ async def main():
         check(all(g.get(k) == w[k] for k in w), "the play keeps the card's id and upgrade, its name, the player, the target and the turn", {'got': g, 'want': w})
         check(r['us'] >= 5 and (r['after'] or {}).get('what') == 'a grand slam', 'a single run later in the game does not replace the grand slam', r['after'])
         check(r['plain'], 'the score, with the play of the game, is plain JSON', None)
+        r = await rec(pg, 'baseball')
+        pre = r.get('pre') or {}
+        check(pre.get('sc', {}).get('bases') == [1, 1, 1] and pre.get('sc', {}).get('us') == 0 and pre.get('tgt') == w['tgt'] and [e['hp'] for e in pre.get('enemies', [])] == [500, 500] and 'score' in r.get('ev', []),
+              'the recording holds the field before the grand slam (bases loaded, 0 runs, both enemies whole, its target) and the score it made', {'pre': pre, 'ev': r.get('ev')})
 
         # football: a touchdown
         g = await pg.evaluate("(() => { T('football'); B.yards = 90; P('kob_heat', { str: 5 }); return G(); })()")
         check((g or {}).get('k') == 'touchdown' and g.get('what') == 'a touchdown' and g.get('id') == 'kob_heat', 'football: a touchdown is the play of the game', g)
+        await rec(pg, 'football (touchdown)')
         # football: a field goal, kicked at the end of the turn, credited to the card that took the ball past 60 yards
         r = await pg.evaluate("""(() => { T('football'); B.yards = 50; P('hold'); P('kob_heat', { str: 2 }); const y = B.yards; E();
           return { g: G(), y, fg: B.sc.us, turn: B.turn }; })()""")
         g = r['g'] or {}
         check(r['y'] >= 60 and r['fg'] == 3, 'football: the ball is past 60 yards and the field goal is kicked at the end of the turn', r)
         check(g.get('k') == 'field goal' and g.get('what') == 'a field goal' and g.get('id') == 'kob_heat' and g.get('turn') == 1, 'football: a field goal is the play of the game, credited to the card that got it in range, on its turn', r)
+        await rec(pg, 'football (field goal)')
 
         # hockey: a goal, from a hit of 15+ (the card keeps the goal's name)
         g = await pg.evaluate("(() => { T('hockey'); const c = P('kob_heat', { str: 12 }); return G(); })()")
         check((g or {}).get('k') == 'goal' and g.get('what') == 'a goal' and g.get('v', 0) >= 0.25 * 15, 'hockey: a goal is the play of the game, even from a 15+ hit, weighed as the bigger of the two', g)
+        await rec(pg, 'hockey')
         # basketball: a three
         g = await pg.evaluate("(() => { T('basketball'); P('kob_heat', { sk: 1, str: 3 }); return G(); })()")
         check((g or {}).get('k') == 'basket' and g.get('n') == 3 and g.get('what') == 'a three from downtown', 'basketball: a three is the play of the game', g)
+        await rec(pg, 'basketball')
         # jousting: a shattered lance (the tilt doubles the first Attack, so it is a big hit too)
         g = await pg.evaluate("(() => { T('jousting'); P('kob_heat', { str: 3 }); return G(); })()")
         check((g or {}).get('k') == 'lance' and g.get('what') == 'a shattered lance', 'jousting: a shattered lance is the play of the game', g)
+        await rec(pg, 'jousting')
         # curling: a stone in the house at the end of the turn, credited to the card that gave the most Block
         r = await pg.evaluate("""(() => { T('curling'); P('gob_smoke', { dex: 10 }); P('hold', { dex: 10 }); const blk = B.P.block; E();
           return { g: G(), blk, stones: B.sc.stones }; })()""")
         g = r['g'] or {}
         check(r['stones'] == 1, 'curling: 12+ Block at the end of the turn puts a stone in the house', r)
         check(g.get('k') == 'stone' and g.get('what') == 'a stone in the house' and g.get('id') == 'gob_smoke' and g.get('turn') == 1, 'curling: the stone is the play of the game, credited to the card that gave the most Block', r)
+        await rec(pg, 'curling')
         # bowling: a strike
         g = await pg.evaluate("(() => { T('bowling', ['lb'], 5); B.nStart = 1; P('wlf_pack'); return G(); })()")
         check((g or {}).get('k') == 'strike' and g.get('what') == 'a strike' and g.get('id') == 'wlf_pack', 'bowling: a strike is the play of the game', g)
+        await rec(pg, 'bowling')
         # boxing: a round won (here by 15+: they're rocked), credited to the card that scored the most in it
         r = await pg.evaluate("""(() => { T('boxing'); P('check'); P('kob_heat', { str: 6 }); const rd = B.sc.rd.slice(); E();
           return { g: G(), rd, rounds: B.sc.rounds.slice() }; })()""")
         g = r['g'] or {}
         check(r['rounds'] == [1, 0], 'boxing: the round goes to you', r)
         check(g.get('k') == 'round' and g.get('what') == 'a round won by %d' % (r['rd'][0] - r['rd'][1]) and g.get('id') == 'kob_heat' and g.get('turn') == 1, 'boxing: the round is the play of the game, credited to its best punch, on its turn', r)
+        await rec(pg, 'boxing')
         # golf: a hole under par, sunk on the first stroke (par is 2 against one enemy)
         r = await pg.evaluate("(() => { T('golf', ['lb'], 20); const par = parFor(); P('kob_heat', { str: 12 }); return { g: G(), par, over: B.over, win: B.sc.win }; })()")
         g = r['g'] or {}
         check(r['over'] == 'win' and r['win'], 'golf: the hole is won under par', r)
         check(g.get('k') == 'hole' and g.get('what') == 'a birdie' and g.get('id') == 'kob_heat', 'golf: a birdie is the play of the game', r)
+        await rec(pg, 'golf')
         # soccer: a goal after passes
         g = await pg.evaluate("(() => { T('soccer'); B.sc.passes = 3; P('kob_heat', { str: 2 }); return G(); })()")
         check((g or {}).get('k') == 'goal' and g.get('what') == 'a goal' and g.get('sport') == 'soccer', 'soccer: a goal is the play of the game', g)
+        await rec(pg, 'soccer')
 
         sd = await pg.evaluate('window.__sdErrs')
         check(not errs and not sd, 'no page errors', {'page': errs[:5], 'game': sd})

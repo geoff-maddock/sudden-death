@@ -5,6 +5,7 @@ Milestones from development, newest first. The game was built in claude.ai and p
 ## Instant replay (issue #126)
 - **Every sport has a play of the game.** Field goals and curling stones (scored at the end of your turn) can be the play of the game now, credited to the card that got the ball in range or gave the most Block. A boxing round you win counts (by its margin, credited to its best punch), and so does a golf hole at or under par (a birdie, an eagle). A card that scores and hits hard keeps its score's name ("a goal", not "a 21-damage hit").
 - **The play of the game keeps more:** the card's id and upgrade, the player, the target and the turn, as well as the name. A check (`test/potg.py`) plays each sport's best moment and asserts it becomes the play of the game.
+- **The play of the game is recorded:** the field just before its card (the enemies, the player, the score and the sport's field state) and the events the card made, kept with the fight's save and on the reward panel, so a reload keeps it. It is capped in size, and the bots record nothing (`test/replay_rec.py`).
 
 ## Leftovers (issue #131)
 - **The Star offers three different rare cards** (or each card once, if the pool has fewer).

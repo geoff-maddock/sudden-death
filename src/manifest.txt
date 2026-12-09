@@ -40,6 +40,7 @@ src/data/sport-fits.js
 # the engine
 src/engine/combat.js
 src/engine/sports.js
+src/engine/replay.js
 src/engine/boss-ops.js
 src/engine/stats.js
 src/engine/sky.js

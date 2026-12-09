@@ -37,7 +37,7 @@ function finishFight() {
   afterCombat();
   const rw = combatRewards();
   RUN.pending = null;
-  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
+  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, replay: recOfPotg(), goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
   saveRun(); renderPanel(); sfx.crowd(1);
 }
 function backToMap() { RUN.panel = null; saveRun(); showView('map'); renderMap(); }

@@ -95,7 +95,7 @@ function touchdown() {
   if (B.sc.td >= 2) addHL('twotd');
 }
 
-function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
+function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); if (REC) REC.seq = B.sc.seq; } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');

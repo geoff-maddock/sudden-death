@@ -2853,7 +2853,7 @@ const sv = (o, k) => (o.st[k] || 0);
 const addSt = (o, k, n) => { o.st[k] = (o.st[k] || 0) + n; if (o.st[k] <= 0 && k !== 'str' && k !== 'dex') delete o.st[k]; };
 const alive = () => B.enemies.filter(e => !e.dead && !e.fled);
 const isBoss = e => !!ENEMIES[e.id].boss;
-function fx(ev) { if (!LAB) B.fx.push(ev); }
+function fx(ev) { if (!LAB) { B.fx.push(ev); if (REC) REC.ev.push(ev); } } // (REC: the card being recorded, engine/replay.js)
 function log(t, cls) { B.log.push({ t, cls, turn: B.turn }); if (B.log.length > 200) B.log.shift(); }
 
 /* ---------- start of a fight ---------- */
@@ -3187,6 +3187,7 @@ function playCard(i, ti, opt = {}) {
   const d = def(card);
   let tgt = ti != null ? B.enemies[ti] : null;
   if (needsTarget(card)) { if (!tgt || tgt.dead || tgt.fled) tgt = alive()[0]; if (!tgt) return false; }
+  recBegin(card, tgt); // the field just before the card, for the play of the game (engine/replay.js)
   B.energy -= cardCost(card);
   B.hand.splice(i, 1);
   // (the card's target, by its id: B stays plain data)
@@ -3194,7 +3195,7 @@ function playCard(i, ti, opt = {}) {
   // extra costs, paid up front
   if (d.disc) { let j = B.hand.findIndex(c => c.uid === opt.disc); if (j < 0) j = B.hand.reduce((bj, c, k) => cardValue(c) < cardValue(B.hand[bj]) ? k : bj, 0); const dc = B.hand.splice(j, 1)[0]; if (dc) { B.discard.push(dc); log(`You discard ${def(dc).n}.`); } }
   if (d.toll) loseHP(d.toll, d.n);
-  if (B.over) return true;
+  if (B.over) { recEnd(); return true; }
   if (d.goldc) { RUN.gold -= d.goldc; fx({ k: 'num', p: 1, t: `−${d.goldc} gold`, col: '#ffd166' }); }
   if (d.fatigue) { for (let k = 0; k < d.fatigue; k++) B.discard.push(mkCard('fatigue')); fx({ k: 'addcard', id: 'fatigue', n: d.fatigue }); }
   if (d.exert) addSt(B.P, 'exert', d.exert);
@@ -3238,6 +3239,7 @@ function playCard(i, ti, opt = {}) {
   else if (d.ex) B.exhaust.push(card); else B.discard.push(card);
   checkWin();
   if (B.over === 'win') sportFinal();
+  recEnd();
   return true;
 }
 function rollD20(dc, label) {
@@ -3428,7 +3430,7 @@ function touchdown() {
   if (B.sc.td >= 2) addHL('twotd');
 }
 
-function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
+function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); if (REC) REC.seq = B.sc.seq; } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');
@@ -3640,6 +3642,60 @@ function potg(what, n, by, least) {
   if (by.seq && (!B.sc.pk || B.sc.pk.seq !== by.seq || B.sc.pk.v < v)) B.sc.pk = { seq: by.seq, k: what, n, v };
   if (B.sc.potg && B.sc.potg.v >= v) return;
   B.sc.potg = { v, k: what, n, card: cardDef(by).n, what: potgTxt(what, n), sport: B.sport, id: by.id, up: by.up, uid: by.uid, who: by.who, tgt: by.tgt, tn: by.tn, turn: by.turn, seq: by.seq };
+}
+/* The play of the game, recorded (issue #126). As each card is played, playCard keeps what the field looked like just
+   before it (recBegin: the card, its target, each enemy, the player, the score and the sport's field state) and the fx
+   events the card makes (fx() copies them while REC is open), until the card is done (recEnd). The recording is kept
+   in B.rec, by the card's seq (B.sc.seq, sportCardStart), only while that card is the play of the game or may still
+   be credited with one later (a field goal, a stone, a boxing round, or a moment after the last card: B.sc.fgBy,
+   curlBy, rdBest, last); every other recording is dropped. finishFight copies the play of the game's into
+   RUN.panel.replay, so it outlasts a reload. B.rec is plain JSON, for mid-fight saves, and its events sit under `ev`,
+   never under a key named fx (snapBattle empties every fx key). Each recording is held under REC_CAP: minor events
+   (pop-up numbers, status pops, speech) go first, then hits, then anything, always from the middle. LAB records nothing. */
+const REC_CAP = { ev: 60, bytes: 6000 };
+let REC = null;
+function recBegin(card, tgt) {
+  REC = null;
+  if (LAB || !B || !B.sc || !card) return;
+  const S = B.sc, d = def(card), st = o => Object.assign({}, o.st || {});
+  REC = { seq: 0, ev: [], pre: {
+    card: { id: card.id, up: card.up ? 1 : 0, uid: card.uid, kind: d.kind, who: ownerOf(card) }, tgt: tgt ? tgt.uid : null,
+    turn: B.turn, sport: B.sport, energy: B.energy, yards: B.yards, nStart: B.nStart || 0,
+    me: { hp: RUN ? RUN.hp : 0, max: RUN ? RUN.maxhp : 0, block: B.P.block, st: st(B.P) },
+    enemies: B.enemies.map(e => ({ uid: e.uid, id: e.id, kind: e.kind, hp: e.hp, max: e.max, block: e.block, dead: !!e.dead, fled: !!e.fled, st: st(e) })),
+    sc: { us: S.us, them: S.them, bases: (S.bases || []).slice(), outs: S.outs, goals: S.goals, pts: S.pts, td: S.td, lances: S.lances, stones: S.stones,
+      free: S.free, rounds: (S.rounds || []).slice(), rd: (S.rd || []).slice(), passes: S.passes || 0, tier: S.tier || 0 } } };
+}
+function recEnd() {
+  const R = REC; REC = null;
+  if (!R || !R.seq || !B || !B.sc) return; // (a card that never started, e.g. its toll ended the fight, has no seq)
+  const rec = recTrim({ seq: R.seq, pre: R.pre, ev: JSON.parse(JSON.stringify(R.ev)) });
+  B.rec = B.rec || {}; B.rec[R.seq] = rec;
+  recPrune();
+}
+// what can still be (or is) the play of the game
+function recPrune() {
+  if (!B || !B.rec || !B.sc) return;
+  const S = B.sc, keep = [S.potg, S.last, S.fgBy, S.curlBy, S.rdBest && S.rdBest.by].filter(Boolean).map(x => String(x.seq));
+  for (const k of Object.keys(B.rec)) if (!keep.includes(k)) delete B.rec[k];
+}
+const recOfPotg = () => (B && B.sc && B.sc.potg && B.rec && B.rec[B.sc.potg.seq]) || null;
+// hold a recording under REC_CAP, dropping the least of it first; `cut` counts what was dropped
+function recTrim(rec) {
+  const n0 = rec.ev.length, size = e => JSON.stringify(e).length + 1;
+  let sizes = rec.ev.map(size), total = JSON.stringify(Object.assign({}, rec, { ev: [], cut: 0 })).length + sizes.reduce((a, b) => a + b, 0);
+  const fits = () => rec.ev.length <= REC_CAP.ev && total <= REC_CAP.bytes;
+  const drop = i => { total -= sizes[i]; rec.ev.splice(i, 1); sizes.splice(i, 1); };
+  for (const kinds of [['num', 'pst', 'say', 'addcard', 'sky', 'pet', 'vfx'], ['hit', 'say2', 'lunge']]) {
+    while (!fits()) {
+      const at = rec.ev.map((e, i) => kinds.includes(e.k) ? i : -1).filter(i => i >= 0); if (!at.length) break;
+      drop(at[Math.floor(at.length / 2)]);
+    }
+  }
+  while (!fits() && rec.ev.length > 1) drop(Math.max(1, Math.floor(rec.ev.length / 2))); // (the card's start and its last events stay)
+  if (!fits()) { for (const e of rec.pre.enemies) e.st = {}; rec.pre.me.st = {}; }
+  rec.cut = n0 - rec.ev.length;
+  return rec;
 }
 /* p4c: boss rules — phases and the extra moves the bosses use */
 function bossPhaseCheck(e) {
@@ -6527,7 +6583,7 @@ function finishFight() {
   afterCombat();
   const rw = combatRewards();
   RUN.pending = null;
-  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
+  RUN.panel = { t: 'reward', rw, type: B.type, strike: B.strike, potg: B.sc && B.sc.potg, replay: recOfPotg(), goals: RUN.goalsDone || [], stakes: settleStakes() }; RUN.goalsDone = [];
   saveRun(); renderPanel(); sfx.crowd(1);
 }
 function backToMap() { RUN.panel = null; saveRun(); showView('map'); renderMap(); }
