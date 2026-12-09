@@ -14,7 +14,7 @@ async def main():
         await pg.goto(GAME_URL)
         await pg.add_script_tag(path=ROOT + '/test/lab.js')
         allres = {}
-        for route in ['safe', 'balanced', 'greedy']:
+        for route in ['safe', 'balanced', 'norival', 'greedy']:  # norival: balanced, but never the rival room (issue #127)
             logs = await pg.evaluate(f"(() => {{ const o=[]; for (let i=0;i<{N};i++) {{ try {{ o.push(LABRUN({{route:'{route}'}})); }} catch(e) {{ o.push({{err:String(e.stack||e)}}); }} }} return o; }})()")
             ok = [l for l in logs if 'err' not in l]; bad = [l['err'] for l in logs if 'err' in l]
             allres[route] = ok

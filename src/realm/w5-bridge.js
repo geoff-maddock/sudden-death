@@ -18,6 +18,8 @@
      openPause                    a Concede button, and the realm's place instead of act and floor
      showEnd                      the Hardcore ending: no "draft a new line", back to the title instead
      renderHelp                   a short "The realm" section
+     giveRival, rivalClub         Sudden Death's rival club (issue #127) is for its acts: the realm gives none and reads
+                                  none, and keeps its own rivals (head to head, grudges)
    Also here: the encounter hook (wild matches and alphas) and wGainCard, the one way cards reach the deck from the
    world (chests, topics, and in phase 3, players). */
 
@@ -206,6 +208,11 @@ function wEngineFacts(W, r, sport) {
     type: ref.g && ref.club ? 'rival' : 'normal', club, g: gid, ids: (W.played || W.ids || []).filter(x => typeof x === 'number') };
 }
 
+/* ---------- Sudden Death's rival club: not in the realm ---------- */
+const wSdGiveRival = giveRival, wSdRivalClub = rivalClub;
+giveRival = function () { return null; };
+rivalClub = function () { return null; };
+
 /* ---------- the end of a match ---------- */
 const wSdFinishFight = finishFight;
 finishFight = function () {
@@ -367,7 +374,7 @@ renderHelp = function () {
     <p class="hint">Walk with the arrow keys or <kbd>WASD</kbd>, or click where you want to go. Click a person or a thing and you walk up to it and talk to them, use it or look at it. Walk into people to talk to them too, and click a CAPITALISED word (or type one) to ask about it. <kbd>Space</kbd> uses what you face, <kbd>L</kbd> looks at it, and <kbd>C</kbd> opens your team. Time passes as you walk. The top bar shows the day, your team's HP, gold, fans and energy, and how long until the Crown.</p></div>
     <div id="wHelpMatch"><h4>Matches</h4>
     <p class="hint">Every match is played exactly like a Sudden Death fight. Wild teams jump you in long grass, woods and fens, more often at night, and the night road is not safe either. Before each match a card shows who you face, the sport, and how hard it is. You can run from a wild team: it costs time and a little HP, and at night they may cut you off. Any other match has <b>Not yet</b>, and it waits for you.</p>
-    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Cards also come from strongboxes, card shops and people you help.</p>
+    <p class="hint">Your team's HP carries from match to match. A night at an inn heals it fully, and that inn becomes the place you wake up. A win pays gold, a card, XP for your players and energy for the enchanter. Before the reward, a won card match plays its play of the game again on the field (a click, Space or Esc skips it; Settings turns it off). Cards also come from strongboxes, card shops and people you help.</p>
     <p class="hint"><b>Lose a match</b> and you black out: you wake at your last inn (Graftonbury's, if you have not slept anywhere yet) with at least half your HP, a tenth of your gold gone, and a quarter of your fans. <b>Hardcore</b> is a choice you make when you start a journey: lose one match, and the journey is over.</p></div></section>`);
 };
 

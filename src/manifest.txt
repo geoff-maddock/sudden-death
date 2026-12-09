@@ -40,6 +40,7 @@ src/data/sport-fits.js
 # the engine
 src/engine/combat.js
 src/engine/sports.js
+src/engine/replay.js
 src/engine/boss-ops.js
 src/engine/stats.js
 src/engine/sky.js
@@ -61,6 +62,8 @@ src/run/goals.js
 src/run/achievements.js
 src/run/trouble.js
 src/run/daily.js
+# the rival club's memory, its words and the series (issue #127)
+src/run/rival.js
 
 # interface helpers and the map
 src/ui/icons.js
@@ -80,6 +83,7 @@ src/render/boss-art.js
 src/render/vfx.js
 src/ui/fight/field.js
 src/ui/fight/sky-view.js
+src/ui/fight/replay-view.js
 
 # screens, and boot (boot() runs here, before the files below load)
 src/ui/screens/title.js

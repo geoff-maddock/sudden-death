@@ -20,7 +20,7 @@ const sv = (o, k) => (o.st[k] || 0);
 const addSt = (o, k, n) => { o.st[k] = (o.st[k] || 0) + n; if (o.st[k] <= 0 && k !== 'str' && k !== 'dex') delete o.st[k]; };
 const alive = () => B.enemies.filter(e => !e.dead && !e.fled);
 const isBoss = e => !!ENEMIES[e.id].boss;
-function fx(ev) { if (!LAB) B.fx.push(ev); }
+function fx(ev) { if (!LAB) { B.fx.push(ev); if (REC) REC.ev.push(ev); } } // (REC: the card being recorded, engine/replay.js)
 function log(t, cls) { B.log.push({ t, cls, turn: B.turn }); if (B.log.length > 200) B.log.shift(); }
 
 /* ---------- start of a fight ---------- */
@@ -31,9 +31,12 @@ function startCombat(ids, type, sport, trait) {
     fx: [], log: [], over: null, phase: 'player', quarter: 0, gold: 0, luck: RUN.luck || 0, lastRoll: null, totalDmg: 0, grow: {}, cardsThisTurn: 0, lastType: null, freeAtk: false,
     rng: RUN.seed != null ? seedHash(RUN.seed, 'fight:' + act + ':' + RUN.pos) : null };
   sportInit();
+  if (type === 'rival' && rivalClub()) B.foeTeam = rivalTeam(); // the rival club's colours, for this fight's enemies and its summons (spawn)
   ids.forEach(id => spawn(id));
   B.nStart = ids.length;
-  if (type === 'rival') for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = 'Rival ' + e.n.replace(/^The /, ''); }
+  // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
+  if (type === 'rival') { const rc = rivalClub(); for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = (rc ? rivalWord(rc) : 'Rival') + ' ' + e.n.replace(/^The /, ''); }
+    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rivalLine()}"`, 'sys'); }
   if (ids.some(id => ENEMIES[id].ai.quarters)) { B.sport = QUARTER_SPORT[0]; }
   assignOwners();
   B.draw = shuffle(RUN.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up, own: c.own, sk: c.sk })));
@@ -50,7 +53,7 @@ function startCombat(ids, type, sport, trait) {
 }
 function spawn(id, at) {
   const D = ENEMIES[id], hp = Math.round(ri(D.hp[0], D.hp[1]) * (D.boss ? TUNE.bossHp[RUN.act] : TUNE.hp[RUN.act]) * (D.elite ? TUNE.eliteHp[RUN.act] : 1) * diffOf(RUN).hp);
-  const team = D.team || ACTS[RUN.act].team;
+  const team = D.team || B.foeTeam || ACTS[RUN.act].team;
   const e = { uid: uid(), id, n: D.n, kind: D.kind, hp, max: hp, block: 0, st: {}, intent: null, hist: [], num: ri(2, 99), team, dead: false, fled: false, stolen: 0, born: B.turn, step: 0, flash: 0, disguised: id === 'mascot' };
   if (D.elite && RUN.act) e.st.str = RUN.act + 1; // elites deeper down come in stronger
   if (at != null) B.enemies.splice(at, 0, e); else B.enemies.push(e);
@@ -354,6 +357,7 @@ function playCard(i, ti, opt = {}) {
   const d = def(card);
   let tgt = ti != null ? B.enemies[ti] : null;
   if (needsTarget(card)) { if (!tgt || tgt.dead || tgt.fled) tgt = alive()[0]; if (!tgt) return false; }
+  recBegin(card, tgt); // the field just before the card, for the play of the game (engine/replay.js)
   B.energy -= cardCost(card);
   B.hand.splice(i, 1);
   // (the card's target, by its id: B stays plain data)
@@ -361,7 +365,7 @@ function playCard(i, ti, opt = {}) {
   // extra costs, paid up front
   if (d.disc) { let j = B.hand.findIndex(c => c.uid === opt.disc); if (j < 0) j = B.hand.reduce((bj, c, k) => cardValue(c) < cardValue(B.hand[bj]) ? k : bj, 0); const dc = B.hand.splice(j, 1)[0]; if (dc) { B.discard.push(dc); log(`You discard ${def(dc).n}.`); } }
   if (d.toll) loseHP(d.toll, d.n);
-  if (B.over) return true;
+  if (B.over) { recEnd(); return true; }
   if (d.goldc) { RUN.gold -= d.goldc; fx({ k: 'num', p: 1, t: `−${d.goldc} gold`, col: '#ffd166' }); }
   if (d.fatigue) { for (let k = 0; k < d.fatigue; k++) B.discard.push(mkCard('fatigue')); fx({ k: 'addcard', id: 'fatigue', n: d.fatigue }); }
   if (d.exert) addSt(B.P, 'exert', d.exert);
@@ -405,6 +409,7 @@ function playCard(i, ti, opt = {}) {
   else if (d.ex) B.exhaust.push(card); else B.discard.push(card);
   checkWin();
   if (B.over === 'win') sportFinal();
+  recEnd();
   return true;
 }
 function rollD20(dc, label) {

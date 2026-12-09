@@ -34,7 +34,7 @@ function upcomingSports() {
   for (let d = 0; d < 3 && front.length; d++) { const nx = []; for (const k of front) { if (seen.has(k)) continue; seen.add(k); const n = N[k]; if (!n) continue; if (n.sport) out.push(n.sport); nx.push(...(n.next || [])); } front = nx; }
   return out;
 }
-function relicPool(rar) { return Object.keys(RELICS).filter(k => !RELICS[k].club && !RELICS[k].boss && (!rar || RELICS[k].rar === rar) && !RUN.relics.includes(k)); }
+function relicPool(rar) { return Object.keys(RELICS).filter(k => !RELICS[k].club && !RELICS[k].boss && !RELICS[k].prize && (!rar || RELICS[k].rar === rar) && !RUN.relics.includes(k)); }
 function randomRelic() { const r = R() * 100, rar = r < 50 ? 'c' : r < 85 ? 'u' : 'r'; let p = relicPool(rar); if (!p.length) p = relicPool(); return p.length ? pick(p) : null; }
 function gainRelic(id) {
   if (!id || RUN.relics.includes(id)) return;
@@ -76,7 +76,7 @@ function logGame(fell) {
     opp: (B.enemies[0] && B.enemies[0].team && B.enemies[0].team.short) || 'OPP', fell: !!fell, won: !fell && !!S.win, ps: JSON.parse(JSON.stringify(B.ps || {})) };
   const mvp = mvpOf(g.ps); if (mvp) g.mvp = mvp;
   if (B.sport === 'golf') { g.strokes = B.turn - S.free; g.par = parFor(); }
-  if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; }
+  if (B.sport === 'boxing') { g.us = S.rounds[0]; g.them = S.rounds[1]; if (S.ko) g.ko = 1; }
   if (B.sport === 'bowling') g.strike = !!B.strike;
   if (B.enemies.some(e => e.id === 'baron')) g.q = 1;
   (RUN.games = RUN.games || []).push(g);
@@ -84,13 +84,14 @@ function logGame(fell) {
 const gameRecord = games => { const w = (games || []).filter(g => g.won).length; return `${w}–${(games || []).length - w}`; };
 function gameScore(g, me) {
   me = me || (RUN ? CLUBS[RUN.club].short : 'YOU');
-  if (g.sport === 'golf') return `${g.strokes} stroke${g.strokes === 1 ? '' : 's'}, par ${g.par}`;
+  if (g.sport === 'golf') { const n = Math.max(0, g.strokes); return `${n} stroke${n === 1 ? '' : 's'}, par ${g.par}`; } // (free strokes can take the count below 0: shown as 0)
   if (g.sport === 'bowling') return g.strike ? 'Strike' : `Cleared in frame ${g.turns}`;
-  if (g.sport === 'boxing') return `Cards ${g.us}–${g.them}${g.hl.includes('ko') ? ', KO' : ''}`;
+  if (g.sport === 'boxing') return `Cards ${g.us}–${g.them}${g.ko || g.hl.includes('ko') ? ', KO' : ''}`;
   return `${me} ${g.us}, ${g.opp} ${g.them}`;
 }
 function afterCombat() {
   logGame(false);
+  if (B.type === 'rival' && rivalClub()) rivalRecord(RUN.games[RUN.games.length - 1]); // what the rival club remembers (run/rival.js)
   RUN.stats.fights++; RUN.actFights = (RUN.actFights || 0) + 1;
   if (B.type === 'elite' || B.type === 'rival') RUN.stats.elites++;
   if (B.type === 'rival') RUN.stats.rivals = (RUN.stats.rivals || 0) + 1;

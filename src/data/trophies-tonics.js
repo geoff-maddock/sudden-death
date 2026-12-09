@@ -29,6 +29,8 @@ const RELICS = {
   bowling: { n: 'Bowling Ball of Doom', rar: 'u', desc: 'The first Attack you play each fight deals 8 more damage per hit.', ico: 'ball' },
   jersey: { n: 'Lucky Jersey', rar: 'r', desc: 'Once per fight, the first time you would die, heal to 15 HP instead.', ico: 'jersey' },
   playbook: { n: 'Coach’s Playbook', rar: 'r', desc: 'Draw 1 extra card each turn.', ico: 'book' },
+  // the rival series' prize (issue #127): won only by sweeping it, never offered
+  pennant: { n: 'Series Pennant', prize: 1, desc: 'Won by sweeping your rival. Every game opens with you a score ahead (in sports that keep score).', ico: 'pennant' },
   // boss trophies: +1 Stamina each turn, with a catch
   ioun: { n: 'Ioun Stone of Stamina', boss: 1, desc: '+1 Stamina each turn. Locker Rooms no longer heal you.', ico: 'gem' },
   goldpuck: { n: 'Golden Puck', boss: 1, desc: '+1 Stamina each turn. Fights start with a Frostbite in your hand.', ico: 'puck' },
