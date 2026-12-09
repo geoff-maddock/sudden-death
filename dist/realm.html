@@ -2872,6 +2872,7 @@ function startCombat(ids, type, sport, trait) {
     fx: [], log: [], over: null, phase: 'player', quarter: 0, gold: 0, luck: RUN.luck || 0, lastRoll: null, totalDmg: 0, grow: {}, cardsThisTurn: 0, lastType: null, freeAtk: false,
     rng: RUN.seed != null ? seedHash(RUN.seed, 'fight:' + act + ':' + RUN.pos) : null };
   sportInit();
+  if (type === 'rival' && rivalClub()) B.foeTeam = rivalTeam(); // the rival club's colours, for this fight's enemies and its summons (spawn)
   ids.forEach(id => spawn(id));
   B.nStart = ids.length;
   // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
@@ -2893,7 +2894,7 @@ function startCombat(ids, type, sport, trait) {
 }
 function spawn(id, at) {
   const D = ENEMIES[id], hp = Math.round(ri(D.hp[0], D.hp[1]) * (D.boss ? TUNE.bossHp[RUN.act] : TUNE.hp[RUN.act]) * (D.elite ? TUNE.eliteHp[RUN.act] : 1) * diffOf(RUN).hp);
-  const team = D.team || (B.type === 'rival' && rivalTeam()) || ACTS[RUN.act].team;
+  const team = D.team || B.foeTeam || ACTS[RUN.act].team;
   const e = { uid: uid(), id, n: D.n, kind: D.kind, hp, max: hp, block: 0, st: {}, intent: null, hist: [], num: ri(2, 99), team, dead: false, fled: false, stolen: 0, born: B.turn, step: 0, flash: 0, disguised: id === 'mascot' };
   if (D.elite && RUN.act) e.st.str = RUN.act + 1; // elites deeper down come in stronger
   if (at != null) B.enemies.splice(at, 0, e); else B.enemies.push(e);
@@ -5268,8 +5269,7 @@ function renderRunBar() {
     <div class="stat hp"><small>HP</small><b>${RUN.hp}/${RUN.maxhp}</b></div>
     <div class="stat gold"><small>Gold</small><b>${RUN.gold}</b></div>
     <div class="stat" title="Fans: earned by sports wins, spent at the pro shop’s fan stand"><small>Fans</small><b style="color:#d2a6ff">${RUN.fans || 0}</b></div>
-    ${rivalClub() ? `<div class="stat rival" data-tip="${esc(`<span class="t">Rival: ${rivalClub().name}</span>You meet them in each act's rival room. ${rivalClub().motto}`)}" tabindex="0"><small>Rival</small><b style="color:${rivalClub().color}">${rivalClub().short}</b></div>` : ''}
-    <div class="stat"><small>Act</small><b>${RUN.act + 1}</b><small>Floor</small><b>${RUN.floor + (RUN.pos ? 1 : 0)}</b></div>
+    <div class="stat${rivalClub() ? ' rival" tabindex="0" data-tip="' + esc(`<span class="t">Act ${RUN.act + 1}, floor ${RUN.floor + (RUN.pos ? 1 : 0)}</span>Your rival this run: <b style="color:${rivalClub().color}">${rivalClub().name}</b>. You meet them in each act's Rivalry game room.${(s => s ? ` ${rivalSeriesText(s)}.` : '')(rivalSeries(RUN.games))}`) : ''}"><small>Act</small><b>${RUN.act + 1}</b><small>Floor</small><b>${RUN.floor + (RUN.pos ? 1 : 0)}</b></div>
     <div class="relics" style="--cc:${club.color}">${RUN.relics.map(id => `<button class="relic${RELICS[id].boss ? ' boss' : ''}${RELICS[id].club ? ' club' : ''}" data-tip="${relicTip(id)}" aria-label="${esc(RELICS[id].n)}">${relicI(id)}</button>`).join('')}</div>
     <div class="tonics">${RUN.tonics.map((id, i) => id ? `<button class="tonic full" data-tonic="${i}" data-tip="${tonicTip(id)}${esc(inFight ? '<br><b>Click to drink.</b>' : '')}" aria-label="${esc(TONICS[id].n)}" ${inFight ? '' : 'disabled'}>${flaskI(TONICS[id].col)}</button>` : `<button class="tonic" disabled aria-label="Empty tonic slot">${flaskI('', 1)}</button>`).join('')}</div>
     ${skyChips()}
@@ -7045,7 +7045,7 @@ function renderHelp() {
     <section><h3>A fight</h3><p class="hint">You and the enemies take turns. On your turn you get 3 <b>Stamina</b> and draw 5 cards. Each card costs Stamina to play (the number in its corner). Attacks hit an enemy, Skills mostly protect you, Powers stay in play for the rest of the fight. When you are done, end your turn and every enemy carries out the intent shown over its head.</p>
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
-    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the other seven, named on the run bar: the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer. They remember the last game: before a rematch their captain says how it went. Three rivalry games make a series, counted on the scoreboard (win the fight but lose the game, or draw it, and that game is theirs); the reward panel and the season log keep the count.</p>
+    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the eight and never your own, named on the map (and in the run bar's Act tooltip): the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer. They remember the last game: before a rematch their captain says how it went. Three rivalry games make a series, counted on the scoreboard (win the fight but lose the game, or draw it, and that game is theirs); the reward panel and the season log keep the count.</p>
     <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>

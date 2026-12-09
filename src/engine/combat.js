@@ -31,6 +31,7 @@ function startCombat(ids, type, sport, trait) {
     fx: [], log: [], over: null, phase: 'player', quarter: 0, gold: 0, luck: RUN.luck || 0, lastRoll: null, totalDmg: 0, grow: {}, cardsThisTurn: 0, lastType: null, freeAtk: false,
     rng: RUN.seed != null ? seedHash(RUN.seed, 'fight:' + act + ':' + RUN.pos) : null };
   sportInit();
+  if (type === 'rival' && rivalClub()) B.foeTeam = rivalTeam(); // the rival club's colours, for this fight's enemies and its summons (spawn)
   ids.forEach(id => spawn(id));
   B.nStart = ids.length;
   // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
@@ -52,7 +53,7 @@ function startCombat(ids, type, sport, trait) {
 }
 function spawn(id, at) {
   const D = ENEMIES[id], hp = Math.round(ri(D.hp[0], D.hp[1]) * (D.boss ? TUNE.bossHp[RUN.act] : TUNE.hp[RUN.act]) * (D.elite ? TUNE.eliteHp[RUN.act] : 1) * diffOf(RUN).hp);
-  const team = D.team || (B.type === 'rival' && rivalTeam()) || ACTS[RUN.act].team;
+  const team = D.team || B.foeTeam || ACTS[RUN.act].team;
   const e = { uid: uid(), id, n: D.n, kind: D.kind, hp, max: hp, block: 0, st: {}, intent: null, hist: [], num: ri(2, 99), team, dead: false, fled: false, stolen: 0, born: B.turn, step: 0, flash: 0, disguised: id === 'mascot' };
   if (D.elite && RUN.act) e.st.str = RUN.act + 1; // elites deeper down come in stronger
   if (at != null) B.enemies.splice(at, 0, e); else B.enemies.push(e);
