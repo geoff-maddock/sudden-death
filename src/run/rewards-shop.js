@@ -91,6 +91,7 @@ function gameScore(g, me) {
 }
 function afterCombat() {
   logGame(false);
+  if (B.type === 'rival' && rivalClub()) rivalRecord(RUN.games[RUN.games.length - 1]); // what the rival club remembers (run/rival.js)
   RUN.stats.fights++; RUN.actFights = (RUN.actFights || 0) + 1;
   if (B.type === 'elite' || B.type === 'rival') RUN.stats.elites++;
   if (B.type === 'rival') RUN.stats.rivals = (RUN.stats.rivals || 0) + 1;

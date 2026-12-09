@@ -99,6 +99,8 @@ function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.la
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');
+  // the card that did them the most harm this game (the rival club remembers it: run/rival.js)
+  if (C.dmg > 0 && C.dmg > ((B.sc.harm && B.sc.harm.dmg) || 0)) B.sc.harm = { id: card.id, up: card.up ? 1 : 0, dmg: C.dmg };
   const lastKill = B.over === 'win' || !alive().length;
   switch (B.sport) {
     case 'baseball': {

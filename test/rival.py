@@ -1,12 +1,21 @@
-# The run's rival club (issue #127, phase 1). Every run is given one rival club, one of the eight and never your own,
-# drawn from the run's seed (so a daily gives everyone the same rival). Each act's rival room fields that club: the
-# act's elite in the club's colours and under its name, with its captain's line in the log and its motto said once the
-# banner is down. The map legend, the rival room's label and the run bar name the club. A run saved before the rival
-# club (no RUN.rival) still loads, at the map and mid-fight, and is given one. The Realm, which starts Sudden Death
-# matches with type 'rival' and has no acts, gives none and reads none: a trap on RUN.rival counts every read through a
-# whole Realm rival match.
-# Rooms are entered the ordinary way (enterNode on each act's map). Asserts; exits nonzero on failure.
-# Screenshot (looked at, not asserted): /tmp/rival-map.png, the map legend and the run bar.
+# The run's rival club (issue #127).
+# Phase 1: every run is given one rival club, one of the eight and never your own, drawn from the run's seed (so a
+# daily gives everyone the same rival). Each act's rival room fields that club: the act's elite in the club's colours
+# and under its name, with its captain's line in the log and said once the banner is down. The map legend, the rival
+# room's label and the run bar name the club. A run saved before the rival club (no RUN.rival) still loads, at the map
+# and mid-fight, and is given one.
+# Phase 2: the memory and the words. Three rivalry games played through (a baseball win, a soccer loss on the
+# scoreboard, a first-round boxing knockout): each is recorded in RUN.rival.games (act, sport, score, who won the game,
+# the player of the game by name, the card that did the most harm); the next game's banner and captain's line say what
+# happened, with the record's true names and numbers; the series is counted on the reward panel and in the season log,
+# also after a reload mid-run; the words for every other kind of result (draws, golf, bowling, boxing on the cards, a
+# score after the whistle); an old rival with no games; the bots record each rivalry game too.
+# The Realm, which starts Sudden Death matches with type 'rival' and has no acts, gives none and reads none: a trap on
+# RUN.rival counts every read through a whole Realm rival match, and its games carry no series.
+# Rooms are entered the ordinary way (enterNode on each act's map); a game's result is set on the scoreboard before the
+# last card, which is played. Asserts; exits nonzero on failure.
+# Screenshots (looked at, not asserted): /tmp/rival-map.png (the map legend and run bar), /tmp/rival-banner.png (a
+# rematch's banner), /tmp/rival-say.png (the captain's line), /tmp/rival-panel.png (the series on the reward panel).
 import asyncio, json, sys, subprocess, os
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, os.path.dirname(__file__))
@@ -35,6 +44,105 @@ ACTS = """((seed, club) => {
   }
   return out;
 })"""
+
+# a rivalry game played through: the act's rival room entered from the map in that sport, the score set before the
+# last card, a small card then a big one from Horn (Gore, with Strength), then the reward panel
+GAME = """// (stand-ins only where the build has none of the words: a build from before them fails these asserts, not the check)
+for (const [k, f] of [['rivalLine', () => null], ['rivalLast', () => null], ['rivalBanner', () => ({ t: '', sub: '' })], ['rivalSeries', () => null]]) if (typeof window[k] !== 'function') window[k] = f;
+window.RG = (act, sport, us, them) => {
+  RUN.act = act; RUN.map = genMap(act); RUN.pos = null; RUN.panel = null; B = null;
+  const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); n.sport = sport; enterNode(n.k);
+  const pre = { banner: A.banner && { t: A.banner.t, sub: A.banner.sub }, say: A.ent[B.enemies[0].uid].say && A.ent[B.enemies[0].uid].say.text, log: B.log.map(l => l.t).find(t => /captain of the/.test(t)), perk: B.sp ? ' · ' + SPORT_PERKS[B.sp].n : '' };
+  B.sp = null; B.enemies.forEach(e => { delete e.sp; e.hp = e.max = 40; e.block = 0; e.st = { stun: 1 }; });
+  B.sc.us = us; B.sc.them = them; B.energy = 9; B.hand = [];
+  const small = mkCard('check'), big = mkCard('min_gore'); B.hand.push(small); playCard(0, 0);
+  if (sport !== 'boxing') { B.sc.us = us; B.sc.them = them; }
+  B.enemies.forEach((e, i) => { if (i) { e.hp = 0; e.dead = true; } });
+  B.hand.push(big); B.energy = 9; B.P.st.str = 80; playCard(B.hand.length - 1, 0); delete B.P.st.str;
+  const over = B.over; consumeFx(); finishFight();
+  const g = RUN.games[RUN.games.length - 1];
+  return { pre, over, g: { us: g.us, them: g.them, won: g.won, mvp: g.mvp, ko: g.ko, turns: g.turns, rv: g.rv, sport: g.sport, act: g.act }, big: big.id,
+    mem: (RUN.rival.games || []).slice(-1)[0] || null, n: (RUN.rival.games || []).length, panel: (document.querySelector('#v-panel .series') || {}).textContent || null,
+    names: RUN.party.map(p => p.n), line: rivalLine() };
+};"""
+
+async def phase2(pg, CLUB_IDS):
+    await pg.evaluate("SET.replay = false; localStorage.clear(); newRun('ironmaw', [0, 1, 2], undefined, undefined, 12345); RUN.path = [];" + GAME + "; 0")
+    C = await pg.evaluate("(c => ({ id: RUN.rival.club, name: c.name, word: c.name.split(' ')[0], cap: c.roster[0][0] }))(CLUBS[RUN.rival.club])")
+    W = C['word']; HORN = 'Horn'; GORE = await pg.evaluate("CARDS.min_gore.n")
+    # ---------- game 1: a baseball win ----------
+    a = await pg.evaluate("RG(0, 'baseball', 3, 1)")
+    first = f'First meeting. {W} will remember this one.'
+    check(a['pre']['banner'] and a['pre']['banner']['t'] == f"Rivalry game: {C['name']}" + a['pre']['perk'] and 'First meeting' in a['pre']['banner']['sub'], 'game 1: the banner says a first meeting', a['pre'])
+    check(a['pre']['say'] == first and a['pre']['log'] == f'{C["cap"]}, captain of the {C["name"]}: "{first}"', 'game 1: the captain\'s line, said and in the log', a['pre'])
+    g, m = a['g'], a['mem'] or {}
+    check(a['over'] == 'win' and g['won'] and g['rv'] == C['id'] and a['n'] == 1, 'game 1: a sports win, logged with the club, and recorded', [a['over'], g, a['n']])
+    check(m == {'act': 0, 'sport': 'baseball', 'us': g['us'], 'them': g['them'], 'won': 1, 'mvp': HORN, 'card': {'id': 'min_gore', 'up': 0, 'dmg': m.get('card', {}).get('dmg')}} and (m.get('card') or {}).get('dmg', 0) >= 30 and g['mvp'] == 'minotaur',
+          'game 1: the record has the act, sport, score, the win, the player of the game (Horn, who did the damage) and the card that did the most harm (Gore)', m)
+    check(a['panel'] == f'Series 1–0 against {W}.', 'game 1: the reward panel counts the series', a['panel'])
+    line1 = f"Last time you beat us {g['us']}–{g['them']} on the diamond. {HORN} had a big game, and {GORE} hurt us most. Not again."
+    check(a['line'] == line1, 'after game 1 the captain\'s line is the win, with its true score, player and card', [a['line'], line1])
+    # ---------- game 2: a soccer loss on the scoreboard (the fight won) ----------
+    b = await pg.evaluate("RG(1, 'soccer', 0, 2)")
+    check(b['pre']['banner'] and b['pre']['banner']['t'] == f"Rematch: {C['name']}" + b['pre']['perk'] and b['pre']['banner']['sub'] == f"Series 1–0 against {W}. Last time you won {g['us']}–{g['them']} at baseball.", 'game 2: the banner is a rematch, with the series and the last game', b['pre']['banner'])
+    check(b['pre']['say'] == line1 and b['pre']['log'] == f'{C["cap"]}, captain of the {C["name"]}: "{line1}"', 'game 2: the captain says what happened last time', b['pre'])
+    g2, m2 = b['g'], b['mem'] or {}
+    check(b['over'] == 'win' and not g2['won'] and m2.get('won') == 0 and m2.get('us') == 0 and m2.get('them') == 2 and m2.get('sport') == 'soccer' and m2.get('act') == 1 and b['n'] == 2, 'game 2: the fight won but the game lost 0–2, and recorded as a loss', [g2, m2])
+    check(b['panel'] == f'Series 1–1 against {W}.', 'game 2: the panel counts it against you', b['panel'])
+    line2 = "We won the game last time, 2–0 on the pitch. Your scoreboard still says so."
+    check(b['line'] == line2, 'after game 2 the line is their win, 2–0, with no player or card of yours', b['line'])
+    # ---------- a reload mid-run, on the reward panel ----------
+    await pg.goto(GAME_URL); await pg.wait_for_function("typeof beginFight === 'function'")
+    await pg.evaluate("SET.replay = false;" + GAME + "; 0")
+    r = await pg.evaluate("""(() => { TIPS_SEEN.push(...Object.keys(TIPS)); SET.replay = false; resumeRun(loadRun());
+      const panel = (document.querySelector('#v-panel .series') || {}).textContent || null; document.getElementById('bSeason').click();
+      const box = document.getElementById('modalBox'), rows = [...box.querySelectorAll('table.season tbody tr')].map(tr => tr.children[2].querySelector('small').textContent);
+      const head = (box.querySelector('.deckbar .series') || {}).textContent || null; document.querySelectorAll('#modalBox [data-close]').forEach(b => b.click());
+      return { n: (RUN.rival.games || []).length, panel, rows, head, line: rivalLine() }; })()""")
+    check(r['n'] == 2 and r['panel'] == f'Series 1–1 against {W}.' and r['line'] == line2, 'after a reload mid-run the memory, the panel and the line are the same', r)
+    check(r['head'] == f'Series 1–1 against {W}' and r['rows'][-2:] == ['Rivalry, series 1–0', 'Rivalry, series 1–1'], 'the season log shows the series, and each rivalry game the count after it', [r['head'], r['rows']])
+    # ---------- game 3: a boxing knockout in round 1 ----------
+    c = await pg.evaluate("RG(2, 'boxing', 0, 0)")
+    check((c['pre']['banner'] or {}).get('sub') == f"Series 1–1 against {W}. Last time they won 2–0 at soccer." and c['pre']['say'] == line2, 'game 3: the banner and the captain speak to the soccer loss', c['pre'])
+    g3, m3 = c['g'], c['mem'] or {}
+    check(g3['ko'] and m3.get('ko') == 1 and m3.get('rd') == 1 and m3.get('won') == 1 and m3.get('sport') == 'boxing' and m3.get('mvp') == HORN and (m3.get('card') or {}).get('id') == 'min_gore' and c['n'] == 3, 'game 3: a first-round knockout, recorded as one', [g3, m3])
+    check(c['panel'] == f'Series won 2–1 against {W}.', 'game 3: the panel says the series is won, 2–1', c['panel'])
+    line3 = f"Last time you beat us with a knockout in round 1. {HORN} had a big game, and {GORE} hurt us most. Not again."
+    check(c['line'] == line3, 'after game 3 the line is the knockout', c['line'])
+    await pg.screenshot(path='/tmp/rival-panel.png')
+    # the screenshots of a rematch: the banner, then the captain's line once it is down
+    await pg.evaluate("RUN.act = 2; RUN.map = genMap(2); RUN.pos = null; RUN.panel = null; B = null; const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); enterNode(n.k); window.__t0 = A.t;")
+    await pg.wait_for_function("A.t - __t0 > .7"); await pg.screenshot(path='/tmp/rival-banner.png')
+    await pg.wait_for_function("A.t - __t0 > 2.8"); await pg.screenshot(path='/tmp/rival-say.png')
+    print('screenshots: /tmp/rival-banner.png, /tmp/rival-say.png, /tmp/rival-panel.png')
+    # ---------- the words for every other kind of last game ----------
+    w = await pg.evaluate("""(() => { const say = m => { RUN.rival.games = [m]; return rivalLine(); }, last = m => { RUN.rival.games = [m]; return rivalLast(m); };
+      return [
+        say({ act: 0, sport: 'hockey', us: 2, them: 2, won: 0 }), say({ act: 0, sport: 'boxing', us: 1, them: 3, won: 0 }), say({ act: 0, sport: 'boxing', us: 3, them: 1, won: 1, mvp: 'Vexa' }),
+        say({ act: 0, sport: 'golf', us: 0, them: 0, won: 1, strokes: 3, par: 4, card: { id: 'check', up: 1, dmg: 9 } }), say({ act: 0, sport: 'golf', us: 0, them: 0, won: 0, strokes: 7, par: 4 }),
+        say({ act: 0, sport: 'bowling', us: 0, them: 0, won: 1, strike: 1 }), say({ act: 0, sport: 'bowling', us: 0, them: 0, won: 0, strike: 0 }),
+        say({ act: 0, sport: 'hockey', us: 2, them: 1, won: 0 }), last({ act: 0, sport: 'hockey', us: 2, them: 1, won: 0 }), last({ act: 0, sport: 'curling', us: 1, them: 1, won: 0 }) ]; })()""")
+    want = ["It finished 2–2 on the ice last time. A draw is no win for you.", "We won on the cards last time, 3–1. Your scoreboard still says so.",
+            "Last time you beat us on the cards, 3–1. Vexa had a big game. Not again.",
+            "Last time you beat us on the links, 3 strokes on a par 4. Body Check+ hurt us most. Not again.", "We won the game last time: 7 strokes from you on a par 4. Your scoreboard still says so.",
+            "Last time you beat us on the lanes with a strike. Not again.", "We won the game last time: no strike from you on the lanes. Your scoreboard still says so.",
+            "Your last score came after the whistle last time, so the game was ours. We remember.", "they won at hockey: your last score came after the whistle", "a 1–1 draw at curling"]
+    bodyCheck = await pg.evaluate("CARDS.check.n")
+    want[3] = want[3].replace('Body Check', bodyCheck)
+    for got, exp in zip(w, want): check(got == exp, f'the words: "{exp}"', got)
+    # ---------- an old rival with no games kept, and a bot run records its rivalry games ----------
+    o = await pg.evaluate("""(() => { newRun('frostfang', [0, 1, 2], undefined, undefined, 2024); RUN.path = []; delete RUN.rival.games; const l = rivalLine(); const b = rivalBanner();
+      B = null; const r = RG(0, 'hockey', 0, 0); return { l, b: b.t, n: (RUN.rival.games || []).length, pre: r.pre.say }; })()""")
+    check((o['l'] or '').startswith('First meeting') and (o['b'] or '').startswith('Rivalry game') and o['n'] == 1, 'a rival with no games list still speaks (a first meeting) and records its first game', o)
+
+# the bots (test/lab.js) record each rivalry game they win, as a player's run does
+async def lab_records(b):
+    pg = await b.new_page(); await pg.add_init_script('window.__SD_LAB = true;')
+    await pg.goto(GAME_URL); await pg.add_script_tag(path=ROOT + '/test/lab.js')
+    r = await pg.evaluate("""(() => { const out = []; for (let i = 0; i < 6; i++) { const L = LABRUN({ seed: 900 + i * 17 });
+      out.push({ fought: L.fights.filter(f => f.type === 'rival' && f.res === 'win').length, rec: RUN.rival.games.length, won: L.fights.filter(f => f.type === 'rival' && f.res === 'win' && f.sw).length, rw: RUN.rival.games.filter(m => m.won).length }); } return out; })()""")
+    check(all(x['fought'] == x['rec'] and x['won'] == x['rw'] for x in r) and sum(x['rec'] for x in r) > 0, 'a bot run records every rivalry game it wins, and which games it won', r)
+    await pg.close()
 
 async def main():
     subprocess.run(GAME_BUILD, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
@@ -84,9 +192,24 @@ async def main():
             check(all(a['type'] == 'rival' and a['elite'] for a in acts), f'seed {seed}: each rival room is that act\'s elite pool', [a['ids'] for a in acts])
             check(all(set(a['teams']) == {C['short']} and set(a['cols']) == {C['color']} for a in acts), f'seed {seed}: the club holds across all three acts: {C["name"]} colours on every enemy', [a['teams'] for a in acts])
             check(all(all(n.startswith(C['word'] + ' ') for n in a['names']) for a in acts), f'seed {seed}: every rival enemy plays under the club\'s name ({C["word"]} ...)', [a['names'] for a in acts])
-            check(all(f'{C["cap"]}, captain of the {C["name"]}: "{C["motto"]}"' in a['log'] for a in acts), f'seed {seed}: the captain\'s line is in each rival game\'s log', [a['log'][:2] for a in acts])
-            check(all(a['say'] == C['motto'] for a in acts), f'seed {seed}: the rival says the club motto once the banner is down', [a['say'] for a in acts])
+            first = f'First meeting. {C["word"]} will remember this one.'
+            check(all(f'{C["cap"]}, captain of the {C["name"]}: "{first}"' in a['log'] for a in acts), f'seed {seed}: the captain\'s line is in each rival game\'s log (no game finished yet: a first meeting)', [a['log'][:2] for a in acts])
+            check(all(a['say'] == first for a in acts), f'seed {seed}: the rival says it once the banner is down', [a['say'] for a in acts])
             check(all(a['plain'] for a in acts), f'seed {seed}: the battle state stays plain JSON', None)
+        # the rivalry banner is the one shown, for its time, in every rival room (a sport perk named in it)
+        bn = await pg.evaluate("""(() => { const out = { n: 0, bad: [], perks: 0 };
+          for (let s = 1; s <= 30; s++) for (let a = 0; a < 3; a++) {
+            newRun(CLUB_IDS[s % 8], [0, 1, 2], undefined, undefined, 6000 + s); RUN.path = []; RUN.act = a; RUN.map = genMap(a); RUN.pos = null; B = null;
+            const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); if (!n) continue; enterNode(n.k); out.n++;
+            const want = `Rivalry game: ${CLUBS[RUN.rival.club].name}` + (B.sp ? ` · ${SPORT_PERKS[B.sp].n}` : ''); if (B.sp) out.perks++;
+            if (!A.banner || A.banner.t !== want || A.banner.sub.indexOf('First meeting') !== 0 || B.fx.length) out.bad.push([s, a, A.banner && A.banner.t, want, B.fx.length]);
+            B.over = 'win'; RUN.pending = null; }
+          return out; })()""")
+        check(bn['n'] >= 85 and not bn['bad'], f"the rivalry banner is the one up in all {bn['n']} seeded rival rooms ({bn['perks']} with a sport perk, named in it)", bn['bad'][:5])
+        await pg.evaluate("newRun('rattlebone', [0, 1, 2], undefined, undefined, 31); RUN.path = []; RUN.map = genMap(0); const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); enterNode(n.k); window.__b0 = A.banner; window.__t0 = A.t")
+        await pg.wait_for_function("A.t - __t0 > 1.75")
+        held = await pg.evaluate("({ same: A.banner === __b0, t: A.banner && A.banner.t, life: __b0.life })")
+        check(held['same'] and held['life'] >= 1.8, 'and it stays up for its time (still the same banner 1.75s in)', held)
         # an elite room is untouched: the act's own team, no club name
         el = await pg.evaluate("""(() => { newRun('ironmaw', [0, 1, 2], undefined, undefined, 99); RUN.path = []; beginFight({ ids: ['gorlak'], type: 'elite', sport: 'baseball' });
           return { team: B.enemies[0].team.short, n: B.enemies[0].n, act: ACTS[0].team.short }; })()""")
@@ -126,8 +249,10 @@ async def main():
         check(o3['ok'] and not r3['had'] and r3['view'] == 'fight' and r3['type'] == 'rival' and r3['names'] == o3['names'] and r3['hp'] == o3['hp'],
               'an old save in the middle of a rival game resumes the fight as it was saved', [o3, r3])
         check(all(n.startswith('Rival ') for n in o3['names']) and r3.get('club') in CLUB_IDS, 'that game kept the old look, and the run has a rival club from the next act\'s room on', [o3['names'], r3['club']])
+        await phase2(pg, CLUB_IDS)
         check(not errs, 'no page errors in Sudden Death', errs[:5])
         await pg.close()
+        await lab_records(b)
 
         # ---------- the Realm: no rival club, and none read, through a whole rival match ----------
         rerrs = []
@@ -158,9 +283,10 @@ async def main():
         await pg.click('#bCont')
         await pg.wait_for_function("UI.view === 'world' && !RUN.pending")
         end = await pg.evaluate('''(() => { const n = window.__rivReads; delete RUN.rival; saveRun(); const raw = localStorage.getItem(pkey('sd-realm')) || '', sv = JSON.parse(raw || '{}');
-          return { reads: n, set: window.__rivSet === undefined ? null : 1, has: 'rival' in RUN, saved: !!(sv.RUN && 'rival' in sv.RUN), savedLen: raw.length }; })()''')
+          return { reads: n, set: window.__rivSet === undefined ? null : 1, has: 'rival' in RUN, saved: !!(sv.RUN && 'rival' in sv.RUN), savedLen: raw.length, rv: (RUN.games || []).some(g => 'rv' in g), series: typeof rivalSeries === 'function' ? rivalSeries(RUN.games) : null }; })()''')
         check(over == 'win' and end['reads'] == 0 and end['set'] is None, 'through the whole Realm rival match and back to the world, RUN.rival is never read or set', [over, end])
         check(not end['has'] and not end['saved'] and end['savedLen'] > 0, 'and the Realm save has no Sudden Death rival club', end)
+        check(not end['rv'] and end['series'] is None, 'and its games carry no rival club, so no series', end)
         check(not rerrs, 'no page errors in the Realm', rerrs[:5])
         await b.close()
     print('FAILS:', len(FAILS))

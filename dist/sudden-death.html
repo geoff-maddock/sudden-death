@@ -2207,7 +2207,7 @@ function startCombat(ids, type, sport, trait) {
   B.nStart = ids.length;
   // a rival room: the run's rival club (run/run.js) fields this act's elite in its colours (spawn) and under its name
   if (type === 'rival') { const rc = rivalClub(); for (const e of B.enemies) { e.max = e.hp = Math.round(e.hp * (RUN.act ? 1.2 : 1.1)); addSt(e, 'str', 1 + RUN.act); e.n = (rc ? rivalWord(rc) : 'Rival') + ' ' + e.n.replace(/^The /, ''); }
-    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rc.motto}"`, 'sys'); }
+    if (rc) log(`${rc.roster[0][0]}, captain of the ${rc.name}: "${rivalLine()}"`, 'sys'); }
   if (ids.some(id => ENEMIES[id].ai.quarters)) { B.sport = QUARTER_SPORT[0]; }
   assignOwners();
   B.draw = shuffle(RUN.deck.map(c => ({ uid: c.uid, id: c.id, up: c.up, own: c.own, sk: c.sk })));
@@ -2775,6 +2775,8 @@ function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.la
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');
+  // the card that did them the most harm this game (the rival club remembers it: run/rival.js)
+  if (C.dmg > 0 && C.dmg > ((B.sc.harm && B.sc.harm.dmg) || 0)) B.sc.harm = { id: card.id, up: card.up ? 1 : 0, dmg: C.dmg };
   const lastKill = B.over === 'win' || !alive().length;
   switch (B.sport) {
     case 'baseball': {
@@ -3863,6 +3865,7 @@ function gameScore(g, me) {
 }
 function afterCombat() {
   logGame(false);
+  if (B.type === 'rival' && rivalClub()) rivalRecord(RUN.games[RUN.games.length - 1]); // what the rival club remembers (run/rival.js)
   RUN.stats.fights++; RUN.actFights = (RUN.actFights || 0) + 1;
   if (B.type === 'elite' || B.type === 'rival') RUN.stats.elites++;
   if (B.type === 'rival') RUN.stats.rivals = (RUN.stats.rivals || 0) + 1;
@@ -4310,6 +4313,75 @@ recordRun = function (result) {
   Object.assign(e, { st: result, act: RUN.act, floor: RUN.floor, score: runScore(RUN), sw: RUN.stats.sportsWins || 0 });
   saveDaily(rec);
 };
+/* The rival club's memory (issue #127, phase 2). The club itself is run/run.js's (giveRival, rivalClub).
+   - After each rivalry game you win (the fight; a lost fight ends the run), rivalRecord keeps what the rival remembers
+     of the sports game in RUN.rival.games: the act, the sport, the score, whether you won it, your player of the game
+     (by name) and the card that did them the most harm (B.sc.harm, kept by sportCardEnd). The season log's entry gets
+     the club's id (g.rv), so the series can be counted from the games alone, archived runs included.
+   - Before the next one, rivalLine is the captain's line (the fight log and a speech bubble) and rivalBanner the
+     opening banner, both from the last record only, with its true names and numbers.
+   - The series is the rivalry games' sports results, yours against theirs (a draw is not a win for you).
+   Plain data only; the Realm reads none of it (rivalClub is null there, and its games carry no g.rv). */
+const RIVAL_AT = { baseball: 'on the diamond', football: 'on the gridiron', hockey: 'on the ice', basketball: 'on the court', soccer: 'on the pitch', golf: 'on the links', bowling: 'on the lanes', curling: 'on the sheet', jousting: 'in the lists', boxing: 'in the ring' };
+function rivalRecord(g) {
+  const R = RUN.rival; if (!R || !CLUBS[R.club] || !g || g.type !== 'rival' || g.fell) return null;
+  const m = { act: g.act, sport: g.sport, us: g.us, them: g.them, won: g.won ? 1 : 0 };
+  if (g.sport === 'boxing' && (g.ko || (g.hl || []).includes('ko'))) { m.ko = 1; m.rd = g.turns; }
+  if (g.sport === 'golf') { m.strokes = Math.max(0, g.strokes); m.par = g.par; }
+  if (g.sport === 'bowling') m.strike = g.strike ? 1 : 0;
+  if (g.mvp) m.mvp = memberName(g.mvp);
+  const h = B && B.sc && B.sc.harm; if (h && CARDS[h.id]) m.card = { id: h.id, up: h.up ? 1 : 0, dmg: h.dmg };
+  g.rv = R.club;
+  (R.games = R.games || []).push(m);
+  return m;
+}
+const rivalCardName = c => CARDS[c.id].n + (c.up ? '+' : '');
+// the series so far, from a season's games: { club, w, l }, or null with no rivalry game in it
+function rivalSeries(games) {
+  let s = null;
+  for (const g of games || []) if (g.rv && CLUBS[g.rv] && !g.fell) { s = s || { club: g.rv, w: 0, l: 0 }; s[g.won ? 'w' : 'l']++; }
+  return s;
+}
+function rivalSeriesText(s) {
+  const W = rivalWord(CLUBS[s.club]);
+  return s.w + s.l >= 3 ? (s.w > s.l ? `Series won ${s.w}–${s.l} against ${W}` : `Series lost ${s.w}–${s.l} to ${W}`) : `Series ${s.w}–${s.l} against ${W}`;
+}
+// the last game in a few words, for the banner: "you won 3–1 at baseball"
+function rivalLast(m) {
+  const sp = SPORT_NAME[m.sport].toLowerCase();
+  if (m.sport === 'boxing') return m.ko ? `you knocked them out in round ${m.rd}` : `${m.won ? 'you' : 'they'} won ${m.won ? m.us : m.them}–${m.won ? m.them : m.us} on the cards`;
+  if (m.sport === 'golf') return `${m.strokes} strokes on a par ${m.par}: ${m.won ? 'you' : 'they'} won at golf`;
+  if (m.sport === 'bowling') return m.won ? 'you bowled a strike' : 'no strike from you: they won at bowling';
+  if (!m.won && m.us === m.them) return `a ${m.us}–${m.them} draw at ${sp}`;
+  if (!m.won && m.us > m.them) return `they won at ${sp}: your last score came after the whistle`;
+  return `${m.won ? 'you' : 'they'} won ${m.won ? m.us : m.them}–${m.won ? m.them : m.us} at ${sp}`;
+}
+// the captain's line before a rivalry game, in the club's voice
+function rivalLine() {
+  const c = rivalClub(); if (!c) return null;
+  const G = RUN.rival.games || [], m = G[G.length - 1], at = m && RIVAL_AT[m.sport];
+  if (!m) return `First meeting. ${rivalWord(c)} will remember this one.`;
+  if (m.won) {
+    const how = m.sport === 'boxing' ? (m.ko ? `with a knockout in round ${m.rd}` : `on the cards, ${m.us}–${m.them}`)
+      : m.sport === 'golf' ? `${at}, ${m.strokes} strokes on a par ${m.par}` : m.sport === 'bowling' ? `${at} with a strike` : `${m.us}–${m.them} ${at}`;
+    const who = m.mvp && m.card ? ` ${m.mvp} had a big game, and ${rivalCardName(m.card)} hurt us most.` : m.mvp ? ` ${m.mvp} had a big game.` : m.card ? ` ${rivalCardName(m.card)} hurt us most.` : '';
+    return `Last time you beat us ${how}.${who} Not again.`;
+  }
+  if (m.sport === 'boxing') return m.us === m.them ? `The cards said ${m.us}–${m.them} last time. A draw is no win for you.` : `We won on the cards last time, ${m.them}–${m.us}. Your scoreboard still says so.`;
+  if (m.sport === 'golf') return `We won the game last time: ${m.strokes} strokes from you on a par ${m.par}. Your scoreboard still says so.`;
+  if (m.sport === 'bowling') return `We won the game last time: no strike from you ${at}. Your scoreboard still says so.`;
+  if (m.us === m.them) return `It finished ${m.us}–${m.them} ${at} last time. A draw is no win for you.`;
+  // (the last card's score can land after the final whistle: the board shows it, the game stays a loss)
+  if (m.us > m.them) return `Your last score came after the whistle last time, so the game was ours. We remember.`;
+  return `We won the game last time, ${m.them}–${m.us} ${at}. Your scoreboard still says so.`;
+}
+// the opening banner: { t, sub }
+function rivalBanner() {
+  const c = rivalClub(); if (!c) return null;
+  const G = RUN.rival.games || [], m = G[G.length - 1];
+  if (!m) return { t: `Rivalry game: ${c.name}`, sub: 'First meeting. Three rivalry games make the series.' };
+  return { t: `Rematch: ${c.name}`, sub: `${rivalSeriesText(rivalSeries(RUN.games))}. Last time ${rivalLast(m)}.` };
+}
 /* p6: the interface — icons, cards, the run bar and the map */
 
 /* ---------- small SVG icon set (trophies, tonics, map nodes) ---------- */
@@ -4952,7 +5024,7 @@ function drawFight(c, dt) {
       if (B.sport === 'baseball') for (let k = 0; k < 3; k++) circ(c, bx + bw + 8 + k * 9, by + 6, 3.4, (B.hits[e.uid] || 0) > k ? '#ffe17a' : 'rgba(255,255,255,.18)');
       drawStatusPills(c, e.st, x, by + 16);
       if (B.phase !== 'done') drawIntent(c, e, x, y - hgt - 18 + (e.kind === 'orb' ? -10 : 0));
-      if (a.say && now >= a.say.t && now - a.say.t < a.say.life) { const k = now - a.say.t; c.save(); c.globalAlpha = Math.min(1, (a.say.life - k) * 3); c.font = F_TXT(15); const w = c.measureText(a.say.text).width + 16; rr(c, x - w / 2, y - hgt - 62 - k * 8, w, 22, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill(); txt(c, a.say.text, x, y - hgt - 46 - k * 8, F_TXT(15), '#21160f', 'center'); c.restore(); }
+      if (a.say && now >= a.say.t && now - a.say.t < a.say.life) drawSay(c, a.say, x, y - hgt - 62, now - a.say.t);
     } });
   });
   draws.sort((a, b) => a.y - b.y).forEach(d => d.f());
@@ -4998,6 +5070,17 @@ function drawDice(c) {
   if (!rolling) { c.save(); c.globalAlpha = Math.min(1, (2.1 - k) * 3); txt(c, `${d.label ? d.label + ': ' : ''}${d.r}${d.bonus ? ' + ' + d.bonus : ''} vs ${d.dc}  ${d.crit ? 'CRITICAL' : d.r === 1 ? 'FUMBLE' : d.ok ? 'HIT' : 'MISS'}`, 480, 210, F_HUD(24), d.ok ? '#7fe08a' : '#ff8a7a', 'center'); c.restore(); }
 }
 // turn engine events into animation
+// a speech bubble over an enemy: wrapped to lines of up to 330px (a rival captain's line runs long), kept inside the field
+function drawSay(c, s, x, y0, k) {
+  c.save(); c.globalAlpha = Math.min(1, (s.life - k) * 3); c.font = F_TXT(15);
+  const lines = []; let cur = '';
+  for (const w of s.text.split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && c.measureText(t).width > 330) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur);
+  const w = Math.max(...lines.map(l => c.measureText(l).width)) + 16, cx = clamp(x, w / 2 + 6, SW - w / 2 - 6), top = y0 - (lines.length - 1) * 18 - Math.min(k, 1.5) * 8;
+  rr(c, cx - w / 2, top, w, 4 + lines.length * 18, 5); c.fillStyle = 'rgba(239,228,204,.95)'; c.fill();
+  lines.forEach((l, i) => txt(c, l, cx, top + 16 + i * 18, F_TXT(15), '#21160f', 'center'));
+  c.restore();
+}
 function consumeFx() {
   if (!B) return;
   let delay = 0;
@@ -6085,9 +6168,11 @@ function beginFight(enc) {
   A.vfx = [];
   if (enc.type === 'boss') for (const e of B.enemies) if (isBoss(e)) { const a = entA(e.uid); a.enter = A.t + .9; a.landed = 0; }
   const boss = enc.type === 'boss' ? ENEMIES[enc.ids.find(id => ENEMIES[id].boss) || enc.ids[0]] : null;
-  B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${rivalClub() ? rivalClub().name : B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
-  // the rival's captain speaks once the banner is down
-  if (enc.type === 'rival' && rivalClub()) B.fx.push({ k: 'say', e: B.enemies[0].uid, t: rivalClub().motto, d: 1.9, life: 3 });
+  const rb = enc.type === 'rival' && rivalClub() ? rivalBanner() : null;
+  if (!rb) B.fx.unshift({ k: 'banner', t: boss ? boss.n.split(',')[0] : enc.type === 'rival' ? `Rivalry game: ${B.enemies[0].n}` : enc.type === 'elite' ? `Elite: ${ENEMIES[enc.ids[0]].n}${enc.trait ? ` (${ELITE_TRAITS[enc.trait].n})` : ''}` : `${SPORTS[B.sport].n}: ${SPORTS[B.sport].rule}`, sub: boss && boss.id === 'baron' ? 'Four quarters, four sports. Every three turns the game changes.' : SPORT_BRIEF[B.sport] });
+  // a rival club's game: its banner goes last, so the sport perk's or the sky's doesn't cover it (the perk is named in
+  // it, and both are in the log), and the captain says what happened last time once it is down (run/rival.js)
+  if (rb) { B.fx.push({ k: 'banner', t: rb.t + (B.sp && SPORT_PERKS[B.sp] ? ` · ${SPORT_PERKS[B.sp].n}` : ''), sub: rb.sub }, { k: 'say', e: B.enemies[0].uid, t: rivalLine(), d: 1.9, life: 5 }); }
   consumeFx(); renderFightHUD();
   sfx.horn();
 }
@@ -6148,7 +6233,8 @@ function renderReward() {
   const P = RUN.panel, rw = P.rw, el = $('v-panel');
   const head = P.type === 'boss' ? 'The boss falls' : P.type === 'rival' ? 'Rivalry won' : P.type === 'elite' ? 'Elite beaten' : 'Victory';
   const sp = rw.sports, T = B && B.enemies[0] ? B.enemies[0].team.short : 'PIT';
-  el.innerHTML = `<div class="panel"><h2>${head}</h2>${rw.golf ? `<p class="result">${esc(rw.golf)}.</p>` : ''}${P.stakes ? `<div class="potg stakes${P.stakes.won ? '' : ' lost'}">${svgI(ICO.gem)}<div><small>High stakes: ${esc(STAKES[P.stakes.id].n)}</small><b>${esc(P.stakes.what)}</b></div></div>` : ''}${(P.goals || []).map(g => typeof g === 'string' ? '' : `<div class="potg goalhit">${svgI(ICO.gem)}<div><small>Season goal, tier ${TIER_NAME[g.tier]} complete${g.tier < 2 ? ': next tier unlocked' : ''}</small><b>${esc(GOALS[g.id].n(RUN.act, g.need))}</b><span>${esc(g.pay)}${g.t === 'practice' || g.t === 'card' ? ': below' : ''}</span></div></div>`).join('')}${P.potg ? `<div class="potg">${sportSVG(P.potg.sport, 34)}<div><small>Play of the game</small>${P.potg.card ? `<b>${P.potg.who && P.potg.who !== 'line' ? esc(memberName(P.potg.who)) + '’s ' : ''}${esc(P.potg.card)}</b><span>${esc(P.potg.what)}</span>` : `<b>${esc(P.potg.what.replace(/^./, m => m.toUpperCase()))}</b>`}</div></div>` : ''}${rw.trait ? `<p class="result">Scouting report was right: ${esc(ELITE_TRAITS[rw.trait].n)}. Bonus: ${esc(ELITE_TRAITS[rw.trait].pay.toLowerCase())}</p>` : ''}${P.strike ? '<p class="result">Strike! Every pin down in one turn: you healed 10.</p>' : ''}
+  const ser = P.type === 'rival' && rivalClub() ? rivalSeries(RUN.games) : null; // the series after this game (run/rival.js)
+  el.innerHTML = `<div class="panel"><h2>${head}</h2>${ser ? `<p class="result series">${esc(rivalSeriesText(ser))}.</p>` : ''}${rw.golf ? `<p class="result">${esc(rw.golf)}.</p>` : ''}${P.stakes ? `<div class="potg stakes${P.stakes.won ? '' : ' lost'}">${svgI(ICO.gem)}<div><small>High stakes: ${esc(STAKES[P.stakes.id].n)}</small><b>${esc(P.stakes.what)}</b></div></div>` : ''}${(P.goals || []).map(g => typeof g === 'string' ? '' : `<div class="potg goalhit">${svgI(ICO.gem)}<div><small>Season goal, tier ${TIER_NAME[g.tier]} complete${g.tier < 2 ? ': next tier unlocked' : ''}</small><b>${esc(GOALS[g.id].n(RUN.act, g.need))}</b><span>${esc(g.pay)}${g.t === 'practice' || g.t === 'card' ? ': below' : ''}</span></div></div>`).join('')}${P.potg ? `<div class="potg">${sportSVG(P.potg.sport, 34)}<div><small>Play of the game</small>${P.potg.card ? `<b>${P.potg.who && P.potg.who !== 'line' ? esc(memberName(P.potg.who)) + '’s ' : ''}${esc(P.potg.card)}</b><span>${esc(P.potg.what)}</span>` : `<b>${esc(P.potg.what.replace(/^./, m => m.toUpperCase()))}</b>`}</div></div>` : ''}${rw.trait ? `<p class="result">Scouting report was right: ${esc(ELITE_TRAITS[rw.trait].n)}. Bonus: ${esc(ELITE_TRAITS[rw.trait].pay.toLowerCase())}</p>` : ''}${P.strike ? '<p class="result">Strike! Every pin down in one turn: you healed 10.</p>' : ''}
     ${sp ? `<div class="scorecard"><h4 style="margin:0">Sports win: you won the ${SPORT_NAME[sp.sport].toLowerCase()} game too</h4>${SPORT_UNIT[sp.sport] ? `<div class="big">${CLUBS[RUN.club].short} ${sp.us}, ${esc(T)} ${sp.them}</div>` : sp.sport === 'boxing' ? (g => g ? `<div class="big">${g.ko ? `Knockout in round ${g.turns}` : `Won on the cards, ${g.us}–${g.them}`}</div>` : '')((RUN.games || [])[RUN.games.length - 1]) : ''}${sp.hl.length ? `<div class="hls">${sp.hl.map(h => `<span>${esc(HL_NAME[h])}</span>`).join('')}</div>` : ''}<span class="hint">${(() => { const g = (RUN.games || [])[RUN.games.length - 1]; return g && g.mvp ? `Player of the game: ${esc(memberName(g.mvp))} (${g.ps[g.mvp].d} damage${g.ps[g.mvp].p ? `, ${g.ps[g.mvp].p} points` : ''}). ` : ''; })()}Season record now ${gameRecord(RUN.games)}. +${sp.style} style points, ${15 + 10 * sp.hl.length} bonus gold in the purse below${rw.reel ? ', and a pick from the highlight reel' : ''}.</span></div>` : B && B.sc && SPORT_UNIT[B.sport] && !P.rw.sports ? `<p class="hint">Fight won, game lost: ${CLUBS[RUN.club].short} ${B.sc.us}, ${esc(T)} ${B.sc.them}. Outscore them next time for a sports win.</p>` : B && B.sc && B.sport === 'boxing' && !P.rw.sports ? `<p class="hint">Fight won, game lost on the cards, ${B.sc.rounds[0]}–${B.sc.rounds[1]}. Knock the last of them out with a card and the game is yours.</p>` : ''}
     <div class="rewards" id="rwList"></div><div id="rwReel"></div><div id="rwCards"></div><div class="row"><button class="btn" id="bCont">${P.type === 'boss' ? (RUN.act >= 2 ? 'Lift the Cup' : 'Descend deeper') : 'Back to the map'}</button></div></div>`;
   const L = $('rwList');
@@ -6290,7 +6376,7 @@ function renderHelp() {
     <section><h3>A fight</h3><p class="hint">You and the enemies take turns. On your turn you get 3 <b>Stamina</b> and draw 5 cards. Each card costs Stamina to play (the number in its corner). Attacks hit an enemy, Skills mostly protect you, Powers stay in play for the rest of the fight. When you are done, end your turn and every enemy carries out the intent shown over its head.</p>
     <p class="hint">Your three monsters share one pool of HP. If it hits zero, the run is over. HP carries from fight to fight, so a clean win matters.</p>
     <p class="hint">Click a card to play it, or drag it onto an enemy. If it needs a target and there is more than one enemy, click the enemy. While a card is selected or hovered, the HP bars show how much it will take off, and LETHAL marks a kill. Keys: <kbd>1</kbd>–<kbd>0</kbd> pick a card, arrows choose a target, <kbd>Enter</kbd> plays it, <kbd>E</kbd> ends your turn. Hover an enemy to read exactly what it is about to do.</p></section>
-    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the other seven, named on the run bar: the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer.</p>
+    <section><h3>The descent</h3><p class="hint">Each act is a map of branching paths. Brawls give gold and a new card. Elites are harder and drop a trophy. Locker Rooms heal you or upgrade a card. The Pro Shop sells cards, trophies and tonics, and will take a card off your hands. Unknown rooms are events, and most of them want a d20. Each run also has a rival club, one of the other seven, named on the run bar: the Rivalry game room in each act fields that act's elite in their colours, with a bigger purse and a Hall of Fame card on offer. They remember the last game: before a rematch their captain says how it went. Three rivalry games make a series, counted on the scoreboard (win the fight but lose the game, or draw it, and that game is theirs); the reward panel and the season log keep the count.</p>
     <p class="hint">Beat the act’s boss to go deeper. Beat whoever waits at the bottom of the Brimstone Pit to win the Cup. The run saves after every room; close the tab and pick it up from the title screen.</p>
     <p class="hint">Your deck grows from your three monsters’ cards plus the league playbook. Pick the line carefully: a Kobold brings fire, a Lich brings the Plague, an Ogre brings an appetite.</p></section>
   </div>
@@ -6339,13 +6425,15 @@ const mvpName = k => (MVP_NAMES && MVP_NAMES[k]) || memberName(k);
 function seasonTable(games, me) {
   if (!games || !games.length) return '<p class="hint">No games played yet.</p>';
   const TY = { normal: 'Brawl', elite: 'Elite', rival: 'Rivalry', boss: 'Boss' };
-  return `<div class="tablewrap"><table class="season"><thead><tr><th>#</th><th>Act</th><th>Opponent</th><th>Sport</th><th>Final</th><th>Result</th><th>Player of the game</th><th>Highlights</th></tr></thead><tbody>${games.map((g, i) => `<tr class="${g.fell ? 'fell' : g.won ? 'won' : ''}"><td>${i + 1}</td><td>${g.act + 1}</td><td>${esc((g.foes || []).join(', '))}<br><small>${TY[g.type] || ''}</small></td><td>${g.q ? `Four quarters<br><small>ended in ${SPORT_NAME[g.sport].toLowerCase()}</small>` : SPORT_NAME[g.sport]}</td><td>${esc(gameScore(g, me))}</td><td>${g.fell ? 'Fell' : g.won ? '<b>W</b>' : 'L'}</td><td>${g.mvp ? `${esc(mvpName(g.mvp))}<br><small>${((g.ps || {})[g.mvp] || {}).d || 0} dmg${((g.ps || {})[g.mvp] || {}).p ? `, ${g.ps[g.mvp].p} pts` : ''}</small>` : ''}</td><td>${(g.hl || []).map(h => `<span class="hlt">${esc(HL_NAME[h])}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>`;
+  // a rival club's game shows the series as it stood after it (run/rival.js)
+  const ser = (g, i) => { const s = g.rv && !g.fell ? rivalSeries(games.slice(0, i + 1)) : null; return s ? `Rivalry, series ${s.w}–${s.l}` : TY[g.type] || ''; };
+  return `<div class="tablewrap"><table class="season"><thead><tr><th>#</th><th>Act</th><th>Opponent</th><th>Sport</th><th>Final</th><th>Result</th><th>Player of the game</th><th>Highlights</th></tr></thead><tbody>${games.map((g, i) => `<tr class="${g.fell ? 'fell' : g.won ? 'won' : ''}"><td>${i + 1}</td><td>${g.act + 1}</td><td>${esc((g.foes || []).join(', '))}<br><small>${ser(g, i)}</small></td><td>${g.q ? `Four quarters<br><small>ended in ${SPORT_NAME[g.sport].toLowerCase()}</small>` : SPORT_NAME[g.sport]}</td><td>${esc(gameScore(g, me))}</td><td>${g.fell ? 'Fell' : g.won ? '<b>W</b>' : 'L'}</td><td>${g.mvp ? `${esc(mvpName(g.mvp))}<br><small>${((g.ps || {})[g.mvp] || {}).d || 0} dmg${((g.ps || {})[g.mvp] || {}).p ? `, ${g.ps[g.mvp].p} pts` : ''}</small>` : ''}</td><td>${(g.hl || []).map(h => `<span class="hlt">${esc(HL_NAME[h])}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function showSeason(games, me, title) {
   const won = games.filter(g => g.won).length, swept = {};
   for (const g of games) { const k = g.sport; swept[k] = swept[k] || [0, 0]; swept[k][g.won ? 0 : 1]++; }
   modal(`<header><h3>${esc(title || 'The season')}: ${won}–${games.length - won} in games</h3><button class="ghost" data-close>Close</button></header>
-    <div class="deckbar">${Object.entries(swept).map(([k, [w, l]]) => `<span>${SPORT_NAME[k]} <b>${w}–${l}</b></span>`).join('')}</div>${seasonTable(games, me)}
+    <div class="deckbar">${(s => s ? `<span class="series"><b>${esc(rivalSeriesText(s))}</b></span>` : '')(rivalSeries(games))}${Object.entries(swept).map(([k, [w, l]]) => `<span>${SPORT_NAME[k]} <b>${w}–${l}</b></span>`).join('')}</div>${seasonTable(games, me)}
     <p class="hint">W means you won the game as well as the fight (a sports win). L means you won the fight but lost on the scoreboard.</p>`);
 }
 function renderRecords() {
