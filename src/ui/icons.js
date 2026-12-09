@@ -22,6 +22,7 @@ const ICO = {
   belt: '<rect x="2" y="9" width="20" height="7" rx="2" fill="#6b4a2a" stroke="#21160f" stroke-width="1.5"/><rect x="6" y="6" width="3" height="7" fill="#ff6a6a" stroke="#21160f"/><rect x="11" y="6" width="3" height="7" fill="#7fd6ff" stroke="#21160f"/><rect x="16" y="6" width="3" height="7" fill="#7fe08a" stroke="#21160f"/>',
   ball: '<circle cx="12" cy="12" r="8" fill="#f2ead8" stroke="#21160f" stroke-width="1.5"/><path d="M7 6c2 3 2 9 0 12M17 6c-2 3-2 9 0 12" fill="none" stroke="#d83a3a" stroke-width="1.2"/>',
   tooth: '<path d="M6 4c3-2 9-2 12 0 1 5-2 7-2 12l-2 5-2-6-2 6-2-5c0-5-3-7-2-12z" fill="#f2ead8" stroke="#21160f" stroke-width="1.5"/>',
+  pennant: '<path d="M6 2v20" stroke="#21160f" stroke-width="2" stroke-linecap="round"/><path d="M7 4l13 4.5L7 13z" fill="#ffd166" stroke="#21160f" stroke-width="1.5" stroke-linejoin="round"/>',
   cup: '<path d="M6 3h12v6c0 4-3 6-6 6s-6-2-6-6z" fill="#c9d0d6" stroke="#21160f" stroke-width="1.5"/><path d="M10 15h4v3h3v3H7v-3h3z" fill="#9aa4ac" stroke="#21160f" stroke-width="1.5"/>',
   jersey: '<path d="M8 3l-5 3 2 5 2-1v11h10V10l2 1 2-5-5-3c-1 2-3 2-4 2s-3 0-4-2z" fill="#d9573b" stroke="#21160f" stroke-width="1.5"/><text x="12" y="17" font-size="7" text-anchor="middle" fill="#fff" font-family="Jersey 10">13</text>',
   book: '<path d="M4 4h7c1 0 1 1 1 1v15c0-1-1-1-1-1H4zM20 4h-7c-1 0-1 1-1 1v15c0-1 1-1 1-1h7z" fill="#e9dcc0" stroke="#21160f" stroke-width="1.5"/><path d="M6 8l3 3M9 8l-3 3M15 9a2 2 0 1 0 .1 0" stroke="#a8321e" fill="none"/>',

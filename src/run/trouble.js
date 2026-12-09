@@ -16,7 +16,10 @@ function rollPerks() {
   const odds = (PERK_ODDS[B.type] || PERK_ODDS.normal)[Math.min(2, RUN.act)];
   if (R() >= odds) return;
   const al = alive(); if (!al.length) return;
-  const e = al.find(x => isBoss(x)) || pick(al), id = pick(Object.keys(SPORT_PERKS));
+  const e = al.find(x => isBoss(x)) || pick(al); let id = pick(Object.keys(SPORT_PERKS));
+  // a rival club's rematch: the perk that answers how you beat them last time (run/rival.js), said in the log
+  const adj = B.type === 'rival' && rivalClub() ? rivalAnswer(B.sport) : null;
+  if (adj) { id = adj.id; B.rvWhy = adj.why; log(`${rivalClub().roster[0][0]}: "${adj.why}"`, 'bad'); }
   e.sp = id; B.sp = id;
   fx({ k: 'banner', t: `${e.n.split(',')[0]}: ${SPORT_PERKS[id].n}`, sub: SPORT_PERKS[id].desc, small: 1 });
   log(`Scouting report: ${e.n.split(',')[0]} is ${/^[AEIOU]/.test(SPORT_PERKS[id].n) ? 'an' : 'a'} ${SPORT_PERKS[id].n.toLowerCase()}. ${SPORT_PERKS[id].desc}`, 'bad');
