@@ -193,6 +193,43 @@ async def phase3(pg):
     check(d1 == d2 and d1['sp'] == 'headstart', 'a daily gives everyone the same rival and the same answer to the same last game', [d1, d2])
     await pg.evaluate("PERK_ODDS.rival = [.6, .7, .8]")
 
+# review 2: a late bowling strike, the series in Records, one stroke, a banner with no rivalry game in the season
+async def review2(pg):
+    await pg.goto(GAME_URL); await pg.wait_for_function("typeof beginFight === 'function'")
+    await pg.evaluate("TIPS_SEEN.push(...Object.keys(TIPS)); SET.replay = false;" + GAME + "; 0")
+    # a rival room is one elite (one pin): the kill is always a strike, a win only by frame 4
+    BOWL = """(turn => { localStorage.clear(); B = null; newRun('cragspire', [0, 1, 2], undefined, undefined, 5150); RUN.path = []; RUN.act = 0; RUN.map = genMap(0); RUN.pos = null;
+      const n = Object.values(RUN.map.nodes).find(n => n.t === 'rival'); n.sport = 'bowling'; delete n.stakes; enterNode(n.k);
+      B.sp = null; B.enemies.forEach(e => { delete e.sp; e.hp = e.max = 40; e.block = 0; e.st = { stun: 1 }; }); B.turn = turn; B.energy = 9; B.hand = [mkCard('min_gore')]; B.P.st.str = 80; playCard(0, 0); delete B.P.st.str;
+      consumeFx(); finishFight(); const g = RUN.games[RUN.games.length - 1], m = RUN.rival.games.slice(-1)[0];
+      return { nStart: B.nStart, won: g.won, strike: g.strike, hl: g.hl, m, line: rivalLine(), last: rivalLast(m) }; })"""
+    late = await pg.evaluate(BOWL + "(6)")
+    check(late['nStart'] == 1 and late['strike'] and not late['won'] and late['m'].get('frame') == 6, 'a rival bowling game struck in frame 6: a strike, a loss, and the frame kept', late)
+    check(late['line'] == 'Your strike came too late last time: frame 6. The game was ours.' and late['last'] == 'your strike came too late (frame 6): they won at bowling',
+          'and the captain and the banner say the strike came too late, not that there was none', late)
+    early = await pg.evaluate(BOWL + "(1)")
+    check(early['won'] and early['m'].get('frame') == 1 and early['line'].startswith('Last time you beat us on the lanes with a strike in frame 1.') and early['last'] == 'you bowled a strike',
+          'a strike in frame 1 wins, and the words say so', early)
+    none = await pg.evaluate("(() => { const m = { act: 0, sport: 'bowling', us: 0, them: 0, won: 0, strike: 0 }; RUN.rival.games = [m]; return [rivalLine(), rivalLast(m)]; })()")
+    check(none == ['We won the game last time: no strike from you on the lanes. Your scoreboard still says so.', 'no strike from you: they won at bowling'], 'with no strike at all the words say none', none)
+    # one stroke is one stroke
+    one = await pg.evaluate("""(() => { const say = m => { RUN.rival.games = [m]; return [rivalLine(), rivalLast(m)]; };
+      return [say({ act: 0, sport: 'golf', us: 0, them: 0, won: 1, strokes: 1, par: 3 }), say({ act: 0, sport: 'golf', us: 0, them: 0, won: 0, strokes: 1, par: 3 })]; })()""")
+    check(all('1 strokes' not in t and '1 stroke ' in t for pair in one for t in pair), 'a hole in one is "1 stroke", in the line and the banner', one)
+    # the banner with a memory but no rivalry game in the season's games (an edited or partial save): no throw, the memory counts
+    bn = await pg.evaluate("""(() => { RUN.rival.games = [{ act: 0, sport: 'hockey', us: 3, them: 1, won: 1 }, { act: 1, sport: 'soccer', us: 0, them: 2, won: 0 }]; RUN.games = [];
+      try { return rivalBanner(); } catch (e) { return { err: String(e) }; } })()""")
+    W = await pg.evaluate("rivalWord(rivalClub())")
+    check(not bn.get('err') and bn.get('sub', '').startswith(f'Series 1–1 against {W}. Last time'), 'a banner with no rivalry game in the season counts the series from the memory', bn)
+    # an archived run keeps its series: recordRun, then the Records page's season view
+    await pg.evaluate("localStorage.clear(); B = null; newRun('cragspire', [0, 1, 2], undefined, undefined, 4040); RUN.path = []; 0")
+    for a, (us, them) in enumerate([(2, 0), (0, 2), (2, 0)]): await pg.evaluate("RG(%d, 'soccer', %d, %d)" % (a, us, them))
+    live = await pg.evaluate("rivalSeriesText(rivalSeries(RUN.games))")
+    rec = await pg.evaluate("""(() => { RUN.panel = null; recordRun('lose'); renderRecords(); document.querySelector('#pg-rec [data-season]').click();
+      const md = document.querySelector('.modal, #modal') || document.body; const ser = md.querySelector('.deckbar .series');
+      return { series: ser && ser.textContent, rows: [...md.querySelectorAll('td, .ty')].map(x => x.textContent).filter(t => /Rivalry/.test(t)) }; })()""")
+    check(rec['series'] == live and len(rec['rows']) == 3 and all('series' in r for r in rec['rows']), f'a past season in Records keeps the series ("{live}") and its rivalry rows', rec)
+
 # the bots (test/lab.js) record each rivalry game they win, as a player's run does
 async def lab_records(b):
     pg = await b.new_page(); await pg.add_init_script('window.__SD_LAB = true;')
@@ -319,6 +356,7 @@ async def main():
         check(all(n.startswith('Rival ') for n in o3['names']) and r3.get('club') in CLUB_IDS, 'that game kept the old look, and the run has a rival club from the next act\'s room on', [o3['names'], r3['club']])
         await phase2(pg, CLUB_IDS)
         await phase3(pg)
+        await review2(pg)
         check(not errs, 'no page errors in Sudden Death', errs[:5])
         await pg.close()
         await lab_records(b)

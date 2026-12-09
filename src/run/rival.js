@@ -19,7 +19,8 @@ function rivalRecord(g) {
   const m = { act: g.act, sport: g.sport, us: g.us, them: g.them, won: g.won ? 1 : 0 };
   if (g.sport === 'boxing' && (g.ko || (g.hl || []).includes('ko'))) { m.ko = 1; m.rd = g.turns; }
   if (g.sport === 'golf') { m.strokes = Math.max(0, g.strokes); m.par = g.par; }
-  if (g.sport === 'bowling') m.strike = g.strike ? 1 : 0;
+  // (a strike wins only by frame 4: a later one is kept with its frame, m.frame, so the words can say it came too late)
+  if (g.sport === 'bowling') { m.strike = g.strike ? 1 : 0; if (g.strike && B && B.strike) m.frame = B.strike; }
   if (g.mvp) m.mvp = memberName(g.mvp);
   const h = B && B.sc && B.sc.harm; if (h && CARDS[h.id]) m.card = { id: h.id, up: h.up ? 1 : 0, dmg: h.dmg };
   g.rv = R.club;
@@ -55,6 +56,7 @@ function rivalAnswer(sport) {
   if (id !== 'stopper' && !SPORT_UNIT[sport]) id = 'stopper'; // (a score ahead, or a score counted twice, needs a game that keeps score)
   return { id, why: `${why} ${RIVAL_ANSWER[id]}` };
 }
+const rivalStrokes = m => `${m.strokes} stroke${m.strokes === 1 ? '' : 's'}`;
 const rivalCardName = c => CARDS[c.id].n + (c.up ? '+' : '');
 // the series so far, from a season's games: { club, w, l }, or null with no rivalry game in it
 function rivalSeries(games) {
@@ -70,8 +72,8 @@ function rivalSeriesText(s) {
 function rivalLast(m) {
   const sp = SPORT_NAME[m.sport].toLowerCase();
   if (m.sport === 'boxing') return m.ko ? `you knocked them out in round ${m.rd}` : `${m.won ? 'you' : 'they'} won ${m.won ? m.us : m.them}–${m.won ? m.them : m.us} on the cards`;
-  if (m.sport === 'golf') return `${m.strokes} strokes on a par ${m.par}: ${m.won ? 'you' : 'they'} won at golf`;
-  if (m.sport === 'bowling') return m.won ? 'you bowled a strike' : 'no strike from you: they won at bowling';
+  if (m.sport === 'golf') return `${rivalStrokes(m)} on a par ${m.par}: ${m.won ? 'you' : 'they'} won at golf`;
+  if (m.sport === 'bowling') return m.won ? 'you bowled a strike' : m.strike ? `your strike came too late${m.frame ? ` (frame ${m.frame})` : ''}: they won at bowling` : 'no strike from you: they won at bowling';
   if (!m.won && m.us === m.them) return `a ${m.us}–${m.them} draw at ${sp}`;
   if (!m.won && m.us > m.them) return `they won at ${sp}: your last score came after the whistle`;
   return `${m.won ? 'you' : 'they'} won ${m.won ? m.us : m.them}–${m.won ? m.them : m.us} at ${sp}`;
@@ -83,13 +85,13 @@ function rivalLine() {
   if (!m) return `First meeting. ${rivalWord(c)} will remember this one.`;
   if (m.won) {
     const how = m.sport === 'boxing' ? (m.ko ? `with a knockout in round ${m.rd}` : `on the cards, ${m.us}–${m.them}`)
-      : m.sport === 'golf' ? `${at}, ${m.strokes} strokes on a par ${m.par}` : m.sport === 'bowling' ? `${at} with a strike` : `${m.us}–${m.them} ${at}`;
+      : m.sport === 'golf' ? `${at}, ${rivalStrokes(m)} on a par ${m.par}` : m.sport === 'bowling' ? `${at} with a strike${m.frame ? ` in frame ${m.frame}` : ''}` : `${m.us}–${m.them} ${at}`;
     const who = m.mvp && m.card ? ` ${m.mvp} had a big game, and ${rivalCardName(m.card)} hurt us most.` : m.mvp ? ` ${m.mvp} had a big game.` : m.card ? ` ${rivalCardName(m.card)} hurt us most.` : '';
     return `Last time you beat us ${how}.${who} Not again.`;
   }
   if (m.sport === 'boxing') return m.us === m.them ? `The cards said ${m.us}–${m.them} last time. A draw is no win for you.` : `We won on the cards last time, ${m.them}–${m.us}. Your scoreboard still says so.`;
-  if (m.sport === 'golf') return `We won the game last time: ${m.strokes} strokes from you on a par ${m.par}. Your scoreboard still says so.`;
-  if (m.sport === 'bowling') return `We won the game last time: no strike from you ${at}. Your scoreboard still says so.`;
+  if (m.sport === 'golf') return `We won the game last time: ${rivalStrokes(m)} from you on a par ${m.par}. Your scoreboard still says so.`;
+  if (m.sport === 'bowling') return m.strike ? `Your strike came too late last time${m.frame ? `: frame ${m.frame}` : ''}. The game was ours.` : `We won the game last time: no strike from you ${at}. Your scoreboard still says so.`;
   if (m.us === m.them) return `It finished ${m.us}–${m.them} ${at} last time. A draw is no win for you.`;
   // (the last card's score can land after the final whistle: the board shows it, the game stays a loss)
   if (m.us > m.them) return `Your last score came after the whistle last time, so the game was ours. We remember.`;
@@ -100,6 +102,7 @@ function rivalBanner() {
   const c = rivalClub(); if (!c) return null;
   const G = RUN.rival.games || [], m = G[G.length - 1];
   if (!m) return { t: `Rivalry game: ${c.name}`, sub: 'First meeting. Three rivalry games make the series.' };
-  const s = rivalSeries(RUN.games);
-  return { t: `Rematch: ${c.name}`, sub: `${s ? rivalSeriesText(s) + '. ' : ''}Last time ${rivalLast(m)}.` };
+  // (the season's games keep the series; should they hold no rivalry game, the club's own memory counts it)
+  const s = rivalSeries(RUN.games) || { club: RUN.rival.club, w: G.filter(x => x.won).length, l: G.filter(x => !x.won).length };
+  return { t: `Rematch: ${c.name}`, sub: `${rivalSeriesText(s)}. Last time ${rivalLast(m)}.` };
 }
