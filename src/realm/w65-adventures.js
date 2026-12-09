@@ -175,18 +175,25 @@ function wAdvNeedMet(need) {
   if (need.tide && (typeof wTide !== 'function' || wTide() !== need.tide)) return false;
   return true;
 }
-/* the speaker's own topic on a story step's word (issue #131), or null: the Ballpark keeper's DIAMOND is the Diamond
-   Cup, Ma Gristle's BOUT her exhibition bout. While the step is live the word starts the story, so its card offers this
-   one too (wAdvOwnRow, w66); with no step live the word is theirs as before */
-function wAdvOwnTopic(who, kw) {
-  const ch = DB.chars[who], k = ch && kw && wFindTopic(ch, kw), t = k && ch.topics[k];
-  return t && t.t && !wTopicBlocked(t) ? k : null;
+/* the speaker's own answer on a live story step's word (issue #131): the Ballpark keeper's DIAMOND is the Diamond
+   Cup, Ma Gristle's BOUT her exhibition bout. While the step is live the word starts the story, so its card offers
+   their answer too (wAdvOwnRow, w66); with no step live the word is theirs as before. The answer comes from their
+   whole talk chain with the adventures quiet (wAdvQuiet), so it is what asking the word would say and do without the
+   step: its text and act after every wrap, its gates, once, give and take, and the journal hearing it. Kept in
+   W_ADV_ASIDE for the card the step's act opens next; null when the speaker has no topic of their own there */
+let wAdvQuiet = false, W_ADV_ASIDE = null;
+function wAdvOwnTopic(who, kw) { const ch = DB.chars[who]; return ch && kw ? wFindTopic(ch, kw) : null; }
+function wAdvOwnSay(who, kw) {
+  if (!wAdvOwnTopic(who, kw)) return null;
+  wAdvQuiet = true;
+  try { const r = wSay(who, kw); return r && r.key && r.text != null ? { text: r.text, act: r.act || null, key: r.key } : null; }
+  finally { wAdvQuiet = false; }
 }
 // a count in a step's line, in words ("three innings")
 const wAdvNum = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
 /* returns { text, act?, key } when an adventure answers, or null to let the character answer as usual */
 function wAdvTalk(id, kw) {
-  if (!WG || !kw) return null;
+  if (!WG || !kw || wAdvQuiet) return null;
   const S = wAdvAll();
   for (const D of W_ADV) {
     const A = S.a[D.id] || null;
@@ -207,8 +214,11 @@ function wAdvTalk(id, kw) {
     for (const L of wAdvLive(D.id, S)) {
       const s = L.step;
       if (s.k === 'visit' || s.who !== id || !wKwHit(s.kw, kw)) continue;
-      if (s.k === 'match') return { text: s.t || 'A game, then. Here is what it takes.', act: `adv:${D.id}:${L.si}`, key: s.kw };
-      if (s.k === 'choice') return { text: s.t || s.q || 'Think it over.', act: `adv:${D.id}:${L.si}`, key: s.kw };
+      if (s.k === 'match' || s.k === 'choice') {
+        const own = wAdvOwnSay(id, kw);
+        W_ADV_ASIDE = own ? Object.assign({ who: id, ref: `${D.id}:${L.si}` }, own) : null;
+        return { text: s.t || (s.k === 'match' ? 'A game, then. Here is what it takes.' : s.q || 'Think it over.'), act: `adv:${D.id}:${L.si}`, key: s.kw };
+      }
       if (!wAdvNeedMet(s.need)) return { text: s.tNo || 'Not yet.', key: s.kw };
       if (s.take && !wAdvHas(A, s.take)) return { text: s.tNo || 'Not yet.', key: s.kw };
       wAdvDone(D.id, L.si);

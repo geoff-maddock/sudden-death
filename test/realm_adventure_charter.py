@@ -143,7 +143,7 @@ async def main():
           try { if (go) go.click(); } finally { wRingBout = keep; }
           out.bouts = bouts; out.closed = document.getElementById('modal').hidden; return out; })()""")
         check(r['act'] == 'adv:charter:6' and r['play'] and r['title'] == 'The Lost Charter' and r['game'], 'while the step is live, BOUT opens the story\'s boxing card', r)
-        check(r['want'] in r['own'] and r['go'] == 'Bout', 'the same card offers Ma Gristle\'s own BOUT: her line and a button', r)
+        check(r['want'] in r['own'] and r['go'] == 'A single bout', 'the same card offers Ma Gristle\'s own BOUT: her line and a button', r)
         check(r['bouts'] == 1 and r['closed'], 'and that button puts on her bout', r)
         await pg.evaluate(CLOSE_ALL)
         r = await pg.evaluate("""(() => { wSay('gk_ring', 'charter'); const act = wSay('gk_ring', 'bout').act; let tries = 0;

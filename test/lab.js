@@ -81,7 +81,8 @@ window.LABRUN = function (opts = {}) {
         while ((RUN.rareTokens || 0) > 0) { RUN.deck.push(mkCard(pick(cardPool('r')).id)); RUN.rareTokens--; }
         while ((RUN.pracTokens || 0) > 0) { const pc = RUN.deck.filter(practicable).sort((a, b) => (CARDS[b.id].type === 'atk') - (CARDS[a.id].type === 'atk'))[0]; if (pc) pc.sk = 1; RUN.pracTokens--; }
         if (RUN.deck.length < 26) { const c = rw.cards.slice().sort((a, b) => ({ r: 3, u: 2, c: 1 }[CARDS[b.id].rar] - { r: 3, u: 2, c: 1 }[CARDS[a.id].rar]))[0]; RUN.deck.push(mkCard(c.id, c.up)); }
-        if (n.t === 'boss') { RUN.act++; if (RUN.act >= 3) { log.result = 'win'; log.act = 2; break outer; } RUN.hp = Math.min(RUN.maxhp, RUN.hp + Math.round((RUN.maxhp - RUN.hp) * diffOf(RUN).heal)); RUN.map = genMap(RUN.act); RUN.pos = null; RUN.path = []; RUN.actFights = 0; continue outer; }
+        // (a won run stays on its last act, at the boss, as the game's advanceAct leaves it)
+        if (n.t === 'boss') { RUN.act++; if (RUN.act >= 3) { RUN.act = 2; RUN.floor = FLOORS; log.result = 'win'; log.act = 2; break outer; } RUN.hp = Math.min(RUN.maxhp, RUN.hp + Math.round((RUN.maxhp - RUN.hp) * diffOf(RUN).heal)); RUN.map = genMap(RUN.act); RUN.pos = null; RUN.path = []; RUN.actFights = 0; continue outer; }
       } else if (n.t === 'rest') { if (RUN.hp < RUN.maxhp * .65 && !hasRelic('ioun')) RUN.hp = Math.min(RUN.maxhp, RUN.hp + Math.round(RUN.maxhp * .3)); else { const c = shuffle(RUN.deck.filter(upgradable))[0]; if (c) c.up = true; } }
       else if (n.t === 'shop') { if ((RUN.fans || 0) >= 150) { RUN.fans -= 150; RUN.maxhp += 3; RUN.hp += 3; } if ((RUN.fans || 0) >= 120) { const pc = RUN.deck.filter(practicable)[0]; if (pc) { pc.sk = 1; RUN.fans -= 120; } } const S = makeShop(); if (RUN.gold >= RUN.removeCost) { const j = RUN.deck.findIndex(c => c.id === 'check' || CARDS[c.id].type === 'curse'); if (j >= 0) { RUN.deck.splice(j, 1); RUN.gold -= RUN.removeCost; RUN.removeCost += 25; } } for (const w of S.cards) if (RUN.gold >= w.price + 20 && CARDS[w.id].rar !== 'c') { RUN.gold -= w.price; RUN.deck.push(mkCard(w.id)); } for (const w of S.relics) if (RUN.gold >= w.price) { RUN.gold -= w.price; gainRelic(w.id); } }
       else if (n.t === 'chest') { gainRelic(randomRelic()); gainGold(ri(25, 45)); }
@@ -93,6 +94,8 @@ window.LABRUN = function (opts = {}) {
     }
   }
   log.hp = RUN.hp; log.deck = RUN.deck.length; log.relics = RUN.relics.length; log.maxhp = RUN.maxhp; log.route = opts.route || 'balanced'; log.style = RUN.style || 0;
+  // the run's end as recordRun writes it (the game's end screen does this), so the score is the one the game would record
+  RUN.over = log.result; RUN.floorsCleared = RUN.act * (FLOORS + 1) + RUN.floor;
   log.score = runScore(RUN); log.won = log.fights.filter(f => f.res === "win").length;
   return log;
 };

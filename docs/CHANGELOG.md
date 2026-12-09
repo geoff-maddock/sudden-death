@@ -4,10 +4,11 @@ Milestones from development, newest first. The game was built in claude.ai and p
 
 ## Leftovers (issue #131)
 - **The Star offers three different rare cards** (or each card once, if the pool has fewer).
-- **A keeper's own offer stays in reach during a story step on the same word.** While the Fixed Game's baseball game is on, the Ballpark keeper's DIAMOND opens the story's card with the Diamond Cup offered beneath it; Ma Gristle's BOUT does the same with her bout during the Lost Charter.
+- **A keeper's own offer stays in reach during a story step on the same word.** While the Fixed Game's baseball game is on, the Ballpark keeper's DIAMOND opens the story's card with their usual answer and a Diamond Cup button beneath it; Ma Gristle's BOUT does the same with her single bout during the Lost Charter. The answer is the one they would give without the story.
 - **Story ball games say three innings,** as a Realm ball game is (the Fixed Game and Bosun Gale said nine).
 - **The realm daily counts the same in the card game and on an engine:** in the region where you play it, for the day's club (the card game's daily now meets "beat <club>" contracts), and never as a game at a ground (an engine daily in a ground's town no longer meets that ground's contract).
 - **CI on five shards,** split by fresh times from recent runs, about 9 minutes each.
+- **The free-agent check is steady:** a won bot run now ends on the last act with the score the game records, as a won game does; it used to end past the last act, and the fight screen it left behind threw on its next frame (about one run in three).
 
 ## Quests and story (the Realm, issue #129)
 - **Quests nobody could start can be started:** Old Wenna's BERRIES, Ysolde Wrack's KELP, Tull Brandt's PEPPERS, Ash Peregrine's SURVEY and Sister Ilka's MINT are said aloud now; Herald Pim mentions his LETTER; Grit Halloway names the Deep SEAM (and Ember Annie sends you to him), so the Glass Heart, Annie's cellar, the Cindermane egg and the Seam Wyrm are reachable again.

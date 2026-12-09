@@ -3,10 +3,11 @@ name: CI
 # review when you want it checked. Docs-only changes don't run it. A new push to a PR cancels that PR's run in progress.
 # The quick checks run on 5 shards side by side (issues #94 and #131): test/shard.py splits CHECKS by each check's time
 # in CI (test/ci-times.txt), so each shard has about the same work, and each shard runs its part on its runner's cores.
-# About 9 minutes a run (each shard's checks about 8, plus a minute to set up), against 40 for one job. It uses about twice the runner minutes of one job (each job is counted by the
-# minute, rounded up), which costs nothing while the repo is public. IF THE REPO GOES PRIVATE, go back to one job (set
-# SHARDS to 1 and the matrix to [0]) to stay inside the free allowance. The build, the stale-file checks and the bot
-# sanity run once, in their own job alongside. Run it by hand from the Actions tab (workflow_dispatch) to check main.
+# About 9 minutes a run (each shard's checks about 8, plus a minute to set up), against about 40 for one job. It uses
+# about 1.2 times the runner minutes of one job (5 jobs of about 9 minutes, each counted by the minute, rounded up),
+# which costs nothing while the repo is public. IF THE REPO GOES PRIVATE, go back to one job (set SHARDS to 1 and the
+# matrix to [0]) to stay inside the free allowance. The build, the stale-file checks and the bot sanity run once, in
+# their own job alongside. Run it by hand from the Actions tab (workflow_dispatch) to check main.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]

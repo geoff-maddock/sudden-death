@@ -67,10 +67,15 @@ async def main():
         # ---------- every count in an adventure's lines is its engine's (issue #131) ----------
         r = await pg.evaluate(r"""(() => { const W = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], bad = [], seen = [];
           const want = { innings: W_BALL.innings, bouts: wBX.rules.card };
-          const walk = v => { if (typeof v === 'string') { for (const m of v.matchAll(/\b(\w+) (innings|bouts)\b/gi)) { const n = W.indexOf(m[1].toLowerCase()); if (n < 0) continue; seen.push(m[0]); if (n !== want[m[2].toLowerCase()]) bad.push(m[0] + ': ' + v.slice(0, 80)); } }
+          const walk = v => { if (typeof v === 'string') { for (const m of v.matchAll(/\b(\w+) (innings|bouts)\b/gi)) { const w = m[1].toLowerCase(), n = /^\d+$/.test(w) ? +w : W.indexOf(w); if (n < 0) continue; seen.push(m[0]); if (n !== want[m[2].toLowerCase()]) bad.push(m[0] + ': ' + v.slice(0, 80)); } }
             else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
-          walk(W_ADV.map(D => JSON.parse(JSON.stringify(D)))); return { bad, seen, want }; })()""")
+          walk(W_ADV.map(D => JSON.parse(JSON.stringify(D))));
+          // (and it reads digits: a planted "9 innings" is caught, then taken out again)
+          const planted = []; const keep = bad.slice(), s = W_ADV.find(D => D.id === 'fixed').chapters[1].steps[1], t0 = s.t; s.t = '9 innings. The keeper is pitching.';
+          try { const b0 = bad.length; walk(JSON.parse(JSON.stringify(s))); planted.push(...bad.slice(b0)); } finally { s.t = t0; bad.length = keep.length; }
+          return { bad, seen, want, planted }; })()""")
         check(not r['bad'] and len(r['seen']) >= 4, 'every count of innings and bouts in an adventure\'s lines is its engine\'s', r)
+        check(len(r['planted']) == 1 and r['planted'][0].startswith('9 innings'), 'the count check reads counts in digits too (a planted "9 innings" is caught)', r['planted'])
         # ---------- the Ballpark keeper's DIAMOND before the story (issue #131) ----------
         own = await pg.evaluate("(() => { const T = DB.chars.gk_ballpark.topics.diamond, r = wSay('gk_ballpark', 'diamond'); return { act: r.act, t: r.text, want: T.t }; })()")
         check(own['act'] == 'dcup' and own['t'] == own['want'], 'before the story, the Ballpark keeper\'s DIAMOND is the Diamond Cup', own)
@@ -96,11 +101,16 @@ async def main():
         r = await pg.evaluate("""(() => { wSay('gk_ballpark', 'marked'); const said = wSay('gk_ballpark', 'diamond'); wRunAct(said.act, 'gk_ballpark');
           const box = document.getElementById('modalBox'), own = document.getElementById('wAdvOwn'), go = document.getElementById('wAdvOwnGo');
           const out = { act: said.act, t: said.text, play: !!document.getElementById('wAdvPlay'), title: (box.querySelector('h3') || {}).textContent, own: own ? own.textContent : '', want: DB.chars.gk_ballpark.topics.diamond.t, go: go ? go.textContent : '' };
+          // (a wrap that changes the keeper's own answer shows on the card: it comes through their talk chain)
+          const sayKeep = wSay; wSay = function (id, kw) { const x = sayKeep.apply(this, arguments); return id === 'gk_ballpark' && x && x.act === 'dcup' ? Object.assign({}, x, { text: x.text + ' Mind the gate.' }) : x; };
+          try { wRunAct(wSay('gk_ballpark', 'diamond').act, 'gk_ballpark'); } finally { wSay = sayKeep; }
+          out.wrapped = (document.getElementById('wAdvOwn') || {}).textContent || '';
           let opened = 0; const keep = wOpenDcup; wOpenDcup = function () { opened++; return keep.apply(this, arguments); };
-          try { if (go) go.click(); } finally { wOpenDcup = keep; }
+          try { const g2 = document.getElementById('wAdvOwnGo'); if (g2) g2.click(); } finally { wOpenDcup = keep; }
           out.opened = opened; out.cup = document.getElementById('modal').hidden ? '' : box.textContent; return out; })()""")
         check(r['act'] == 'adv:fixed:1' and r['play'] and r['title'] == 'The Fixed Game', 'while the step is live, DIAMOND opens the story game\'s card', r)
-        check(r['want'] in r['own'] and r['go'] == 'Diamond', 'the same card offers the keeper\'s own DIAMOND: the Diamond Cup line and a button', r)
+        check(r['want'] in r['own'] and r['go'] == 'Diamond Cup', 'the same card offers the keeper\'s own DIAMOND: the Diamond Cup line and a button', r)
+        check('here is the bracket. mind the gate.' in r['wrapped'].lower(), 'the keeper\'s answer on the card is the one their talk chain gives (a wrap\'s change shows)', r)
         check(r['opened'] == 1 and 'Eight nines, three rounds' in r['cup'] and 'The Fixed Game' not in r['cup'], 'and that button opens the Diamond Cup', r)
         await pg.evaluate(CLOSE_ALL)
         r = await pg.evaluate("""(() => { wSay('gk_ballpark', 'marked'); const act = wSay('gk_ballpark', 'diamond').act; let tries = 0;
