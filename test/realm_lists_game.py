@@ -185,7 +185,7 @@ async def main():
               'a match played out to a win is settled as a win, with its gold; your own mode comes back', pw)
 
         # ---------- league fixtures ----------
-        fx = await pg.evaluate("""(() => { const F = wFixtures(), f = F.games.find(x => x.a === 'me' || x.b === 'me'); if (!f) return { none: true };
+        fx = await pg.evaluate("""(() => { const F = wFixtures(), day0 = F.day, f = F.games.find(x => x.a === 'me' || x.b === 'me'); if (!f) return { none: true };
           f.g = 'g_lists'; f.done = 0; const club = f.a === 'me' ? f.b : f.a;
           wOpenGrdCard('g_lists'); const btns = [...document.querySelectorAll('#modalBox [data-jtfixhow]')].map(b => b.dataset.jtfixhow); document.querySelector('#modalBox [data-close]').click();
           const L = wLeague(), n0 = L.results.length, r = wJtfixPlay('sim'); for (let i = 0; i < 6 && !document.getElementById('modal').hidden; i++) document.querySelector('#modalBox .btn, #modalBox button').click();
@@ -193,9 +193,9 @@ async def main():
           const res = L.results.find(x => x.g === 'g_lists' && (x.a === 'me' || x.b === 'me')) || L.results[0];
           const others = Object.keys(L.table).filter(c => c !== 'me' && c !== club).slice(0, 2), w0 = others.map(c => L.table[c].w + L.table[c].l), sim = wSimAt(others[0], others[1], 'g_lists');
           return { btns, r, done: f.done, kind: WG.jtg.games[0] && WG.jtg.games[0].name, res: { sport: res.sport, g: res.g, me: res.a === 'me' || res.b === 'me' }, added: L.results.length > n0,
-            sim: { sport: sim.sport, apart: sim.sa > sim.sb, played: others.map((c, i) => L.table[c].w + L.table[c].l - w0[i]) }, again: wJtfixPlay('sim') }; })()""")
+            sim: { sport: sim.sport, apart: sim.sa > sim.sb, played: others.map((c, i) => L.table[c].w + L.table[c].l - w0[i]) }, rolled: wFixtures().day !== day0, again: wJtfixPlay('sim') }; })()""")
         check(not fx.get('none') and fx['btns'] == ['play', 'manage', 'sim'] and fx['r'] == '' and fx['done'] == 1, 'a league fixture at the Lists: Play, Manage and Simulate on the ground\'s card, jousted on the engine, and the fixture is done', fx)
-        check(fx['res'] == {'sport': 'jousting', 'g': 'g_lists', 'me': True} and fx['added'] and 'not at the Tilting Lists' in fx['again'], 'the fixture\'s result goes in the league\'s results, and it can\'t be played twice', fx)
+        check(fx['res'] == {'sport': 'jousting', 'g': 'g_lists', 'me': True} and fx['added'] and ('not at the Tilting Lists' in fx['again'] or fx['rolled']), 'the fixture\'s result goes in the league\'s results, and it can\'t be played twice (unless the world\'s clock rolled the round on meanwhile, with a new fixture of yours at the Lists)', fx)
         check(fx['sim']['sport'] == 'jousting' and fx['sim']['apart'] and fx['sim']['played'] == [1, 1], 'the clubs\' own fixtures at the Lists are jousted on the engine, never level', fx['sim'])
 
         # ---------- the Lists tab, the Stats tab ----------

@@ -141,7 +141,7 @@ function sportCardEnd(card, d, tgt) {
     }
     case 'jousting': if (C.joust && dmgCard) { if (top >= SKT(card).lance) { B.sc.lances++; scoreUs(1, 'lance'); fx({ k: 'banner', t: 'Lance shattered', sub: 'A point in the lists', small: 1 }); } if (lastKill) addHL('unhorsed'); } break;
     case 'golf': if (top >= SKT(card).drive && B.sc.free < B.turn) { fx({ k: 'drive' }); B.sc.free++; fx({ k: 'banner', t: 'Long drive', sub: 'This turn does not count as a stroke', small: 1 }); } break;
-    case 'boxing': { const pts = Math.round(C.dmg * SKT(card).box); B.sc.rd[0] += pts; if (pts > ((B.sc.rdBest && B.sc.rdBest.pts) || 0)) B.sc.rdBest = { pts, by: B.sc.last }; break; }
+    case 'boxing': if (!C.boxed) boxPoints(card, C); break; // (a knockout's points went in at the final whistle)
     case 'curling': if (card.sk && d.type !== 'atk') B.sc.curlP = (B.sc.curlP || 0) + 1; if (C.blk > (B.sc.curlB || 0)) { B.sc.curlB = C.blk; B.sc.curlBy = B.sc.last; } break;
     case 'soccer': {
       const n = B.sc.passes || 0;
@@ -160,6 +160,8 @@ function sportCardEnd(card, d, tgt) {
   // a hit of 15+ can be the play of the game too; a card that scored and hit hard keeps its score's name, weighed as the bigger
   if (C.dmg >= 15) { const pk = B.sc.pk && B.sc.last && B.sc.pk.seq === B.sc.last.seq ? B.sc.pk : null; if (pk) potg(pk.k, pk.n, null, POTG_W.hit * C.dmg); else potg('hit', C.dmg); }
 }
+// boxing: a card's points on the judges' cards, in this round, and the round's best punch
+function boxPoints(card, C) { const pts = Math.round(C.dmg * SKT(card).box); B.sc.rd[0] += pts; if (pts > ((B.sc.rdBest && B.sc.rdBest.pts) || 0)) B.sc.rdBest = { pts, by: B.sc.last }; return pts; }
 function sportOp(op, ctx) {
   switch (op[0]) {
     case 'runners': { if (B.sport !== 'baseball') break; const r = B.sc.bases.filter(Boolean).length; fx({ k: 'bases', before: B.sc.bases.slice(), n: 4, batter: false }); B.sc.bases = [0, 0, 0]; runHome(r); break; }
@@ -220,7 +222,19 @@ function sportFinal() {
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
   if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
-  if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
+  if (B.sport === 'boxing') {
+    // a knockout (issue #133): the last of them goes down to a card you play. The whistle blows in the middle of that
+    // card, so its points go in now (sportCardEnd would add them after), and the round and the game are yours whatever
+    // the judges' cards say. A fight that ends any other way (they run, poison on their turn, a trophy, your pet) goes
+    // to the cards.
+    const C = B.inCard && B.cd && B.curCard ? B.cd : null;
+    if (C) { boxPoints(B.curCard, C); C.boxed = 1; S.ko = 1; }
+    const [u, t] = S.rd;
+    if (S.ko) { S.rounds[0]++; potg('ko', Math.max(1, u), S.last); log('Knockout! The round and the game are yours.', 'good'); }
+    else if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++;
+    win = !!S.ko || S.rounds[0] > S.rounds[1];
+    if (S.ko && B.turn <= 2 && B.type !== 'normal') addHL('ko');
+  }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
   S.win = win;
   if (win) log(`You won the ${SPORTS[B.sport].n.toLowerCase()} game too.`, 'good');
@@ -278,8 +292,9 @@ function estDamage(card, tgt) {
 }
 
 // the play of the game: the biggest scoring moment, credited to the card (and player) that made it
-const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25, round: .5, hole: 4 };
-const POTG_TXT = { touchdown: 'a touchdown', 'field goal': 'a field goal', goal: 'a goal', lance: 'a shattered lance', stone: 'a stone in the house', strike: 'a strike' };
+// (a knockout weighs its round's points for you, the punch's included: in boxing it is nearly always the biggest moment)
+const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25, round: .5, hole: 4, ko: 1 };
+const POTG_TXT = { touchdown: 'a touchdown', 'field goal': 'a field goal', goal: 'a goal', lance: 'a shattered lance', stone: 'a stone in the house', strike: 'a strike', ko: 'a knockout' };
 // the card being played, as plain data (B is snapshotted for mid-fight saves): kept as B.sc.last from the card's start
 function playSrc() {
   const c = B.curCard; if (!c) return null;
