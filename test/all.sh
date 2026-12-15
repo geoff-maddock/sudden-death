@@ -61,7 +61,9 @@ for t in $CHECKS; do
   # a check with no status didn't run (or was stopped): a failure, and no time kept for it
   if [ -f "build/test-status/$t" ]; then read -r code secs < "build/test-status/$t"; slow="$slow$secs $t"$'\n'; else code="didn't run"; secs='-'; fi
   echo "== $t (${secs}s)"
-  [ "$code" = 0 ] || { echo "   FAILED (exit $code), see /tmp/sd-$t.log"; fail=1; }
+  [ "$code" = 0 ] || { echo "   FAILED (exit $code), see /tmp/sd-$t.log"; fail=1
+    # (what failed, not only the last lines: CI keeps no logs)
+    [ -f "/tmp/sd-$t.log" ] && grep -E '^FAIL|Error|Traceback' "/tmp/sd-$t.log" | head -8 | cut -c1-400 | sed 's/^/   > /'; }
   [ -f "/tmp/sd-$t.log" ] && tail -3 "/tmp/sd-$t.log"
 done
 # keep the times for next time's order: the checks that ran this time get their new time, and every other keeps its old one
