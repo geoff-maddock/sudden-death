@@ -14,7 +14,7 @@ const scored = () => !!SPORT_UNIT[B.sport];
 function cardHasDmg(d) { const has = ops => ops.some(o => ['d', 'drain', 'dunk', 'bodyslam', 'split', 'drainall', 'bonestorm', 'devour', 'petrify', 'petrifyall', 'execute'].includes(o[0]) || (o[0] === 'roll' && (has(o[2]) || has(o[3])))); return has(d.fx); }
 function cardValue(c) { const d = def(c); if (d.type === 'junk' || d.type === 'curse') return -10; return ({ s: 1, c: 2, u: 3, r: 4, l: 6 }[d.rar] || 1) + (c.up ? 1 : 0) - (d.id === 'check' || d.id === 'hold' ? 1 : 0); }
 function addHL(id) { if (B.sc.hl.includes(id)) return; B.sc.hl.push(id); fx({ k: 'banner', t: HL_NAME[id], sub: 'Highlight: bonus style points', small: 1 }); log(`Highlight: ${HL_NAME[id]}.`, 'good'); fire('highlight', id); }
-function scoreUs(n, what) { B.sc.us += n; credit('p', n); potg(what, n); fx({ k: 'score', side: 0, n, what }); momentumCheck(); fire('score', { side: 0, n, what }); }
+function scoreUs(n, what, by) { B.sc.us += n; credit('p', n); potg(what, n, by); fx({ k: 'score', side: 0, n, what }); momentumCheck(); fire('score', { side: 0, n, what }); }
 function scoreThem(n) { if (n && perkOn('ace')) n *= 2; B.sc.them += n; fx({ k: 'score', side: 1, n }); momentumCheck(); fire('score', { side: 1, n }); }
 /* momentum: the score margin pushes the fight. Lead and your hits land harder; trail and theirs do,
    until you are far enough behind that desperation kicks in (Comeback: an extra card every turn). */
@@ -52,7 +52,7 @@ function sportTurnBegin() {
   if (B.sport === 'curling' && B.sc.stones) { gainBlock(2 * B.sc.stones, true); }
   // golf: past par, the rough bites
   if (B.sport === 'golf' && B.turn > parFor()) { for (const e of alive()) addSt(e, 'str', 1); fx({ k: 'banner', t: 'In the rough', sub: 'Past par: every enemy gains 1 Strength', small: 1 }); momentumCheck(); }
-  B.sc.basket = false; B.sc.played = 0; B.sc.curlP = 0;
+  B.sc.basket = false; B.sc.played = 0; B.sc.curlP = 0; B.sc.curlB = 0; B.sc.curlBy = null;
   // soccer: the passes start again, with one from the keeper after a save
   if (B.sport === 'soccer') { B.sc.passes = (B.sc.keep ? 1 : 0) + mod('passes'); B.sc.keep = 0; }
 }
@@ -82,6 +82,7 @@ function walkBatter() { const b = B.sc.bases; let runs = 0; fx({ k: 'bases', bef
 function yards(n) {
   if (n <= 0) return;
   const before = B.yards; B.yards = Math.min(100, B.yards + n);
+  if (before < 60 && B.yards >= 60) B.sc.fgBy = B.sc.last; // (in range: the field goal is this card's)
   const d0 = Math.floor(before / 25), d1 = Math.floor(Math.min(99, B.yards) / 25);
   if (B.yards >= 100) touchdown();
   else if (d1 > d0) { fx({ k: 'banner', t: 'First down', sub: 'Draw a card', small: 1 }); log('First down: draw a card.', 'good'); drawCards(1); }
@@ -94,10 +95,9 @@ function touchdown() {
   if (B.sc.td >= 2) addHL('twotd');
 }
 
-function sportCardStart(d) { B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
+function sportCardStart(d) { if (B.sc) { B.sc.seq = (B.sc.seq || 0) + 1; B.sc.last = playSrc(); if (REC) REC.seq = B.sc.seq; } B.cd = { dmg: 0, tg: {}, blk: 0, kills: 0, joust: d.type === 'atk' && !B.firstAtk, nrg0: null }; }
 function sportCardEnd(card, d, tgt) {
   const C = B.cd; if (!C) return; B.cd = null;
-  if (C.dmg >= 15) potg('hit', C.dmg, card);
   const top = Math.max(0, ...Object.values(C.tg)), dmgCard = cardHasDmg(d) && (d.type === 'atk' || d.type === 'play');
   const lastKill = B.over === 'win' || !alive().length;
   switch (B.sport) {
@@ -141,8 +141,8 @@ function sportCardEnd(card, d, tgt) {
     }
     case 'jousting': if (C.joust && dmgCard) { if (top >= SKT(card).lance) { B.sc.lances++; scoreUs(1, 'lance'); fx({ k: 'banner', t: 'Lance shattered', sub: 'A point in the lists', small: 1 }); } if (lastKill) addHL('unhorsed'); } break;
     case 'golf': if (top >= SKT(card).drive && B.sc.free < B.turn) { fx({ k: 'drive' }); B.sc.free++; fx({ k: 'banner', t: 'Long drive', sub: 'This turn does not count as a stroke', small: 1 }); } break;
-    case 'boxing': B.sc.rd[0] += Math.round(C.dmg * SKT(card).box); break;
-    case 'curling': if (card.sk && d.type !== 'atk') B.sc.curlP = (B.sc.curlP || 0) + 1; break;
+    case 'boxing': { const pts = Math.round(C.dmg * SKT(card).box); B.sc.rd[0] += pts; if (pts > ((B.sc.rdBest && B.sc.rdBest.pts) || 0)) B.sc.rdBest = { pts, by: B.sc.last }; break; }
+    case 'curling': if (card.sk && d.type !== 'atk') B.sc.curlP = (B.sc.curlP || 0) + 1; if (C.blk > (B.sc.curlB || 0)) { B.sc.curlB = C.blk; B.sc.curlBy = B.sc.last; } break;
     case 'soccer': {
       const n = B.sc.passes || 0;
       if (d.type !== 'atk' || !dmgCard || n < SOCCER.passes) { B.sc.passes = n + 1; break; }
@@ -157,6 +157,8 @@ function sportCardEnd(card, d, tgt) {
       break;
     }
   }
+  // a hit of 15+ can be the play of the game too; a card that scored and hit hard keeps its score's name, weighed as the bigger
+  if (C.dmg >= 15) { const pk = B.sc.pk && B.sc.last && B.sc.pk.seq === B.sc.last.seq ? B.sc.pk : null; if (pk) potg(pk.k, pk.n, null, POTG_W.hit * C.dmg); else potg('hit', C.dmg); }
 }
 function sportOp(op, ctx) {
   switch (op[0]) {
@@ -186,9 +188,9 @@ function sportTurnEnd() {
   if (B.turn === 1 && B.sc.us < B.sc.them) B.sc.trailedT1 = 1;
   // basketball: a turn with no basket is a shot-clock violation
   if (B.sport === 'basketball' && B.cardsThisTurn > 0 && !B.sc.basket && alive().length) { scoreThem(2); fx({ k: 'banner', t: 'Shot clock violation', sub: 'No basket this turn: 2 points to them', small: 1 }); log('Shot clock violation: 2 points to them.', 'bad'); }
-  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone'); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
+  if (B.sport === 'curling' && P.block >= Math.max(6, 12 - 3 * (B.sc.curlP || 0))) { B.sc.stones++; scoreUs(1, 'stone', B.sc.curlBy || POTG_NONE); fx({ k: 'banner', t: 'In the house', sub: '12+ Block at the end of your turn', small: 1 }); if (B.sc.stones >= 3) addHL('button'); }
   if (B.sport === 'football' && B.yards >= 60) {
-    scoreUs(3, 'field goal'); B.yards = 20;
+    scoreUs(3, 'field goal', B.sc.fgBy); B.yards = 20; B.sc.fgBy = null;
     fx({ k: 'banner', t: 'Field goal', sub: '5 damage to every enemy', small: 1 }); log('Field goal: 5 damage to every enemy.', 'good');
     splash(5); checkWin();
   }
@@ -204,10 +206,10 @@ function sportTurnStart() {
     B.sc.eh = 0; B.sc.et = 0;
   }
   if (B.sport === 'boxing' && B.turn > 1) {
-    const [u, t] = B.sc.rd; fx({ k: 'bell', win: u > t }); if (u > t) { B.sc.rounds[0]++; scoreUs(0); } else if (t > u) { B.sc.rounds[1]++; scoreThem(0); }
+    const [u, t] = B.sc.rd; fx({ k: 'bell', win: u > t }); if (u > t) { B.sc.rounds[0]++; scoreUs(0); potg('round', u - t, B.sc.rdBest && B.sc.rdBest.by); } else if (t > u) { B.sc.rounds[1]++; scoreThem(0); }
     if (u - t >= 15) { for (const e of alive()) addSt(e, 'weak', 1); fx({ k: 'banner', t: 'They’re rocked', sub: 'You took the round by 15+: every enemy is Weak', small: 1 }); }
     else if (t - u >= 15 && debuffP('weak', 1)) { fx({ k: 'banner', t: 'You’re rocked', sub: 'They took the round by 15+: you are Weak', small: 1 }); }
-    B.sc.rd = [0, 0];
+    B.sc.rd = [0, 0]; B.sc.rdBest = null;
   }
 }
 function sportFinal() {
@@ -216,9 +218,9 @@ function sportFinal() {
   if (scored()) win = S.us > S.them;
   if (B.sport === 'hockey' && S.them === 0 && S.goals > 0) addHL('shutout');
   if (B.sport === 'soccer' && S.them === 0 && S.goals > 0 && win) addHL('cleansheet');
-  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (strokes <= parFor() - 2) addHL('eagle'); }
+  if (B.sport === 'golf') { const strokes = B.turn - S.free; win = strokes <= parFor(); if (win) potg('hole', parFor() - strokes); if (strokes <= parFor() - 2) addHL('eagle'); }
   if (B.sport === 'bowling') { win = !!B.strike && B.strike <= 4; if (B.strike && B.turn === 1) addHL('strike'); }
-  if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) S.rounds[0]++; else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
+  if (B.sport === 'boxing') { const [u, t] = S.rd; if (u > t) { S.rounds[0]++; potg('round', u - t, S.rdBest && S.rdBest.by); } else if (t > u) S.rounds[1]++; win = S.rounds[0] > S.rounds[1]; if (B.turn <= 2 && B.type !== 'normal') addHL('ko'); }
   if (S.hl.some(h => ['walkoff', 'tdfinish', 'strike', 'eagle'].includes(h))) win = true;
   S.win = win;
   if (win) log(`You won the ${SPORTS[B.sport].n.toLowerCase()} game too.`, 'good');
@@ -276,12 +278,37 @@ function estDamage(card, tgt) {
 }
 
 // the play of the game: the biggest scoring moment, credited to the card (and player) that made it
-const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25 };
+const POTG_W = { touchdown: 3, 'field goal': 1.5, run: 2.2, goal: 4, basket: 1.6, lance: 3, stone: 2.5, strike: 1.2, hit: .25, round: .5, hole: 4 };
 const POTG_TXT = { touchdown: 'a touchdown', 'field goal': 'a field goal', goal: 'a goal', lance: 'a shattered lance', stone: 'a stone in the house', strike: 'a strike' };
-function potg(what, n, card) {
+// the card being played, as plain data (B is snapshotted for mid-fight saves): kept as B.sc.last from the card's start
+function playSrc() {
+  const c = B.curCard; if (!c) return null;
+  const t = B.lastTgt != null ? B.enemies.find(e => e.uid === B.lastTgt) : null;
+  return { id: c.id, up: c.up ? 1 : 0, uid: c.uid, who: ownerOf(c), tgt: t ? t.uid : null, tn: t ? t.n : null, turn: B.turn, seq: B.sc.seq || 0 };
+}
+function potgTxt(what, n) {
+  switch (what) {
+    case 'run': return n >= 4 ? 'a grand slam' : n > 1 ? `${n} runs home` : 'a run home';
+    case 'basket': return n >= 3 ? 'a three from downtown' : 'a basket';
+    case 'hit': return `a ${n}-damage hit`;
+    case 'round': return n >= 15 ? 'a round won, and they’re rocked' : n >= 8 ? 'a round won clearly' : 'a close round won'; // (by the round's margin: 15+ rocks them)
+    case 'hole': return n >= 2 ? 'an eagle' : n === 1 ? 'a birdie' : 'a hole at par'; // (free strokes can count a hole below one stroke: two or more under par is an eagle)
+  }
+  return POTG_TXT[what] || what;
+}
+// a moment no card made (a stone swept in with no Block card this turn): credited to no card, with its own recording
+const POTG_NONE = { none: 1 };
+// what: the kind of moment; n: how big (runs, points, damage, a round's margin, strokes under par for a hole);
+// by: who made it (playSrc), when the moment comes after the card (a field goal, a stone, a round), else the card in play
+// or the last one played; least: a weight it is at least (a scoring card that also hit hard)
+function potg(what, n, by, least) {
   if (!B || !B.sc || !what) return;
-  card = card || B.curCard; if (!card) return;
-  const v = (POTG_W[what] || 1) * n; if (B.sc.potg && B.sc.potg.v >= v) return;
-  const txt = what === 'run' ? (n >= 4 ? 'a grand slam' : n > 1 ? `${n} runs home` : 'a run home') : what === 'basket' ? (n >= 3 ? 'a three from downtown' : 'a basket') : what === 'hit' ? `a ${n}-damage hit` : POTG_TXT[what] || what;
-  B.sc.potg = { v, card: def(card).n, who: ownerOf(card), what: txt, sport: B.sport };
+  by = by || B.sc.last; if (!by) return;
+  if (by.none) by = { id: null, up: 0, uid: null, who: null, tgt: null, tn: null, turn: B.turn, seq: 'm' + B.turn, none: 1 };
+  const v = Math.max(least || 0, (POTG_W[what] || 1) * (what === 'hole' ? n + 1 : n));
+  // this card's own best moment, for a hard hit by the same card to keep its name
+  if (by.seq && (!B.sc.pk || B.sc.pk.seq !== by.seq || B.sc.pk.v < v)) B.sc.pk = { seq: by.seq, k: what, n, v };
+  if (B.sc.potg && B.sc.potg.v >= v) return;
+  B.sc.potg = { v, k: what, n, card: by.id ? cardDef(by).n : null, what: potgTxt(what, n) + (by.none && what === 'stone' ? ', swept in' : ''), sport: B.sport, id: by.id, up: by.up, uid: by.uid, who: by.who, tgt: by.tgt, tn: by.tn, turn: by.turn, seq: by.seq };
+  if (by.none) recMoment(by.seq, what, n);
 }

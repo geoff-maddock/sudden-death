@@ -47,7 +47,8 @@ function wStart(save, opts) {
   // its kickoff, or the reward panel
   if (RUN.battle) { wSave(); restoreBattle(RUN.battle); wNameLead(); return; }
   if (RUN.pending && RUN.pending.world) { wSave(); beginFight(RUN.pending); wNameLead(); return; }
-  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); renderPanel(); return; }
+  // (a reward panel still waiting for its replay plays it first: ui/fight/replay-view.js)
+  if (RUN.panel && RUN.panel.t === 'reward') { wSave(); if (RUN.panel.rpWait && replayOn(RUN.panel)) playReplay(RUN.panel, openReward); else { delete RUN.panel.rpWait; renderPanel(); } return; }
   RUN.pending = null; RUN.panel = null;
   wSave();
   showView('world');

@@ -35,6 +35,9 @@ async def main():
         p = r[1] or {}
         check(p.get('card') == await pg.evaluate("CARDS.dwf_axe.n") and p.get('what') == 'a grand slam' and p.get('sport') == 'baseball', 'the play of the game is the grand slam, with its card', p)
         check(r[2] - fans0 > pay['v'], f"fans come from the win and the goal's {pay['v']} on top ({r[2] - fans0} in all)", [fans0, r[2]])
+        # (the win's replay plays first: the screenshot waits for the reward panel itself)
+        await pg.wait_for_function("!RPLAY && UI.view === 'panel'", timeout=10000)
+        check(await pg.evaluate("!document.getElementById('v-panel').hidden && !!document.querySelector('#v-panel .potg')"), 'the reward panel is on screen for its screenshot, not the replay')
         await pg.screenshot(path='/tmp/goal_reward.png', clip={'x':0,'y':180,'width':1300,'height':420})
         await pg.evaluate("RUN.panel = null; showView('map'); renderMap();"); await pg.wait_for_selector('.mnode')
         await pg.screenshot(path='/tmp/goal_map.png')
