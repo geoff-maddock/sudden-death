@@ -170,8 +170,8 @@ async def main():
         if check(st['last'] and st['last']['result'] == 'win', 'baseball: the resumed game is won', st):
             check(played and st['quests'] == played and sat['id'] in st['quests'], 'baseball: the resumed win counts for the nine in its box (the one who sat out after the save played, and counts)',
                   {'quests': st['quests'], 'box': played, 'sat': sat['id'], 'nine now': sat['after']})
-            check(xp['want'] == xp['got'] and xp['mvp'] in played and xp['got'][str(sat['id'])] >= xp['base'],
-                  'baseball: the resumed win pays full XP to the nine in its box (the one who sat out after the save too) and the player of the game their bonus', {**xp, 'sat': sat['id']})
+            check(xp['want'] == xp['got'] and (xp['mvp'] is None or xp['mvp'] in played) and xp['got'][str(sat['id'])] >= xp['base'],
+                  'baseball: the resumed win pays full XP to the nine in its box (the one who sat out after the save too) and the player of the game their bonus (if any: a box where no one of yours scored above nothing names none, wBallMvp)', {**xp, 'sat': sat['id']})
 
         # ---------- hockey and soccer: someone in the squad who never played is not counted ----------
         HOLD = """(sport) => { window.__held = null; const keep = sport === 'hockey' ? wRinkSettle : wPitchSettle; window.__keep = keep;
