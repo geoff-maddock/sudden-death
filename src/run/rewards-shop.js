@@ -34,7 +34,7 @@ function upcomingSports() {
   for (let d = 0; d < 3 && front.length; d++) { const nx = []; for (const k of front) { if (seen.has(k)) continue; seen.add(k); const n = N[k]; if (!n) continue; if (n.sport) out.push(n.sport); nx.push(...(n.next || [])); } front = nx; }
   return out;
 }
-function relicPool(rar) { return Object.keys(RELICS).filter(k => !RELICS[k].club && !RELICS[k].boss && (!rar || RELICS[k].rar === rar) && !RUN.relics.includes(k)); }
+function relicPool(rar) { return Object.keys(RELICS).filter(k => !RELICS[k].club && !RELICS[k].boss && !RELICS[k].prize && (!rar || RELICS[k].rar === rar) && !RUN.relics.includes(k)); }
 function randomRelic() { const r = R() * 100, rar = r < 50 ? 'c' : r < 85 ? 'u' : 'r'; let p = relicPool(rar); if (!p.length) p = relicPool(); return p.length ? pick(p) : null; }
 function gainRelic(id) {
   if (!id || RUN.relics.includes(id)) return;
@@ -91,6 +91,7 @@ function gameScore(g, me) {
 }
 function afterCombat() {
   logGame(false);
+  if (B.type === 'rival' && rivalClub()) rivalRecord(RUN.games[RUN.games.length - 1]); // what the rival club remembers (run/rival.js)
   RUN.stats.fights++; RUN.actFights = (RUN.actFights || 0) + 1;
   if (B.type === 'elite' || B.type === 'rival') RUN.stats.elites++;
   if (B.type === 'rival') RUN.stats.rivals = (RUN.stats.rivals || 0) + 1;

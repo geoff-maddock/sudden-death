@@ -86,6 +86,7 @@ These are the shapes the parts agree on, so they can be built in parallel. See `
 - **Loss:** a blackout (`wBlackout`: wake by the innkeeper of `WG.home` or Graftonbury, lose 10% gold and 25% fans, HP back to at least half), or in Hardcore (`WG.hardcore`) `recordRun('lose')` and SD's end screen, which clears the save. Conceding (run bar or pause) is a loss.
 - **Tiers:** `W_TIER` by region (plains 1, the outer regions 2) and `W_DUNGEON_TIER` by dungeon (Hatchery and Emberdeep 2, Sealed Vault and Deep Seam 3).
 - **Save:** `localStorage[pkey('sd-realm')] = { v: 2, WG, RUN }`. SD's `saveRun`, `loadRun` and `clearRun` are reassigned to it; v1 saves (WG only) get a RUN on load.
+- **No Sudden Death rival club (issue #127):** SD's `giveRival` and `rivalClub` are reassigned to return null, so the realm's RUN never has `RUN.rival` and a realm `type: 'rival'` match never reads it (its rival rooms are the realm's own: head to head, grudges, taunts). `test/rival.py` traps the key through a whole realm rival match.
 - **Cards from the world:** `wGainCard(id | { id, up } | { pick, rarity?, kind?, pool? }, why)` is the one way in; chests and topics pay through `card:`, `cards:` and `cardChoice:`. Phase 3 calls it for players' cards.
 
 ## The party is the team (w6-party.js, w7b-camp.js): phase 3

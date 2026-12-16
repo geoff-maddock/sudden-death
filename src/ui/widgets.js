@@ -19,7 +19,7 @@ function renderRunBar() {
     <div class="stat hp"><small>HP</small><b>${RUN.hp}/${RUN.maxhp}</b></div>
     <div class="stat gold"><small>Gold</small><b>${RUN.gold}</b></div>
     <div class="stat" title="Fans: earned by sports wins, spent at the pro shop’s fan stand"><small>Fans</small><b style="color:#d2a6ff">${RUN.fans || 0}</b></div>
-    <div class="stat"><small>Act</small><b>${RUN.act + 1}</b><small>Floor</small><b>${RUN.floor + (RUN.pos ? 1 : 0)}</b></div>
+    <div class="stat${rivalClub() ? ' rival" tabindex="0" data-tip="' + esc(`<span class="t">Act ${RUN.act + 1}, floor ${RUN.floor + (RUN.pos ? 1 : 0)}</span>Your rival this run: <b style="color:${rivalClub().color}">${rivalClub().name}</b>. You meet them in each act's Rivalry game room.${(s => s ? ` ${rivalSeriesText(s)}.` : '')(rivalSeries(RUN.games))}`) : ''}"><small>Act</small><b>${RUN.act + 1}</b><small>Floor</small><b>${RUN.floor + (RUN.pos ? 1 : 0)}</b></div>
     <div class="relics" style="--cc:${club.color}">${RUN.relics.map(id => `<button class="relic${RELICS[id].boss ? ' boss' : ''}${RELICS[id].club ? ' club' : ''}" data-tip="${relicTip(id)}" aria-label="${esc(RELICS[id].n)}">${relicI(id)}</button>`).join('')}</div>
     <div class="tonics">${RUN.tonics.map((id, i) => id ? `<button class="tonic full" data-tonic="${i}" data-tip="${tonicTip(id)}${esc(inFight ? '<br><b>Click to drink.</b>' : '')}" aria-label="${esc(TONICS[id].n)}" ${inFight ? '' : 'disabled'}>${flaskI(TONICS[id].col)}</button>` : `<button class="tonic" disabled aria-label="Empty tonic slot">${flaskI('', 1)}</button>`).join('')}</div>
     ${skyChips()}

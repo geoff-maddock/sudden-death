@@ -48,5 +48,7 @@ const TROPHY_FX = {
   mitt: { mod: { rewardGold: 10 } },
   champring: { mod: { goldMult: .25 } },
   cupreplica: { mod: { choices: 1 } },
+  // the rival series' sweep (run/rival.js): a score on the board before the first card
+  pennant: { on: { fightStart: () => { const u = SPORT_UNIT[B.sport]; if (u && B.sc) { B.sc.us += u; B.sc.pennant = u; momentumCheck(); log(`Series Pennant: you open ${u} up.`, 'good'); } } } },
 };
 for (const [id, h] of Object.entries(TROPHY_FX)) { if (!RELICS[id]) { console.warn('hook for unknown trophy', id); continue; } Object.assign(RELICS[id], h); }
