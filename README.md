@@ -46,7 +46,7 @@ Progress (runs in progress, the record book, careers, achievements, settings) is
 
 Ten sports also have real games of their own at their grounds, beside the card game: baseball at the Ballpark, football at the Ash Bowl, boxing at the Anvil Ring, basketball at the Charter Court, hockey at the Pond Rink, golf at Mossgate Links (captain's choice match play on an enchanted course, with a swing meter, the wind and the green's slope to read), bowling at the Saltmere Lanes (a team game of single balls on an oiled lane that dries as you bowl), curling at the Curling Shed (four a side, two stones each an end: call the shot, throw it to the broom, and hold to sweep it home) and jousting at the Tilting Lists (two riders and two squires a side, two heats of courses down the tilt: pick your aim, guard and pace, spur with the hoofbeats, couch the lance, hold the tip on your mark and keep your seat) and soccer at the Hoarfrost Pitch (eleven a side on the snow: play the player on the ball or manage from the bar, with a formation, a tactic, changes, set pieces and the shoot-out).
 
-It is one self-contained file too: `dist/realm.html`. Open it in a browser. It keeps its own save, per profile, beside the standalone game's.
+It is one self-contained file too: `dist/realm.html`. Open it in a browser, or play it online at https://geoff-maddock.github.io/sudden-death/. It keeps its own save, per profile, beside the standalone game's.
 
 ### How to play, briefly
 
@@ -76,9 +76,9 @@ python3 test/realm_lab.py 140         # the realm balance bot: champion rate, wh
 
 ## Deploying
 
-The build output is a single static file, `dist/sudden-death.html`. Host it anywhere that serves static files.
+Each build is a single static file, `dist/sudden-death.html` and `dist/realm.html`. Host them anywhere that serves static files.
 
-- **GitHub Pages:** in **Settings → Pages**, set **Source** to a branch with the built file at `index.html`, or add a Pages workflow that runs `./build.sh` and publishes `dist/sudden-death.html` as `index.html`.
+- **GitHub Pages (this repo):** `.github/workflows/pages.yml` publishes both on every push to main that changes `dist/`: the Realm at https://geoff-maddock.github.io/sudden-death/ (also `/realm.html`) and the standalone game at `/sudden-death.html`. It publishes the committed files, so build and commit as usual. To republish by hand, run the Pages workflow from the Actions tab. **Settings → Pages → Source** must be **GitHub Actions**.
 - **Netlify / Vercel / Cloudflare Pages:** build command `./build.sh`, publish the `dist/` directory, and set `sudden-death.html` as the index (or copy it to `index.html`).
 - **Any web server or bucket:** upload `dist/sudden-death.html`.
 
