@@ -54,6 +54,7 @@ python3 test/realm_ring_lab.py 120             # Realm boxing balance: card win 
 python3 test/realm_ring_lab.py 400 --more      # Realm boxing situation powers and curses: on, off, one side's, each alone (docs/realm/BALANCE.md)
 python3 test/realm_court_lab.py 120            # Realm basketball balance: win rate by level gap, tier and CPU skill, powers on and off, each set, defense and stance, Charter Nets, gear and potions by tier
 python3 test/realm_rink_lab.py 120              # Realm hockey balance: win rate by level gap, tier and CPU skill, powers on, off and one side's, each system, special-teams setup and stance, Pond Kettles, gear and potions by tier
+python3 test/realm_card_shot.py               # retake the Realm's share card (site/realm-card.png, the Pages site's link preview; tags in src/realm/head.html)
 python3 test/realm_quick_shots.py              # retake the Quick start screenshots (all sports, or name some: links lanes shed ball grid ring court rink), then rebuild
 python3 test/realm_links_lab.py 400            # Realm golf balance: win rate by tier, level gap and caddie, powers on, off and one side's, each line and stance, gear and potions by tier, the enchanted course, the hitter rule, Divot Cups
 python3 test/realm_lanes_lab.py 200            # Realm bowling balance: win rate by tier, level gap and skill, powers on, off and one side's, each line and stance, gear and potions by tier, the hall and the tide, Gutter Cups, each power alone (single)

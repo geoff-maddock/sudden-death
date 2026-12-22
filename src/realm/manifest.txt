@@ -8,6 +8,8 @@ src/realm/w00-pre.js
 include src/manifest.txt
 out dist/realm.html
 title Champions of the Realm
+description A monster-league RPG in your browser. Lead three monsters across the realm's towns, wilds and dungeons, and play every fight on the road as a match: football, baseball, boxing, hockey, golf, curling and more. Win the four cups and take the Crown.
+head src/realm/head.html
 style src/realm/w0.css
 style src/realm/w6.css
 style src/realm/w9.css

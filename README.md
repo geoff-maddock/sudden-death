@@ -78,7 +78,7 @@ python3 test/realm_lab.py 140         # the realm balance bot: champion rate, wh
 
 Each build is a single static file, `dist/sudden-death.html` and `dist/realm.html`. Host them anywhere that serves static files.
 
-- **GitHub Pages (this repo):** `.github/workflows/pages.yml` publishes both on every push to main that changes `dist/`: the Realm at https://geoff-maddock.github.io/sudden-death/ (also `/realm.html`) and the standalone game at `/sudden-death.html`. It publishes the committed files, so build and commit as usual. To republish by hand, run the Pages workflow from the Actions tab. **Settings → Pages → Source** must be **GitHub Actions**.
+- **GitHub Pages (this repo):** `.github/workflows/pages.yml` publishes both on every push to main that changes `dist/`: the Realm at https://geoff-maddock.github.io/sudden-death/ (also `/realm.html`) and the standalone game at `/sudden-death.html`. It publishes the committed files, so build and commit as usual. Files only the hosted site needs live in `site/` and are served beside the games: the Realm's share card, `site/realm-card.png`, which link previews show (its tags are in `src/realm/head.html`; retake it with `python3 test/realm_card_shot.py`). To republish by hand, run the Pages workflow from the Actions tab. **Settings → Pages → Source** must be **GitHub Actions**.
 - **Netlify / Vercel / Cloudflare Pages:** build command `./build.sh`, publish the `dist/` directory, and set `sudden-death.html` as the index (or copy it to `index.html`).
 - **Any web server or bucket:** upload `dist/sudden-death.html`.
 
