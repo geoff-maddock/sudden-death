@@ -8,11 +8,14 @@
 #   include <file>   read another manifest at this point, as if its lines were pasted in
 #   style <file>     extra CSS added at the end of the shell's <style> (repeatable)
 #   title <text>     replaces the shell's <title> (the page and tab name)
+#   description <text>
+#                    replaces the content of the shell's <meta name="description"> (what search results show)
+#   head <file>      extra markup added to the shell's head just after its <title> line (share tags, JSON-LD)
 #   scope <NAME> <manifest> <exports>
 #                    wraps that manifest's source files in one function, so their top-level names stay private,
 #                    and sets the global NAME to what the <exports> file returns (it holds a `return {...};`,
-#                    added at the end of the function). The manifest's shell, out, style and title lines are
-#                    ignored, so a standalone game's own manifest can be scoped as it is. Duplicate names are
+#                    added at the end of the function). The manifest's shell, out, style, title, description
+#                    and head lines are ignored, so a standalone game's own manifest can be scoped as it is. Duplicate names are
 #                    checked inside each scope on its own. Scopes do not nest.
 #   text <NAME> <file>
 #                    a source line `const NAME = "<the file's contents>";`, so a script can carry a stylesheet or
@@ -21,7 +24,7 @@
 set -e
 cd "$(dirname "$0")"
 MANIFEST="${1:-src/manifest.txt}"
-SHELL_HTML=""; OUT=""; TITLE=""; ITEMS=(); STYLES=(); SCOPE=""
+SHELL_HTML=""; OUT=""; TITLE=""; DESC=""; HEADS=(); ITEMS=(); STYLES=(); SCOPE=""
 
 # ITEMS holds f:<file>, t:<NAME>=<file> (a text constant), o:<scope name> (open a scope) and c:<exports file> (close it)
 read_manifest() {
@@ -32,11 +35,14 @@ read_manifest() {
     line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     [ -z "$line" ] && continue
     kw="${line%%[[:space:]]*}"; arg="$(printf '%s' "${line#"$kw"}" | sed -e 's/^[[:space:]]*//')"
-    if [ -n "$SCOPE" ] && { [ "$kw" = shell ] || [ "$kw" = out ] || [ "$kw" = title ] || [ "$kw" = style ]; }; then continue; fi
+    if [ -n "$SCOPE" ] && { [ "$kw" = shell ] || [ "$kw" = out ] || [ "$kw" = title ] || [ "$kw" = style ] || [ "$kw" = description ] || [ "$kw" = head ]; }; then continue; fi
     case "$kw" in
       shell)   SHELL_HTML="$arg" ;;
       out)     OUT="$arg" ;;
       title)   TITLE="$arg" ;;
+      description) DESC="$arg" ;;
+      head)    [ -f "$arg" ] || { echo "Missing head file in $m: $arg" >&2; exit 1; }
+               HEADS+=("$arg") ;;
       include) read_manifest "$arg" ;;
       style)   [ -f "$arg" ] || { echo "Missing style file in $m: $arg" >&2; exit 1; }
                STYLES+=("$arg") ;;
@@ -97,6 +103,19 @@ if [ -n "$TITLE" ]; then
   grep -q '<title>.*</title>' "$SHELL_HTML" || { echo "No <title> in $SHELL_HTML for the title line" >&2; exit 1; }
   T="$(printf '%s' "$TITLE" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g')" awk '!done && match($0, /<title>.*<\/title>/) { $0 = substr($0, 1, RSTART - 1) "<title>" ENVIRON["T"] "</title>" substr($0, RSTART + RLENGTH); done = 1 } { print }' "$SHELL_HTML" > "build/$NAME.titled.html"
   SHELL_HTML="build/$NAME.titled.html"
+fi
+# a description line swaps the content of the shell's <meta name="description">
+if [ -n "$DESC" ]; then
+  grep -q '<meta name="description" content="[^"]*">' "$SHELL_HTML" || { echo "No <meta name=\"description\"> in $SHELL_HTML for the description line" >&2; exit 1; }
+  D="$(printf '%s' "$DESC" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/"/\&quot;/g')" awk '!done && match($0, /<meta name="description" content="[^"]*">/) { $0 = substr($0, 1, RSTART - 1) "<meta name=\"description\" content=\"" ENVIRON["D"] "\">" substr($0, RSTART + RLENGTH); done = 1 } { print }' "$SHELL_HTML" > "build/$NAME.described.html"
+  SHELL_HTML="build/$NAME.described.html"
+fi
+# head lines go just after the shell's <title> line
+if [ ${#HEADS[@]} -gt 0 ]; then
+  n=$(grep -n '</title>' "$SHELL_HTML" | head -1 | cut -d: -f1)
+  [ -n "$n" ] || { echo "No <title> line in $SHELL_HTML for head lines" >&2; exit 1; }
+  { head -n "$n" "$SHELL_HTML"; cat "${HEADS[@]}"; tail -n +"$((n + 1))" "$SHELL_HTML"; } > "build/$NAME.headed.html"
+  SHELL_HTML="build/$NAME.headed.html"
 fi
 { cat "$SHELL_HTML"; echo '<script>'; cat "$JS"; echo '</script>'; echo '</body></html>'; } > "$OUT.tmp.$$"
 mv -f "$OUT.tmp.$$" "$OUT"

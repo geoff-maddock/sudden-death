@@ -1,13 +1,15 @@
 name: Pages
 # Publishes the built games to GitHub Pages (https://geoff-maddock.github.io/sudden-death/) on every push to main
 # that changes them. Champions of the Realm (dist/realm.html) is the front page, also at /realm.html; the standalone
-# game is at /sudden-death.html. It publishes the committed files as they are, without building: CI already fails a
+# game is at /sudden-death.html; site/ holds the files only the hosted site needs (the Realm's share card,
+# src/realm/head.html). It publishes the committed files as they are, without building: CI already fails a
 # pull request whose dist/ is stale. Run it by hand from the Actions tab (workflow_dispatch) to republish main.
 on:
   push:
     branches: [main]
     paths:
       - 'dist/**'
+      - 'site/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
@@ -32,6 +34,7 @@ jobs:
           mkdir _site
           cp dist/realm.html _site/index.html
           cp dist/realm.html dist/sudden-death.html _site/
+          cp -R site/. _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
